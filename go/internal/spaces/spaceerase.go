@@ -307,7 +307,8 @@ func (sps *Spaces) deleteAsk(c closing, sp people.Space, title string, removed, 
 // The intent as intent gave it, its ID "" where there is none. Once the
 // locks are let go, whatever came of it, the stores missing are made
 // (MakeStores): SwapGoingNow and SwapSpacesNow may have taken up a space
-// another made meanwhile.
+// another made meanwhile. Before that each set these put in effect ends
+// the share links it refuses (their rest).
 func (sps *Spaces) eraseLocked(key string, wait time.Duration, intent func() (store.SpaceIntent, error)) (store.SpaceIntent, error) {
 	var h *store.SettingsLock
 	release, err := sps.ClaimSpacePack(storage.StoreKey(key), wait, func() (func(), error) {
@@ -330,11 +331,17 @@ func (sps *Spaces) eraseLocked(key string, wait time.Duration, intent func() (st
 	if err != nil {
 		return store.SpaceIntent{}, err
 	}
-	defer sps.MakeStores() // after release
+	var rests []func()
+	defer sps.MakeStores() // after release, and the rests
+	defer func() {
+		for _, rest := range rests {
+			rest()
+		}
+	}()
 	defer release()
 	si, err := intent()
 	if err == nil {
-		err = sps.eraseHeld(h, si)
+		err = sps.eraseHeld(h, si, func(rest func()) { rests = append(rests, rest) })
 	}
 	return si, err
 }
@@ -379,14 +386,15 @@ func (sps *Spaces) eraseIntentWritten(user access.Asker, c closing) (store.Space
 // Before them all the space is put in effect as going, so that no one sees
 // it any more (SwapGoingNow). The space's file goes after its folder,
 // and the stage gone is noted only once the file is in effect: from then on
-// a made space's tombstone keeps its name taken.
-func (sps *Spaces) eraseHeld(h *store.SettingsLock, si store.SpaceIntent) error {
-	sps.SwapGoingNow() // before anything else, a stop too: who asked is answered only after it
+// a made space's tombstone keeps its name taken. later: told the rest of
+// each set put in effect, to run once the locks are let go.
+func (sps *Spaces) eraseHeld(h *store.SettingsLock, si store.SpaceIntent, later func(rest func())) error {
+	later(sps.SwapGoingNow()) // before anything else, a stop too: who asked is answered only after it
 	if err := sps.eraseStep(stepEraseIntent); err != nil {
 		return err
 	}
 	if err := sps.EraseSpaceStore(si.ID); err != nil {
-		sps.SwapGoingNow() // taken back, its intent is gone
+		later(sps.SwapGoingNow()) // taken back, its intent is gone
 		return err
 	}
 	if err := sps.DropSpaceRepo(si.ID); err != nil {
@@ -398,7 +406,9 @@ func (sps *Spaces) eraseHeld(h *store.SettingsLock, si store.SpaceIntent) error 
 	if err := sps.eraseStep(stepEraseFile); err != nil {
 		return err
 	}
-	if err := sps.SwapSpacesNow(); err != nil {
+	rest, err := sps.SwapSpacesNow()
+	later(rest)
+	if err != nil {
 		return err
 	}
 	if err := sps.eraseStep(stepEraseTaken); err != nil || si.Stage != store.SpaceStageStart {
@@ -461,12 +471,15 @@ func (sps *Spaces) eraseRest(ph shared.PagesHeld, id string, search func(key sto
 
 // goingAgain: which spaces are going read again and in effect at once
 // (SwapGoingNow), once an intent is removed, the page lock alone held; then
-// the stores missing made, as eraseLocked does.
+// its rest and the stores missing made, as eraseLocked does.
 func (sps *Spaces) goingAgain() {
-	defer sps.MakeStores() // after ReloadMu is let go
-	sps.ReloadMu.Lock()
-	defer sps.ReloadMu.Unlock()
-	sps.SwapGoingNow()
+	swap := func() (rest func()) {
+		sps.ReloadMu.Lock()
+		defer sps.ReloadMu.Unlock()
+		return sps.SwapGoingNow()
+	}
+	swap()()
+	sps.MakeStores()
 }
 
 // eraseWaits: the log's word that the deletion si, certain to go, waits

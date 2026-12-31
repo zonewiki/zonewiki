@@ -19,10 +19,12 @@ var shareNoon = time.Date(2026, 5, 4, 12, 0, 0, 0, time.UTC)
 
 // shareWiki: the main space, which everyone writes in, and dev, which alice
 // owns, bob writes in and rita reads; vera is a viewer, dora disabled, erin
-// in no list by name; and the time, to set.
+// in no list by name; and the time, to set. No set of settings is swept as
+// it is taken (sweepTaken), so that a test sees what comes before the sweep.
 func shareWiki(t *testing.T) (*Access, *time.Time) {
 	t.Helper()
 	ac := testAccess(t, nil)
+	ac.ListsTaken = func(*people.Settings) {}
 	now := clock(t, ac, shareNoon)
 	withUsers(t, ac, "alice", "bob", "rita", "vera", "dora", "erin")
 	ac.Settings().Users["vera"].Role = people.RoleViewer
@@ -176,7 +178,7 @@ func TestADamagedShareFileIsAnError(t *testing.T) {
 		_, list := ac.Shares()
 		_, revoke := ac.RevokeShare("x", func(ShareLink) bool { return true })
 		_, lift := ac.LiftShares([]string{"dev/plan"}, "", nil)
-		_, sweep := ac.SweepShares(ac.Settings())
+		_, sweep := ac.sweepShares(ac.Settings(), false)
 		_, user := ac.EndSharesOf("bob")
 		return map[string]error{"end bob's": user, "find": find, "list": list, "revoke": revoke, "lift": lift, "sweep": sweep}
 	}
@@ -448,7 +450,7 @@ func TestAShareLinkEndsWithItsMakersRight(t *testing.T) {
 				}
 			}
 			ac.Current.Store(had) // the right is back before the sweep runs
-			if n, err := ac.SweepShares(lost); n != c.ends || err != nil {
+			if n, err := ac.sweepShares(lost, false); n != c.ends || err != nil {
 				t.Errorf("%d swept, %v; want %d", n, err, c.ends)
 			}
 			for i, token := range tokens {
@@ -476,7 +478,7 @@ func TestAShareLinkOfNoOneOpensNothing(t *testing.T) {
 	if shareOpens(t, ac, token) {
 		t.Error("it opens")
 	}
-	if n, err := ac.SweepShares(ac.Settings()); n != 1 || err != nil {
+	if n, err := ac.sweepShares(ac.Settings(), false); n != 1 || err != nil {
 		t.Errorf("%d swept, %v", n, err)
 	}
 }
@@ -487,7 +489,7 @@ func TestShareLinksAreNotSweptWithoutLists(t *testing.T) {
 	ac, _ := shareWiki(t)
 	token, _ := shareMade(t, ac, "bob", "dev/a", false)
 	for what, s := range map[string]*people.Settings{"none": nil, "without lists": ac.Settings().WithSpaceBook(nil)} {
-		if n, err := ac.SweepShares(s); n != 0 || err == nil || !shareOpens(t, ac, token) {
+		if n, err := ac.sweepShares(s, false); n != 0 || err == nil || !shareOpens(t, ac, token) {
 			t.Errorf("settings %s: %d swept, %v", what, n, err)
 		}
 	}
@@ -523,7 +525,7 @@ func TestAShareLinkMadeBesideASweep(t *testing.T) {
 	ac.Current.Store(lost)
 	swept := make(chan int)
 	go func() {
-		n, err := ac.SweepShares(lost)
+		n, err := ac.sweepShares(lost, false)
 		if err != nil {
 			t.Error(err)
 		}
@@ -560,7 +562,7 @@ func TestAFailedSweepLetsNoShareLinkBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	lost := shareUser(ac, "bob", nil)
-	if n, err := ac.SweepShares(lost); n != 0 || err == nil {
+	if n, err := ac.sweepShares(lost, false); n != 0 || err == nil {
 		t.Errorf("a sweep that can't be written: %d, %v", n, err)
 	}
 	if _, err := ac.RevokeShare(bobsLink.ID, func(ShareLink) bool { return true }); err == nil || errors.Is(err, ErrNoShare) {
@@ -591,7 +593,7 @@ func TestAFailedSweepLetsNoShareLinkBack(t *testing.T) {
 	if err := errors.Join(os.Remove(lock), os.Mkdir(lock, 0o700)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ac.SweepShares(broken); err == nil {
+	if _, err := ac.sweepShares(broken, false); err == nil {
 		t.Error("a sweep that can't be written says nothing")
 	}
 	ac.Current.Store(had)
@@ -601,7 +603,7 @@ func TestAFailedSweepLetsNoShareLinkBack(t *testing.T) {
 	if err := os.Remove(lock); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := ac.SweepShares(had); n != 0 || err != nil || !shareOpens(t, ac, alices) {
+	if n, err := ac.sweepShares(had, false); n != 0 || err != nil || !shareOpens(t, ac, alices) {
 		t.Errorf("swept after it: %d, %v; want alice's link open", n, err)
 	}
 }
@@ -766,7 +768,7 @@ func TestShareLinksArePlaced(t *testing.T) {
 		"its maker lost writes": {false, "dev/b", func(_ *testing.T, ac *Access, _ ShareLink) { shareUser(ac, "bob", nil) }, []string{"dev/other"}},
 		"swept, the right back": {false, "dev/b", func(t *testing.T, ac *Access, _ ShareLink) {
 			had := ac.Settings()
-			if n, err := ac.SweepShares(shareUser(ac, "bob", nil)); n != 1 || err != nil {
+			if n, err := ac.sweepShares(shareUser(ac, "bob", nil), false); n != 1 || err != nil {
 				t.Errorf("%d swept, %v", n, err)
 			}
 			ac.Current.Store(had)
@@ -842,7 +844,7 @@ func TestShareLinksLeftMovingStayDead(t *testing.T) {
 		return lifted
 	}
 	stopped := lift("dev/a")
-	if n, err := ac.SweepShares(ac.Settings()); n != 0 || err != nil {
+	if n, err := ac.sweepShares(ac.Settings(), false); n != 0 || err != nil {
 		t.Errorf("%d swept, %v", n, err)
 	}
 	left("after a sweep", "~dev/a", "dev/b", "dev/c")
@@ -856,4 +858,59 @@ func TestShareLinksLeftMovingStayDead(t *testing.T) {
 		t.Errorf("at the start: %d ended, %v", n, err)
 	}
 	left("after the start", "dev/c")
+}
+
+// Each set of settings the wiki takes, a change of one space's file alone
+// too, ends the links it refuses, without being asked (NewAccess), and says
+// so in the log; a sweep that can't be written is said too, and lets no link
+// back. A space whose file can't be read for a while keeps its links.
+func TestEachSetTakenEndsTheShareLinksItRefuses(t *testing.T) {
+	ac := testAccess(t, nil)
+	clock(t, ac, shareNoon)
+	withUsers(t, ac, "alice", "bob")
+	in, out := "members = alice:owns, bob:writes\n", "members = alice:owns\n"
+	writeSpaceFile(t, ac, "dev", in)
+	lock := ac.StatePath("share-links.lock")
+	for _, c := range []struct {
+		what, text string
+		stuck      bool // the links' file can't be written
+		left       []string
+		says       string
+	}{
+		{"broken", "no line of it\n", false, []string{"dev/a", "dev/b"}, ""},
+		{"bob taken off, not to be written", out, true, []string{"dev/a", "dev/b"}, "ending the share links whose makers lost the right to them: "},
+		{"bob taken off", out, false, []string{"dev/b"}, "share links ended, as their makers lost the right to them: 1\n"},
+	} {
+		if err := os.RemoveAll(ac.StatePath("share-links")); err != nil {
+			t.Fatal(err)
+		}
+		bobs, _ := shareMade(t, ac, "bob", "dev/a", false)
+		alices, _ := shareMade(t, ac, "alice", "dev/b", false)
+		if c.stuck {
+			if err := errors.Join(os.Remove(lock), os.Mkdir(lock, 0o700)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		said := plaintest.StderrOf(t, func() { writeSpaceFile(t, ac, "dev", c.text) })
+		if got := shareTargets(t, ac); !slices.Equal(got, c.left) || shareOpens(t, ac, bobs) {
+			t.Errorf("%s: left %q, want %q; bob's opens %v", c.what, got, c.left, shareOpens(t, ac, bobs))
+		}
+		if c.says == "" && strings.Contains(said, "share link") || !strings.Contains(said, c.says) {
+			t.Errorf("%s: the log says %q, want %q", c.what, said, c.says)
+		}
+		writeSpaceFile(t, ac, "dev", in)
+		if back := c.text != out; shareOpens(t, ac, bobs) != back || !shareOpens(t, ac, alices) {
+			t.Errorf("%s, then as it was: bob's opens %v, want %v; alice's %v", c.what, !back, back, shareOpens(t, ac, alices))
+		}
+		if c.stuck {
+			if err := os.Remove(lock); err != nil {
+				t.Fatal(err)
+			}
+			writeSpaceFile(t, ac, "dev", in+"title = Dev\n") // the next set taken does the rest
+			if got := shareTargets(t, ac); !slices.Equal(got, []string{"dev/b"}) {
+				t.Errorf("%s, then mended: left %q", c.what, got)
+			}
+			writeSpaceFile(t, ac, "dev", in)
+		}
+	}
 }

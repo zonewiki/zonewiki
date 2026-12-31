@@ -195,7 +195,7 @@ func (ac *Access) shareEnds(s *people.Settings, l ShareLink) bool {
 }
 
 // unsweptShares: the settings whose sweep of the links isn't written yet,
-// under way or failed (SweepShares), oldest first.
+// under way or failed (sweepShares), oldest first.
 func (ac *Access) unsweptShares() []*people.Settings {
 	ac.sharesUnswept.Lock()
 	defer ac.sharesUnswept.Unlock()
@@ -456,22 +456,33 @@ func (ac *Access) PlaceShares(lifted []ShareLink, names map[string]string) error
 	return err
 }
 
-// SweepShares ends every link whose maker doesn't write there under s, the
+// sweepTaken: the sweep of the settings s just taken (the store's
+// ListsTaken, ReloadMu let go), logged. One that fails is finished by the
+// next change of the links that works, or by the next start.
+func (ac *Access) sweepTaken(s *people.Settings) {
+	n, err := ac.sweepShares(s, false)
+	if err != nil {
+		oplog.Logf("ending the share links whose makers lost the right to them: %v "+
+			"(they open nothing; the next change of the share links, or the next start, ends them)", err)
+	} else if n > 0 {
+		oplog.Logf("share links ended, as their makers lost the right to them: %d", n)
+	}
+}
+
+// SweepSharesAtStart: the start's sweep (sweepShares): the links a stop left
+// moving go too, and those that ended, which a clock set back would open
+// again: written whenever the file is there. Only before anything is
+// served: a landing under way has its own moving.
+func (ac *Access) SweepSharesAtStart(s *people.Settings) (int, error) { return ac.sweepShares(s, true) }
+
+// sweepShares ends every link whose maker doesn't write there under s, the
 // settings just taken (not those in effect by now: who was taken off a
 // space and put back right after is still seen), and says how many. A link
 // in a space whose file can't be read under s stays, refused meanwhile
 // (shareEnds). Until it is written, also where it fails, s is held against
 // every link (FindShare), and the next change of the file that succeeds
 // does the rest. Called with the store's ReloadMu let go; the caller logs
-// the error.
-func (ac *Access) SweepShares(s *people.Settings) (int, error) { return ac.sweepShares(s, false) }
-
-// SweepSharesAtStart: SweepShares, and the links a stop left moving go too,
-// and those that ended, which a clock set back would open again: written
-// whenever the file is there.
-// Only before anything is served: a landing under way has its own moving.
-func (ac *Access) SweepSharesAtStart(s *people.Settings) (int, error) { return ac.sweepShares(s, true) }
-
+// the error. start: SweepSharesAtStart.
 func (ac *Access) sweepShares(s *people.Settings, start bool) (int, error) {
 	if s == nil || s.Spaces() == nil { // else every link would end by lists nobody read
 		return 0, errors.New("the share links can't be swept by settings without the spaces' lists")

@@ -165,6 +165,14 @@ type Store struct {
 	// the layers above (settingsTaken), called by tookRest once
 	// ReloadMu is let go (reloadSettings, TakeSpacesNow). Handed to New; never nil.
 	SettingsTaken func(old, s *Settings)
+	// ListsTaken: what a set of settings just taken ends in the layers
+	// above, a change of the spaces' files alone too: the share links whose
+	// maker lost the right to write (the access layer's, set by NewAccess; a
+	// store alone has none). Called with each set put in effect after the
+	// start's, once ReloadMu is let go and before anything that waits
+	// (tookRest, SwapGoingNow's rest), with that set, not the one in effect
+	// by then. Never nil.
+	ListsTaken func(s *Settings)
 	// Committed: what a commit git made does in the layers above
 	// (committed), called by Land's hook (landed) under CommitMu, after the
 	// commit. Handed to New; never nil.
@@ -296,6 +304,7 @@ func New(committed func(c Commit), settingsTaken func(old, s *Settings)) *Store 
 	st := &Store{
 		Committed:     committed,
 		SettingsTaken: settingsTaken,
+		ListsTaken:    func(*Settings) {},
 	}
 	if committed == nil || settingsTaken == nil {
 		panic("store.New: a hook is nil")

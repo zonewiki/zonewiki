@@ -67,7 +67,7 @@ type Access struct {
 	sharesMu    sync.Mutex
 
 	// sharesUnswept: the settings that may end share links still in their
-	// file (SweepShares), each held against every link until a change of the
+	// file (sweepShares), each held against every link until a change of the
 	// file has taken those out; its own lock.
 	sharesUnswept struct {
 		sync.Mutex
@@ -121,7 +121,9 @@ type Access struct {
 // NewAccess: the access layer on st, its task store handed the task
 // store's catch-up and carry (CatchUpTasks, carryTaskFiles: the tasks' and
 // the pages', which package taskfiles calls under its write lock). It
-// panics on a nil one, which taskfiles would read as nothing to do.
+// panics on a nil one, which taskfiles would read as nothing to do. From
+// here on each set of settings st takes ends the share links it refuses
+// (ListsTaken, sweepTaken).
 func NewAccess(st *store.Store, catchUp func(paths []string) error, carry func(moved []taskfiles.Moved) ([]storage.Write, []storage.Expect, error)) *Access {
 	if catchUp == nil || carry == nil {
 		panic("NewAccess: a task store hook is nil")
@@ -129,6 +131,7 @@ func NewAccess(st *store.Store, catchUp func(paths []string) error, carry func(m
 	ac := &Access{Store: st}
 	ac.AuthCodes.ByHash = map[string]AuthCode{}
 	ac.TaskFiles = ac.newTaskStore(catchUp, carry)
+	st.ListsTaken = ac.sweepTaken
 	return ac
 }
 

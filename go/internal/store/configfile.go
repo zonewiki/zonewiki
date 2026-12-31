@@ -187,10 +187,9 @@ func (st *Store) SettingsError() string {
 // its store. Called with ReloadMu held, which keeps two changes apart;
 // rest, always run by the caller once it let ReloadMu go and before it
 // answers (a change another request's look took may be answered before
-// that look's rest ends), is what else a change in effect does: the
-// stores of the spaces and users it brings made (MakeStores), then
-// tookRest, which writes in a new editor's home; as those wait for the
-// settings file's, the task files' and the commits' locks.
+// that look's rest ends), is what else a change in effect does
+// (tookRest), as that waits for the settings file's, the task files' and
+// the commits' locks.
 //
 // What a layer above keeps of the settings it keeps by the set it was
 // judged by (Pages.NoshareCache), as requests run across the swap. A set
@@ -199,13 +198,10 @@ func (st *Store) SettingsError() string {
 // by the same pointer before and after it (Access.UnderOneSet), which a
 // set gone and come back would pass for.
 func (st *Store) PutInEffect(s *Settings) (rest func()) {
-	took := st.swapSettings(s.WithSpaceBook(s.Spaces()))
+	rest = st.swapSettings(s.WithSpaceBook(s.Spaces()))
 	st.straysForgotten()
 	st.rescanStores()
-	return func() {
-		st.MakeStores()
-		took()
-	}
+	return rest
 }
 
 // SettingsWrote: a change of the settings file: who made it ("" a command),
@@ -235,27 +231,30 @@ func (st *Store) swapSettings(s *Settings) (rest func()) {
 // the files read as before: a space's deletion changed its folder and the
 // list of the repositories. For a deletion for good, with ReloadMu and the
 // task lock held. err: the stores couldn't be read; the settings are
-// swapped still.
-func (st *Store) SwapSpacesNow() error {
-	st.SwapGoingNow()
+// swapped still, and rest, SwapGoingNow's, is to be run all the same.
+func (st *Store) SwapSpacesNow() (rest func(), err error) {
+	rest = st.SwapGoingNow()
 	st.straysForgotten()
-	_, err := st.scanStores()
-	return err
+	_, err = st.scanStores()
+	return rest, err
 }
 
 // SwapGoingNow: which spaces are going (WithSpacesOf) read again and in
 // effect now, with the spaces' files: once a deletion's intent is written,
 // before anyone is answered, and once it is removed. The stores are left
 // as they are. With ReloadMu held; as the settings file's are those in
-// effect, nothing of tookRest is to do but the spaces' files' line.
-func (st *Store) SwapGoingNow() {
+// effect, nothing of tookRest is to do but the spaces' files' line and,
+// left to rest, ListsTaken: any space's file may have changed by hand.
+// rest, never nil, is always run by the caller once it let ReloadMu go.
+func (st *Store) SwapGoingNow() (rest func()) {
 	base := st.Settings()
 	if base == nil {
-		return
+		return func() {}
 	}
 	s := st.WithSpacesOf(base, base)
 	st.Current.Store(s)
 	logSpacesTaken(base, s)
+	return func() { st.ListsTaken(s) }
 }
 
 // logSpacesTaken: the log's line on the spaces' files s took up over old's;
@@ -267,17 +266,22 @@ func logSpacesTaken(old, s *Settings) {
 }
 
 // tookRest: what a change in effect does besides, once its stores are read
-// again (what the layers above do: SettingsTaken, before it that
-// git-remote is ignored: sayRemoteIgnored), and
+// again: first of all what s ends (ListsTaken), before anything that may
+// wait, as a right given back meanwhile would open a link again; the stores
+// of the spaces and users it brings made (MakeStores), before what the
+// layers above write in a new editor's home; what else those do
+// (SettingsTaken, before it that git-remote is ignored: sayRemoteIgnored), and
 // its lines in the log (require-email's where why it does nothing changed:
 // WarnRequireEmailIdle; an old no-login line come: WarnNoLoginIgnored),
 // by saying who made it; for a change of the spaces' files alone (the
-// settings file read as before) that line alone. Run with ReloadMu let
-// go, so two changes' may cross. A late one's sweeps only end more: a
-// connection or a link the settings refuse by then, or one of a user made
-// again or an admin raised again just then, which has to be made anew (an
-// invite link already mailed opens nothing).
+// settings file read as before) the first two and that line alone. Run
+// with ReloadMu let go, so two changes' may cross. A late
+// one's sweeps only end more: a connection or a link the settings refuse by
+// then, or one of a user made again or an admin raised again just then,
+// which has to be made anew (an invite link already mailed opens nothing).
 func (st *Store) tookRest(old, s *Settings, by string) {
+	st.ListsTaken(s)
+	st.MakeStores()
 	if old != nil {
 		logSpacesTaken(old, s)
 		if s.SameFile(old) {

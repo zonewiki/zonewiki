@@ -147,7 +147,8 @@ func TestPagesMovedOutOfAHomeKeepTheirFilesOnceItIsDeletedOnEveryStore(t *testin
 		_, err := deleteYes(t, wk, "dana", "~alice", "alice")
 		mustDo(t, err)
 		wk.Settings().Users["alice"] = alice
-		mustDo(t, wk.SwapSpacesNow()) // as a change of the settings file reads the stores again
+		_, err = wk.SwapSpacesNow() // as a change of the settings file reads the stores again
+		mustDo(t, err)
 		if text, err := wk.ReadPage(t.Context(), "~/alice/journal/x"); err != nil || text != "![a](/uploads/~alice/journal/a_b.png) ![r](_assets/r.png)\n" {
 			t.Errorf("the page reads %q, %v", text, err)
 		}

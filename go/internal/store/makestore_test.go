@@ -586,7 +586,8 @@ func makerErase(t *testing.T, st *Store) {
 		t.Errorf("the deletion: %v", err)
 	}
 	makerFile(t, st, "plans", "ended = erased\n")
-	if err := errors.Join(st.SwapSpacesNow(), st.StageSpaceIntent(si.ID, SpaceStageGone),
+	_, scanned := st.SwapSpacesNow()
+	if err := errors.Join(scanned, st.StageSpaceIntent(si.ID, SpaceStageGone),
 		st.StageSpaceIntent(si.ID, SpaceStageClean), st.EraseSpaceBytes(si.ID), st.RemoveSpaceIntent(si.ID)); err != nil {
 		t.Errorf("the deletion's end: %v", err)
 	}

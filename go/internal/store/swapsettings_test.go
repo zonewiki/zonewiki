@@ -2,6 +2,8 @@ package store
 
 import (
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -132,5 +134,72 @@ func TestAnAuthorIsNamedOnce(t *testing.T) {
 	})
 	if strings.Count(log, "Change settings: locale") != 3 || strings.Count(log, "(by alice)") != 1 {
 		t.Errorf("the changes' lines: %q", log)
+	}
+}
+
+// Every set put in effect after the start is handed on once (ListsTaken) by
+// its rest, with ReloadMu let go, also where another is in effect by then,
+// only the spaces' files changed, or the stores couldn't be read again; and
+// before the stores missing are made, which may wait long.
+func TestEverySetTakenIsHandedOn(t *testing.T) {
+	t.Parallel()
+	for name, take := range map[string]func(st *Store) func(){
+		"a change of the settings": func(st *Store) func() {
+			users := maps.Clone(st.Settings().Users)
+			users["zed"] = &people.User{Name: "zed"}
+			other := must(people.LoadSettings(nil)) // of another file
+			return st.PutInEffect(other.WithUsers(users).WithSpaceBook(st.Settings().Spaces()))
+		},
+		"the spaces' files alone": func(st *Store) func() { return st.PutInEffect(st.WithSpacesOf(st.Settings(), st.Settings())) },
+		"a deletion's start":      (*Store).SwapGoingNow,
+		"a deletion's stores": func(st *Store) func() {
+			rest, err := st.SwapSpacesNow()
+			if err != nil {
+				t.Error(err)
+			}
+			return rest
+		},
+		"a deletion's stores, unread": func(st *Store) func() {
+			must(0, os.WriteFile(reposListPath(st.Cfg.Data), []byte("dev\n"), 0o600))
+			rest, err := st.SwapSpacesNow()
+			if err == nil {
+				t.Error("a list that can't be read passed over")
+			}
+			return rest
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			st := makerStore(t)
+			st.KeepStoresMade()
+			home := filepath.Join(st.Cfg.Data, "~", "zed", "home")
+			var taken []*Settings
+			st.ListsTaken = func(s *Settings) {
+				if !st.ReloadMu.TryLock() {
+					t.Error("handed on with ReloadMu held")
+				} else {
+					st.ReloadMu.Unlock()
+				}
+				if _, err := os.Stat(home); err == nil {
+					t.Error("handed on after the stores were made")
+				}
+				taken = append(taken, s)
+			}
+			must(0, os.WriteFile(st.StatePath(people.SpaceFilesDir, "dev"), []byte("title = Changed\n"), 0o600))
+			st.ReloadMu.Lock()
+			rest := take(st)
+			st.ReloadMu.Unlock()
+			s := st.Settings()
+			if len(taken) != 0 {
+				t.Error("handed on before rest")
+			}
+			st.Current.Store(s.WithUsers(s.Users)) // another's change since
+			if rest(); len(taken) != 1 || taken[0] != s {
+				t.Errorf("handed on %d times, want once with the set taken", len(taken))
+			}
+			if _, err := os.Stat(home); (err == nil) != (s.Users["zed"] != nil) {
+				t.Errorf("zed's home: %v", err)
+			}
+		})
 	}
 }
