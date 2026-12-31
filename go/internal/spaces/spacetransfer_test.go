@@ -64,10 +64,12 @@ func TestImportedSpacesLog(t *testing.T) {
 	t.Parallel()
 	raw := `{"at":"2026-01-02T10:00:00Z","by":"","space":"dev","added":["@dev:writes"]}` + "\n" +
 		`not json` + "\n" + `{"at":"x","by":"","space":"../x"}` + "\n" + `{"space":"main","extra":1}` + "\n" +
-		`{"at":"2026-01-03T10:00:00Z","by":"bob","space":"main","removed":["carol"]}` + "\n"
+		`{"at":"2026-01-03T10:00:00Z","by":"bob","space":"main","removed":["carol"]}` + "\n" +
+		`{"at":"2026-01-04T10:00:00Z","by":"bob","space":"dev","share":"made"}` + "\n"
 	out, left := ImportedSpacesLog([]byte(raw))
 	want := `{"at":"2026-01-02T10:00:00Z","by":"","space":"dev","added":["@dev:writes"]}` + "\n" +
-		`{"at":"2026-01-03T10:00:00Z","by":"bob","space":"main","removed":["carol"]}` + "\n"
+		`{"at":"2026-01-03T10:00:00Z","by":"bob","space":"main","removed":["carol"]}` + "\n" +
+		`{"at":"2026-01-04T10:00:00Z","by":"bob","space":"dev","share":"made"}` + "\n"
 	if out != want || left != 3 {
 		t.Errorf("%q, %d left", out, left)
 	}
@@ -89,6 +91,7 @@ func TestImportedSpacesLogLeavesOutWhatZonewikiNeverWrites(t *testing.T) {
 		`{"at":"2026-01-02T10:00:00Z","by":"","space":"dev","came_in":["@dev"]}`,
 		`{"at":"2026-01-02T10:00:00Z","by":"","space":"dev","left":["Bob Smith"]}`,
 		`{"at":"2026-01-02T10:00:00Z","by":"","space":"dev","title":"a\u001b[2Jb"}`,
+		`{"at":"2026-01-02T10:00:00Z","by":"","space":"dev","share":"main/plans"}`,
 	} {
 		out, left := ImportedSpacesLog([]byte(good + "\n" + bad + "\n"))
 		if out != good+"\n" || left != 1 {

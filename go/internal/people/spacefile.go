@@ -959,8 +959,8 @@ type SpaceEdit = func(f *settingsfile.File, was Space, line *SpaceLogLine) error
 // SpaceLogLine: a line of .zone/spaces.log, one JSON object: when (UTC),
 // who ("" for Zonewiki or the host), which space, the entries added, taken
 // out (an entry that couldn't be read as written) and changed (with the
-// role they have now), the title it was given, and that it was ended or
-// restored; or
+// role they have now), the title it was given, that it was ended or
+// restored, a share link of it made or revoked; or
 // the users who came into it and left it by a change of the settings, to
 // a group its list names or to who is an admin (logPeopleMoved).
 type SpaceLogLine struct {
@@ -978,8 +978,16 @@ type SpaceLogLine struct {
 	Deleted  bool     `json:"deleted,omitempty"` // deleted for good
 	CameIn   []string `json:"came_in,omitempty"`
 	Left     []string `json:"left,omitempty"`
+	Share    string   `json:"share,omitempty"`   // a share link made or revoked (ShareMade, ShareRevoked): never whose page, nor its address
 	Renamed  string   `json:"renamed,omitempty"` // the name the space had before the --rename of Zonewiki 0.9's format gave it Space; nothing writes it now
 }
+
+// ShareMade, ShareRevoked: what a line's Share says was done with a share
+// link of the space.
+const (
+	ShareMade    = "made"
+	ShareRevoked = "revoked"
+)
 
 // SpacesLogMayName: the spaces' log (log) has a line of the space name's
 // file, so there was one; true too where that can't be told: it can't be

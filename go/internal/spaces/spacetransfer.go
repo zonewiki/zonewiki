@@ -164,9 +164,11 @@ func ImportedSpacesLog(raw []byte) (out string, left int) {
 // a user's name, entries as a member list reads them (added, changed),
 // what was taken out by the name an entry has (an entry Zonewiki couldn't
 // read, which it logs as it was, is no such name, and its line is left
-// out too), users' names who came in or left, a title a space may have.
+// out too), users' names who came in or left, a title a space may have, a
+// share link made or revoked.
 func ownLogLine(line people.SpaceLogLine) bool {
 	if _, err := time.Parse(time.RFC3339, line.At); err != nil || !IsSpaceFile(line.Space) ||
+		!slices.Contains([]string{"", people.ShareMade, people.ShareRevoked}, line.Share) ||
 		line.By != "" && !place.UserNameRE.MatchString(line.By) || line.Title != nil && people.SpaceTitleBad(*line.Title) {
 		return false
 	}

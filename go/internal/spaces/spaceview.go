@@ -369,6 +369,7 @@ type SpaceChange struct {
 	Title                   string
 	Listed                  string // "on" where it was marked listed, "off" where no longer; "" neither
 	CameIn, Left            []string
+	Share                   string // "made" or "revoked": a share link into the space; "" neither
 }
 
 // spaceChangesShown: how many of a space's changes Manage… lists, the
@@ -503,7 +504,7 @@ func eachSpacesLogLine(r io.Reader, each func(line []byte) (read bool)) (skipped
 
 // spaceChangeOf: the row a line of the spaces log is in SpacesChanges.
 func spaceChangeOf(l people.SpaceLogLine) SpaceChange {
-	c := SpaceChange{By: l.By, Added: l.Added, Removed: l.Removed, Changed: l.Changed, CameIn: l.CameIn, Left: l.Left}
+	c := SpaceChange{By: l.By, Added: l.Added, Removed: l.Removed, Changed: l.Changed, CameIn: l.CameIn, Left: l.Left, Share: l.Share}
 	c.At, _ = time.Parse(time.RFC3339, l.At)
 	if l.Title != nil {
 		c.Title = cmp.Or(*l.Title, l.Space) // none: its name
