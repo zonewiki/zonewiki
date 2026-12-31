@@ -95,7 +95,7 @@ type Access struct {
 	PageWalks atomic.Int64
 
 	// GuideAsks counts the calls of GuideRefused (a test's measure: a move
-	// asks it only of the pages whose text it changes).
+	// asks it only of the pages whose text it changes or that can't be read).
 	GuideAsks atomic.Int64
 
 	// UnsavedFiles: the task folders that got their first file before any
