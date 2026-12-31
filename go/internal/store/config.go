@@ -107,10 +107,13 @@ type Config struct {
 	// remote and transfer where git is on the PATH; without them no
 	// commit, history or undo.
 	Caps   storage.Caps
-	Init   bool       // --init, zonewiki init: the folder becomes a wiki though it holds files already (NewWikiError)
-	Signup bool       // ZONE_SIGNUP: people may make an account themselves (signup.go)
-	Public string     // ZONE_PUBLIC: who isn't signed in reads the wiki (PublicView) or edits its pages too (PublicEdit); "": signs in first
-	Mail   MailConfig // ZONE_SMTP_HOST …, ZONE_MAIL_FROM, or ZONE_MAIL_SPOOL: how Zonewiki sends mail (mail.go); neither: it sends none
+	Init   bool   // --init, zonewiki init: the folder becomes a wiki though it holds files already (NewWikiError)
+	Signup bool   // ZONE_SIGNUP: people may make an account themselves (signup.go)
+	Public string // ZONE_PUBLIC: who isn't signed in reads the wiki (PublicView) or edits its pages too (PublicEdit); "": signs in first
+	// ShareLinks: links that show a page or a folder to who has no account
+	// (ZONE_SHARE_LINKS, off unless on); off, a start ends every one.
+	ShareLinks bool
+	Mail       MailConfig // ZONE_SMTP_HOST …, ZONE_MAIL_FROM, or ZONE_MAIL_SPOOL: how Zonewiki sends mail (mail.go); neither: it sends none
 	// Sync: a write is on disk before Zonewiki says it is done (ZONE_SYNC,
 	// on unless off): each file's bytes synced where it is written
 	// (atomicfile.WriteSynced), its folders and its line in the
@@ -312,6 +315,9 @@ func (st *Store) LoadWiki(getenv func(string) string) (*Config, error) {
 		return nil, fmt.Errorf("ZONE_PUBLIC is %q: it is view (anyone reads the wiki without signing in), "+
 			"edit (anyone edits its pages too) or off", p)
 	}
+	if c.ShareLinks, err = shareLinksOf(getenv); err != nil {
+		return nil, err
+	}
 	if c.IdleExit, err = idleExitOf(getenv); err != nil {
 		return nil, err
 	}
@@ -323,6 +329,20 @@ func (st *Store) LoadWiki(getenv func(string) string) (*Config, error) {
 			"set ZONE_SMTP_HOST and ZONE_MAIL_FROM, or ZONE_MAIL_SPOOL (see .env.example)")
 	}
 	return c, nil
+}
+
+// shareLinksOf: ZONE_SHARE_LINKS, off unless it says on; anything else is
+// refused, as off ends the links there are (Config.ShareLinks).
+func shareLinksOf(getenv func(string) string) (bool, error) {
+	switch v := strings.ToLower(strings.TrimSpace(getenv("ZONE_SHARE_LINKS"))); v {
+	case "on", "yes", "1", "true":
+		return true, nil
+	case "", "off", "no", "0", "false":
+		return false, nil
+	default:
+		return false, fmt.Errorf("ZONE_SHARE_LINKS is %q: it is on (a page or a folder can be shown by a link to who has no account) "+
+			"or off (no such link opens, and a start ends those there are)", v)
+	}
 }
 
 // idleExitOf: ZONE_IDLE_EXIT, 0 when unset or off (Config.IdleExit).

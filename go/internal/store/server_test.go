@@ -96,6 +96,26 @@ func TestZoneSyncIsOnUnlessOff(t *testing.T) {
 	}
 }
 
+// ZONE_SHARE_LINKS is off unless it says on; any other word is refused, as
+// a start with share links off ends those there are.
+func TestZoneShareLinksIsOffUnlessOn(t *testing.T) {
+	t.Parallel()
+	st := New(func(Commit) {}, func(old, s *Settings) {})
+	dir := t.TempDir()
+	for v, want := range map[string]bool{"": false, " ": false, "off": false, "no": false, "0": false, "FALSE": false, "on": true, " On ": true, "yes": true, "1": true, "true": true} {
+		c, err := st.LoadWiki(func(k string) string { return map[string]string{"ZONE_DATA": dir, "ZONE_SHARE_LINKS": v}[k] })
+		if err != nil || c.ShareLinks != want {
+			t.Errorf("ZONE_SHARE_LINKS=%q: %v, ShareLinks %v, want %v", v, err, c != nil && c.ShareLinks, want)
+		}
+	}
+	for _, v := range []string{"onn", "of", "view", "2"} {
+		if _, err := st.LoadWiki(func(k string) string { return map[string]string{"ZONE_DATA": dir, "ZONE_SHARE_LINKS": v}[k] }); err == nil ||
+			!strings.Contains(err.Error(), "ZONE_SHARE_LINKS") {
+			t.Errorf("ZONE_SHARE_LINKS=%s: %v, want it refused", v, err)
+		}
+	}
+}
+
 // A git 2.54 on PATH, which runs config-based hooks no setting turns off,
 // is refused at the start, in plain words; another version starts.
 func TestLoadWikiRefusesGit254(t *testing.T) {
