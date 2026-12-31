@@ -6,6 +6,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/plaintest"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -136,6 +137,27 @@ func TestWhereANextOccurrenceClosedBeforeCounts(t *testing.T) {
 		}
 		if logs := strings.Contains(said, "whether its next occurrence was made before can't be told"); logs != c.logs {
 			t.Errorf("%s: the log says %q", c.name, said)
+		}
+		if !c.logs {
+			continue
+		}
+		// Several done at once: each has a next one, and one line names them all.
+		var ids []string
+		for range 2 {
+			ids = append(ids, seriesTask(t, cn, `{"title": "Rake", "list": "board", "due_date": "2026-12-08", "rec_type": "daily"}`).ID)
+		}
+		said = plaintest.StderrOf(t, func() {
+			if _, err := cn.CompleteTasks(access.AsUser("alice"), ids, tasklogic.StatusDone, nil, nil); err != nil {
+				t.Fatal(err)
+			}
+		})
+		if strings.Count(said, "can't be told") != 1 || !strings.Contains(said, ids[0]) || !strings.Contains(said, ids[1]) {
+			t.Errorf("%s: two done at once log %q, want one line that names both", c.name, said)
+		}
+		for _, id := range ids {
+			if n := repeatOnceNexts(cn, id); n != 1 {
+				t.Errorf("%s: %d next occurrences of one done with others, want 1", c.name, n)
+			}
 		}
 	}
 }

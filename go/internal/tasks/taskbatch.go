@@ -174,6 +174,7 @@ func (tk *Tasks) CompleteTasks(user access.Asker, ids []string, st tasklogic.Sta
 		active, closed = tk.moveStatus(m, t, old, st, active, closed)
 		undos.Note(old, t, nil, nil)
 	}
+	m.logUntold()
 	msg := commitwords.TasksCompleted.Say()
 	switch st {
 	case tasklogic.StatusOpen:

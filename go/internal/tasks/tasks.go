@@ -331,7 +331,9 @@ func (tk *Tasks) updateTaskLocked(user access.Asker, id string, c tasklogic.Task
 	for _, x := range active {
 		was[x] = true
 	}
-	active, closed = tk.moveStatus(tk.statusMoves(user, active, nil), t, old, st, active, closed)
+	m := tk.statusMoves(user, active, nil)
+	active, closed = tk.moveStatus(m, t, old, st, active, closed)
+	m.logUntold()
 	if err := placeChanged(active, t, was, space, pos, positioned); err != nil {
 		return nil, err
 	}
@@ -452,21 +454,32 @@ func closedOtherwise(t *access.Task, st tasklogic.Status) error {
 // as one it closes itself is one of its series still, which goes on with the
 // one made for it (seriesGoesOn); the ids of the tasks no reopening takes
 // away; and every task's record (TaskRecords, whole: all could be
-// read), looked at once and only where one is needed.
+// read), looked at once and only where one is needed; untold: the ids of
+// the tasks whose next occurrence couldn't be told (nextMade), logged in one
+// line once all are moved (logUntold).
 type statusMoves struct {
 	user    access.Asker
 	stamp   string
 	open    []*access.Task
 	protect taskmodel.TaskRefs
 	records func() (all []*TaskRecord, whole bool)
+	untold  []string
 }
 
 // statusMoves: those of user's write now, which read the open tasks open.
 func (tk *Tasks) statusMoves(user access.Asker, open []*access.Task, protect taskmodel.TaskRefs) *statusMoves {
-	return &statusMoves{user, tk.Timestamp(), slices.Clip(open), protect, sync.OnceValues(func() ([]*TaskRecord, bool) {
+	return &statusMoves{user: user, stamp: tk.Timestamp(), open: slices.Clip(open), protect: protect, records: sync.OnceValues(func() ([]*TaskRecord, bool) {
 		all, _, _, whole := tk.TaskRecords()
 		return all, whole
 	})}
+}
+
+// logUntold logs the tasks of m that were given a next occurrence without
+// it being certain that none was made before (nextMade).
+func (m *statusMoves) logUntold() {
+	if len(m.untold) > 0 {
+		oplog.Logf("tasks: a task file can't be read, so for each of these repeating tasks whether its next occurrence was made before can't be told, and one is made: %s", strings.Join(m.untold, ", "))
+	}
 }
 
 // moveStatus: the task t with the status st, between the open tasks

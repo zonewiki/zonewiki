@@ -1,12 +1,14 @@
 package tasks
 
 import (
+	"maps"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -220,6 +222,35 @@ func TestOnSQLiteAChainBesideAFileThatCantBeOpened(t *testing.T) {
 		want := map[bool]int{false: 1, true: 0}[known]
 		if logs := strings.Contains(said, "can't be told"); made != want || logs == known {
 			t.Errorf("its records known %v: %d next occurrences made, want %d; the log says %q", known, made, want, said)
+		}
+		if known {
+			continue
+		}
+		// Several done at once open the files as often as one does.
+		var ids []string
+		for range 4 {
+			ids = append(ids, seriesTask(t, cn, `{"title": "Rake", "list": "board", "due_date": "2026-12-08", "rec_type": "daily"}`).ID)
+		}
+		asked := func(ids []string) map[string]int {
+			n := map[string]int{}
+			*fault = func(op, arg string) error {
+				if op == "Files.Open" || op == "Files.Entries" {
+					n[op]++
+				}
+				if op == "Files.Open" && strings.HasSuffix(arg, "/closed-2024-01.json") {
+					n["the file's"]++
+					return storetest.ErrFault
+				}
+				return nil
+			}
+			defer func() { *fault = nil }()
+			if _, err := cn.CompleteTasks(access.AsUser("alice"), ids, tasklogic.StatusDone, nil, nil); err != nil {
+				t.Fatal(err)
+			}
+			return n
+		}
+		if one, three := asked(ids[:1]), asked(ids[1:]); one["the file's"] == 0 || !maps.Equal(one, three) {
+			t.Errorf("three done at once read %v, one %v; want the same", three, one)
 		}
 	}
 }

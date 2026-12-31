@@ -643,7 +643,7 @@ func (tk *Tasks) spawnRecurring(m *statusMoves, task *access.Task, skip bool) *a
 // Asked of every repeating task, since an undo's reopening leaves no trace
 // in its history; by the records (m.records), so no closed file is read for
 // it that they have. An open next one in m.open beside task is enough; else
-// every task file must be read: false where one can't be (logged), as a
+// every task file must be read: false where one can't be (m.untold), as a
 // wrong yes ends the series and nobody is told.
 func (tk *Tasks) nextMade(m *statusMoves, task *access.Task) bool {
 	if task.ID == "" {
@@ -656,7 +656,7 @@ func (tk *Tasks) nextMade(m *statusMoves, task *access.Task) bool {
 	}
 	all, whole := m.records()
 	if !whole {
-		oplog.Logf("tasks: %s repeats, and whether its next occurrence was made before can't be told, as a task file can't be read: one is made", task.ID)
+		m.untold = append(m.untold, task.ID)
 		return false
 	}
 	return tk.seriesGoesOn(m, task, all)
