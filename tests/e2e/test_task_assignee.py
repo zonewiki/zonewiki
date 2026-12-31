@@ -1578,8 +1578,7 @@ def test_a_task_leaving_a_groups_list_says_who_will_see_it(page, wiki, monkeypat
 
 def test_who_only_reads_a_list_now_no_longer_has_its_tasks(alice, wiki):
     """bob made to only read the space garden: his task there keeps the
-    name, struck through, and the card says he no longer writes there,
-    which is true whether he reads it or not."""
+    name, struck through, and the card says that he only reads the space."""
     members(wiki, "garden", "members = alice:owns, bob:writes\n")
     assert alice.request.post("/tasks/new-list", form={"name": "seeds", "for": "group:garden"}).ok
     new(alice, "Sow", list="garden/seeds", assignee="bob")
@@ -1587,7 +1586,7 @@ def test_who_only_reads_a_list_now_no_longer_has_its_tasks(alice, wiki):
     alice.goto("/tasks?list=garden/seeds&view=open&group=none")
     name = card(alice, "Sow").locator(".task-assignee")
     expect(name).to_have_class(re.compile(r"\btask-assignee-former\b"))
-    expect(name).to_have_attribute("title", "Assigned to bob, who doesn’t write in this list anymore: it counts as no one’s")
+    expect(name).to_have_attribute("title", "bob only reads the space garden, whose list it is: the task counts as no one’s")
     # So does his My tasks, which has it once he shows the list's unassigned
     # tasks there: his name on a card there else goes without saying.
     alice.request.post("/login", form={"username": "bob", "password": "pw"})

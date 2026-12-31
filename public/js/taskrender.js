@@ -180,8 +180,7 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   const formerAssignee = TasksCore.assigneeGone(task, people);
   const leftList = formerAssignee && (!people.users.size || people.users.has(assignee));   // none of the list's members now
   // Out of the list's members they don't see it; else they no longer write
-  // in its space, reading it or not in it at all, which the browser can't
-  // tell apart (people.writers).
+  // in its space, said as the dialog says it (js/taskfields.js).
   const unseen = leftList && people.members?.[task.list || '']?.includes(assignee.toLowerCase()) === false;
   // What the task has for you that you haven't seen (its news): a
   // task someone gave you is marked new, any other news says what it is.
@@ -219,7 +218,8 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   const assigneeDisplay = saysNoOne ? html`<span class="task-assignee task-assignee-none" title="No one has this task">Unassigned</span>`
     : !assignee || sectionSays || (app.initMine && assignee === people.me && !formerAssignee) ? ''
     : html`<span class="task-assignee${assignee === people.me ? ' task-assignee-me' : ''}${formerAssignee ? ' task-assignee-former' : ''}" title="${
-        leftList ? `Assigned to ${assignee}, who doesn’t ${unseen ? 'see' : 'write in'} this list anymore: it counts as no one’s`
+        unseen ? `Assigned to ${assignee}, who doesn’t see this list anymore: it counts as no one’s`
+          : leftList ? `${TasksCore.notWriterWhy(task.list || '', assignee, app.spaceTitleOf(task.list), people)}, whose list it is: the task counts as no one’s`
           : formerAssignee ? `Was assigned to ${assignee}, who can no longer be given tasks`
           : assignee === people.me ? 'Assigned to you' : `Assigned to ${assignee}`}"><span class="task-at">@</span>${assignee}</span>`;
   // What the task has, beside its title; its dates stand alone at the row's end.
