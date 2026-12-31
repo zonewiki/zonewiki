@@ -1,9 +1,12 @@
 package gitstore
 
 import (
+	"errors"
+	"io"
 	"slices"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/storage/storagetest"
@@ -29,9 +32,9 @@ func historyOddRecord(id, parents, secs string, files ...string) string {
 
 // historyOddParse: the changes logParse reads from out, the last one
 // too, or its error.
-func historyOddParse(out string) ([]storage.Change, error) {
+func historyOddParse(out io.Reader) ([]storage.Change, error) {
 	var got []storage.Change
-	last, _, err := logParse(strings.NewReader(out), func(c storage.Change) bool {
+	last, _, err := logParse(out, func(c storage.Change) bool {
 		got = append(got, c)
 		return true
 	})
@@ -42,8 +45,8 @@ func historyOddParse(out string) ([]storage.Change, error) {
 }
 
 // Odd output of git log is an error, never a shorter log read as whole:
-// a file before any commit, a commit cut short, a time that isn't one, a
-// file's change cut short. A merge listed once a parent (-m) is one
+// a file before any commit, a commit cut short (its last field too), a time
+// that isn't one, a file's change cut short, a reader that fails. A merge listed once a parent (-m) is one
 // version, each file once.
 func TestGitstoreLogParseOfOddOutput(t *testing.T) {
 	t.Parallel()
@@ -51,14 +54,20 @@ func TestGitstoreLogParseOfOddOutput(t *testing.T) {
 		"a file before a commit": "\nM\x00a.md\x00",
 		"a commit cut short":     "\x1eabc\x00p\x00alice\x00",
 		"a time that isn't one":  historyOddRecord("abc", "", "soon"),
+		"a message cut short":    strings.TrimSuffix(historyOddRecord("abc", "", "1"), "g\x00"),
 		"a move cut short":       historyOddRecord("abc", "", "1") + "\nR100\x00a.md\x00",
+		"a file's name cut":      historyOddRecord("abc", "", "1") + "\nM\x00a.m",
 	} {
-		if got, err := historyOddParse(out); err == nil {
+		if got, err := historyOddParse(strings.NewReader(out)); err == nil {
 			t.Errorf("%s: read as %+v, no error", name, got)
 		}
 	}
+	broken := errors.New("broken pipe")
+	if got, err := historyOddParse(io.MultiReader(strings.NewReader(historyOddRecord("abc", "", "1")), iotest.ErrReader(broken))); !errors.Is(err, broken) {
+		t.Errorf("a reader that fails after a commit: read as %+v, %v", got, err)
+	}
 	merge := historyOddRecord("m1", "p1 p2", "1", "M", "main/a.md", "A", "main/b.md") + historyOddRecord("m1", "p1 p2", "1", "M", "main/a.md", "A", "main/c.md")
-	got, err := historyOddParse(merge)
+	got, err := historyOddParse(strings.NewReader(merge))
 	if err != nil || len(got) != 1 || len(got[0].Files) != 3 || len(got[0].Parents) != 2 {
 		t.Fatalf("a merge once a parent: %+v %v", got, err)
 	}

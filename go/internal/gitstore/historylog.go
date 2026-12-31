@@ -308,11 +308,11 @@ func (s *Store) Log(ctx context.Context, ask storage.LogAsk, see func(storage.Ch
 	if apart {
 		keep = s.mergesRead(ctx, ask.Moves, keep, &mergeErr)
 	}
-	keep = authorsKept(ids, keep)
+	keep, short := authorsKept(ask, ids, apart, keep)
 	if logErr := s.logStream(ctx, env, keep, args...); logErr != nil {
 		return s.logFailed(ctx, logErr, revs, unchecked)
 	}
-	return cmp.Or(mergeErr, countErr)
+	return cmp.Or(mergeErr, countErr, short())
 }
 
 // logCounted: Log of ask over revs where Lines are counted and no Author is
@@ -550,14 +550,16 @@ func globEscape(name string) string {
 // git reads does, however it is spaced or folded (one that only quotes
 // them too: LogAsk.Author). An error,
 // errNoneRead in it, where either failed (logFailed tells a repository
-// without a commit from a failure).
+// without a commit from a failure). In --date-order as Log's git walks: with
+// a Since another order finds commits behind an older one, which that log
+// leaves out.
 func (s *Store) authorsIDs(ctx context.Context, ask storage.LogAsk, revs []string) (map[string]bool, error) {
 	ids := map[string]bool{}
 	for _, picks := range [][]string{
 		{"--author=<" + ask.Author + "@zone>", "--author=<" + ask.Author + "@leaf>"},
 		{"--regexp-ignore-case", "--grep=" + ask.Author + " <" + ask.Author + "@zone>"},
 	} {
-		args := append(append(append(append([]string{}, logConfig...), "rev-list", "--fixed-strings"), picks...), logPicks(ask)...)
+		args := append(append(append(append([]string{}, logConfig...), "rev-list", "--date-order", "--fixed-strings"), picks...), logPicks(ask)...)
 		r, err := s.historyGit(ctx, "", nil, append(append(args, "--end-of-options"), revs...)...)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", errNoneRead, err)
@@ -607,14 +609,29 @@ func (s *Store) logLines(ctx context.Context, ask storage.LogAsk, revs []string,
 	return counted, s.movesCounted(ctx, ownText, ask.Rel, see, failed), nil
 }
 
-// authorsKept: keep, handed only the commits of ids (authorsIDs; nil:
-// every commit); the others are passed over, the walk going on.
-func authorsKept(ids map[string]bool, keep func(storage.Change) bool) func(storage.Change) bool {
+// authorsKept: keep, handed only the commits of ids (authorsIDs of ask; nil:
+// every commit); the others are passed over, the walk going on. short, asked
+// once the log is read, is an error where it gave fewer than ids and keep
+// didn't end it, as logOf's: a commit the search found is never "none by
+// them". A log of paths leaves out the commits beside them: no error.
+func authorsKept(ask storage.LogAsk, ids map[string]bool, paths bool, keep func(storage.Change) bool) (kept func(storage.Change) bool, short func() error) {
 	if ids == nil {
-		return keep
+		return keep, func() error { return nil }
 	}
-	return func(c storage.Change) bool {
-		return !ids[string(c.ID)] || keep(c)
+	came, ended := 0, false
+	kept = func(c storage.Change) bool {
+		if !ids[string(c.ID)] {
+			return true
+		}
+		came++
+		ended = !keep(c)
+		return !ended
+	}
+	return kept, func() error {
+		if ended || paths || ask.Rel != "" || came == len(ids) {
+			return nil
+		}
+		return fmt.Errorf("gitstore: git log gave %d of the %d commits by %s", came, len(ids), ask.Author)
 	}
 }
 
@@ -696,15 +713,15 @@ func (s *Store) logStreamIn(ctx context.Context, input string, env []string, kee
 	r := repo.Stream(ctx, call, func(out io.Reader) bool {
 		var stopped bool
 		last, stopped, parseErr = logParse(out, func(c storage.Change) bool { read = true; return keep(c) })
-		return stopped || parseErr != nil
+		return stopped
 	}, args...)
 	switch {
+	case r.Code != 0 && !read && last == nil && parseErr == nil:
+		return fmt.Errorf("%w: %w", errNoneRead, gitFailed("log", r))
+	case r.Code != 0: // before parseErr: it says why the output was cut
+		return gitFailed("log", r)
 	case parseErr != nil:
 		return parseErr
-	case r.Code != 0 && !read && last == nil:
-		return fmt.Errorf("%w: %w", errNoneRead, gitFailed("log", r))
-	case r.Code != 0:
-		return gitFailed("log", r)
 	case last != nil:
 		keep(*last)
 	}
@@ -715,22 +732,19 @@ func (s *Store) logStreamIn(ctx context.Context, input string, env []string, kee
 // -m: a merge once a parent, read as one, each file once), each handed to
 // keep but the last, read at the output's end, which is returned
 // unhanded (whole only if git exited 0); stopped where keep answered
-// false.
+// false. An output that ends within a field, or a reader that fails, is an
+// error (logField).
 func logParse(out io.Reader, keep func(storage.Change) bool) (last *storage.Change, stopped bool, err error) {
 	br := bufio.NewReaderSize(out, 64<<10)
-	next := func() (string, bool) {
-		tok, err := br.ReadString(0)
-		if err != nil {
-			return tok, tok != ""
-		}
-		return tok[:len(tok)-1], true
-	}
+	next := func() (string, error) { return logField(br) }
 	var cur *storage.Change
 	for {
-		tok, ok := next()
+		tok, err := next()
 		switch {
-		case !ok:
+		case errors.Is(err, io.EOF):
 			return cur, false, nil
+		case err != nil:
+			return nil, false, fmt.Errorf("gitstore: git log's output: %w", err)
 		case strings.HasPrefix(tok, "\x1e"):
 			c, err := logCommit(tok[1:], next)
 			if err != nil {
@@ -758,13 +772,24 @@ func logParse(out io.Reader, keep func(storage.Change) bool) (last *storage.Chan
 	}
 }
 
+// logField: the next field of git log -z, without the NUL git ends each
+// with; io.EOF at the output's end, another error where it ends before a
+// field's NUL.
+func logField(br *bufio.Reader) (string, error) {
+	tok, err := br.ReadString(0)
+	if errors.Is(err, io.EOF) && tok != "" {
+		err = io.ErrUnexpectedEOF
+	}
+	return strings.TrimSuffix(tok, "\x00"), err
+}
+
 // logCommit: the commit id, its other fields read by next (logFormat's).
-func logCommit(id string, next func() (string, bool)) (storage.Change, error) {
+func logCommit(id string, next func() (string, error)) (storage.Change, error) {
 	var f [7]string
 	for i := range f {
-		var ok bool
-		if f[i], ok = next(); !ok {
-			return storage.Change{}, errors.New("gitstore: git log ended within a commit")
+		var err error
+		if f[i], err = next(); err != nil {
+			return storage.Change{}, fmt.Errorf("gitstore: git log ended within a commit: %w", err)
 		}
 	}
 	secs, err := strconv.ParseInt(f[3], 10, 64)
@@ -799,7 +824,7 @@ func authorTime(secs, iso string) time.Time {
 
 // logFile: a file's change of --name-status -z, its status read, its
 // path (a move's and a copy's two) by next.
-func logFile(status string, next func() (string, bool)) (storage.FileChange, error) {
+func logFile(status string, next func() (string, error)) (storage.FileChange, error) {
 	fc, paths := storage.FileChange{How: storage.Changed}, 1
 	switch status[0] {
 	case 'A':
@@ -813,9 +838,9 @@ func logFile(status string, next func() (string, bool)) (storage.FileChange, err
 	}
 	var p [2]string
 	for i := range paths {
-		var ok bool
-		if p[i], ok = next(); !ok {
-			return fc, errors.New("gitstore: git log ended within a file's change")
+		var err error
+		if p[i], err = next(); err != nil {
+			return fc, fmt.Errorf("gitstore: git log ended within a file's change: %w", err)
 		}
 	}
 	fc.Rel = p[paths-1]
