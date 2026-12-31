@@ -1799,6 +1799,8 @@ and one open over a minute when Zonewiki starts, or for the minute after, loses 
 Where Zonewiki committed there before that editor closed (what waited, a page saved), git makes no commit instead (`cannot lock ref 'HEAD'`):
 the pages lie as they were, and the message typed is in `.git/COMMIT_EDITMSG` only until Zonewiki's next commit writes its own there.
 A time in the future (a clock set back) counts as young, and the lock goes the same way after its minute.
+Whose lock it is can't be told: git's `core.lockfilePid`, which writes the process beside a lock, is ignored by the image's git 2.53, and a person's git without it, or in another container, still looks like a stopped one.
+So the lock goes: left, no save there would be committed until someone removes it by hand, while the person loses at most the message typed, never a text or a commit.
 
 ### A history a power cut broke
 
