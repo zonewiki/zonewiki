@@ -489,6 +489,7 @@ a page the store can't look at (a link in its file's place) shows no line and no
 ### The file row
 
 Who sees the page, where it isn't everyone's, is above the title (`.page-file-row`, the `file_row` template, the frame's `FileRowHTML`), small and out of the text's way (`.page-seen`: The mark and the Spaces line in `docs/spec/spaces.md`); at its right end is "Changed …" (above), alone on a page everyone sees; a page everyone sees whose change isn't known has no such row.
+Between them, for whoever has an account and is in the page's space, it says which open share links show the page to strangers ("Shared by link until 30 January, by anna", "The folder main/plans/ is shared by link until …", "Shared by 2 links until …" by the latest end), or that it can't be told (`sharesOf` in `go/internal/web/viewpage.go`, `ShareSaidTo` in `go/internal/pages/openshare.go`); the editor's row too, a page's not made yet as well.
 On a wide screen the row is at the sheet's very top edge, out in its corner: past the sheet's padding (negative margins from `--sheet-pad-top` and `--sheet-pad-x`, as far as the round corners leave room) and, where the sheet is wider than the text, past the text's width.
 A phone has no sheet: the row is the page's first line.
 In the editor the row is always there, close under the editor's bar (`docs/spec/editor.md`): who sees the page, who else is editing, and "Changed …".

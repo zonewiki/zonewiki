@@ -1092,6 +1092,7 @@ func (sv *Server) mayDiscuss(rq *shared.Req, slug string) bool {
 type fileRowView struct {
 	Private bool        // the page is the user's own: the mark's sign is 🔒
 	Mark    access.Mark // who sees it, where that isn't everyone, leading to the space's home (PageMark)
+	Shares  *sharesView // the open share links that show it to strangers (sharesOf); nil for none
 	Changed *changedView
 	Commit  *commitView
 	Ignored string           // that no versions are kept of the page (ignoredSaid), beside when it changed; "" where they are
@@ -1099,6 +1100,13 @@ type fileRowView struct {
 	Draft   *draftView       // whose edits its uncommitted text is, where one is noted (draftOf)
 	Editing bool             // the editor's: who else is editing, after who sees it (js/editor.js editingNote)
 	Watch   *watchMark       // the view's, while the reader watches the page: 👁 after "Changed …" (watchMarkOf)
+}
+
+// sharesView: the share links that show a page to strangers, in its file row
+// (share_line), or that it can't be told (Unread).
+type sharesView struct {
+	pages.ShareSaid
+	Unread bool
 }
 
 // watchMark: 👁 in the file row of a page its reader watches: the page

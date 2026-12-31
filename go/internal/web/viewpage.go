@@ -197,7 +197,7 @@ func (sv *Server) fileRow(rq *shared.Req, f pageFrame, path, content string, com
 	if !commits || !sv.wk.Pages.MayCommit(rq.User, slug+".md") {
 		commit, unkept = nil, "" // who may not write the page commits nothing of it (a visitor, a viewer, who reads its space alone)
 	}
-	return fileRowView{Private: f.Private, Mark: f.Mark, Changed: changed, Commit: commit, Ignored: unkept, Facts: facts, Draft: draft, Editing: f.Editing, Watch: watchMarkOf(f)}
+	return fileRowView{Private: f.Private, Mark: f.Mark, Shares: f.Shares, Changed: changed, Commit: commit, Ignored: unkept, Facts: facts, Draft: draft, Editing: f.Editing, Watch: watchMarkOf(f)}
 }
 
 // watchMarkOf: the 👁 after "Changed …" of the page in f, where its reader
@@ -277,12 +277,13 @@ func draftBy(reader string, writers []string, editing func(name string) bool) *d
 	return d
 }
 
-// seenRow: the file row with who sees the page alone, where the rest of
+// seenRow: the file row with who sees the page alone, strangers with a share
+// link among them, where the rest of
 // the row isn't shown (a page from the uncommitted list, a section's or a
 // new page's editor); empty for a page everyone sees, but in the editor,
 // where the row holds who else is editing.
 func seenRow(f pageFrame) template.HTML {
-	return macro("file_row", fileRowView{Private: f.Private, Mark: f.Mark, Editing: f.Editing})
+	return macro("file_row", fileRowView{Private: f.Private, Mark: f.Mark, Shares: f.Shares, Editing: f.Editing})
 }
 
 // metaRowOf: the meta row under a page's title (meta_row): the tags and the
@@ -336,6 +337,7 @@ type pageFrame struct {
 	Outlinks                                      []pageLink    // the right column's Links to
 	Files                                         []shownFile   // Files: the uploads the page links to or shows (pageFiles)
 	Menu                                          *pageMenuView // the ⋯ menu (pageMenu; the editor's frameEditor); nil from the uncommitted list
+	Shares                                        *sharesView   // the open share links that show it to strangers, as its reader is told of them (sharesOf); nil for none
 	Editing                                       bool          // in the editor (edit.html): its own header, the preview beside it
 	TitleInText                                   bool          // in the editor, a whole page whose text starts with its # title (titleFirst): the text's first line is the title, the frame has no h1
 }
@@ -345,7 +347,22 @@ type pageFrame struct {
 func (sv *Server) frameOf(rq *shared.Req, slug, content string) pageFrame {
 	private, _, _ := access.MarkedAs(sv.wk.Access.PlaceOf(slug))
 	return pageFrame{Title: mdtext.PageTitle(content, slug), Slug: slug, Private: private,
-		Mark: sv.wk.Access.PageMark(slug, rq.Who()), ReadOnly: sv.wk.Access.ReadOnly(rq.User, slug)}
+		Mark: sv.wk.Access.PageMark(slug, rq.Who()), ReadOnly: sv.wk.Access.ReadOnly(rq.User, slug), Shares: sv.sharesOf(rq, slug)}
+}
+
+// sharesOf: the line above the page slug that says strangers read it, or
+// would once it is made (Pages.ShareSaidTo, which asks who is told); nil for
+// none. Where it can't be told, the line says that, and the log why.
+func (sv *Server) sharesOf(rq *shared.Req, slug string) *sharesView {
+	said, err := sv.wk.Pages.ShareSaidTo(rq.User, slug)
+	if err != nil {
+		oplog.Logf("whether a share link shows %s to strangers can't be told (where .zone/share-links is damaged, taking it away ends every link and mends that): %v", slug, err)
+		return &sharesView{Unread: true}
+	}
+	if said == nil {
+		return nil
+	}
+	return &sharesView{ShareSaid: *said}
 }
 
 // pageView: a page's view (view.html), in its frame.
