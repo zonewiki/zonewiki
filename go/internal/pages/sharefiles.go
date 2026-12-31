@@ -59,7 +59,7 @@ func (pg *Pages) giveFiles(o *OpenedShare, view shareView) (hold func(text strin
 	o.open = func(name string) (fs.File, error) { return pg.OpenUpload(at, name) }
 	o.Files = pg.shareFiles(at, page, hosts, was)
 	linked := maps.Clone(o.Files)
-	view.reaches = func(rel string) bool { return o.reached[rel] } // names nothing: this text isn't sent
+	view.reaches = o.reached.has // names nothing: this text isn't sent
 	return func(text string) bool {
 		if o.opened == "" {
 			for name := range linked {

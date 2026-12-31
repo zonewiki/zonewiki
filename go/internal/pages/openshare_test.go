@@ -166,7 +166,8 @@ func TestAnOpenedShareTellsItsPages(t *testing.T) {
 			}
 		}
 	}
-	// On another page of the folder too, whose own text alone is read.
+	// On another page of the folder too, whose own text alone is read: the
+	// pages it links to are asked one by one, each as the list has it.
 	next, err := cn.OpenShare(context.Background(), shareOpenLink(t, cn, "main/plans", true), "next", "wiki")
 	if err != nil {
 		t.Fatal(err)
@@ -175,6 +176,15 @@ func TestAnOpenedShareTellsItsPages(t *testing.T) {
 		if next.Reaches(slug) {
 			t.Errorf("a link on another page to %s, not for sharing, stays", slug)
 		}
+	}
+	for _, slug := range []string{"main/plans/agents", "main/plans/hidden/secret", "main/plans/never", "main/plans/sub", "main/plans/sub/", "main/plans/./next", "main/plans/next.md",
+		"main/plans", "main/plans-b/other", "main/bare/one", "main/plans/../bare/one", "~/alice/home/mine", "next", ""} {
+		if rest, ok := next.RestOf(slug); ok || rest != "" {
+			t.Errorf("another page reaches %q, at %q", slug, rest)
+		}
+	}
+	if rest, ok := next.RestOf("main/plans/sub/deep"); !ok || rest != "sub/deep" {
+		t.Errorf("another page's link to a page in reach opens at %q, %v", rest, ok)
 	}
 	// A folder in it that can't be read takes its own pages out, no others.
 	accesstest.LockFolder(t, cn.Access, "main/plans/sub", 0)
@@ -378,6 +388,7 @@ func TestAnOpenedShareSaysNothingOfWhatItDoesNotReach(t *testing.T) {
 func TestAnOpenedShareHoldsNoLongerThanWhatItNames(t *testing.T) {
 	t.Parallel()
 	const tag = "---\ntags: noshare\n---\n"
+	tagged := tag + "# Deep\n"
 	for what, c := range map[string]struct {
 		text  string
 		ask   func(o *OpenedShare)
@@ -405,9 +416,11 @@ func TestAnOpenedShareHoldsNoLongerThanWhatItNames(t *testing.T) {
 			if !o.Holds() {
 				t.Fatal("holds not, and nothing changed")
 			}
-			shareOpenPut(t, cn, map[string]string{"main/plans/sub/deep": tag + "# Deep\n"})
-			if got := o.Holds(); got != c.holds {
-				t.Errorf("holds %v, want %v", got, c.holds)
+			for how, by := range map[string]*string{"tagged": &tagged, "gone": nil} {
+				accesstest.ByHand(t, cn.Access, "main/plans/sub/deep.md", by)
+				if got := o.Holds(); got != c.holds {
+					t.Errorf("%s: holds %v, want %v", how, got, c.holds)
+				}
 			}
 		})
 	}
@@ -464,6 +477,10 @@ func TestAShareOfWhatTheStoreCannotReadOnSQLite(t *testing.T) {
 	*fail = "Names"
 	if o, err := cn.OpenShare(context.Background(), folder, "", "wiki"); err == nil || errors.Is(err, access.ErrNoShare) {
 		t.Errorf("a folder that can't be listed: %+v, %v", o, err)
+	}
+	// One page of it, and so each of its files, doesn't cost the listing.
+	if o, err := cn.OpenShare(context.Background(), folder, "next", "wiki"); err != nil || o.Rel != "main/plans/next" || !o.Reaches("main/plans/other") || !o.Holds() {
+		t.Errorf("a page of a folder lists it: %+v, %v", o, err)
 	}
 	if o, err := cn.OpenShare(context.Background(), page, "", "wiki"); err != nil || o.Rel != "main/plans/next" {
 		t.Errorf("a page's link lists nothing: %+v, %v", o, err)

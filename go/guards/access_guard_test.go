@@ -1186,6 +1186,7 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/pages/pageopsrename.go CheckRename":             1, // asked only once CheckTarget's nameRefusal let the name pass (err == nil)
 		"internal/pages/emptiedspace.go EmptiedSpace":             1, // the home of the asker's own private space (OwnPrivateTop), its name the layout's
 		"internal/pages/pageopsrename.go folderMoveTarget":        3, // after ReadOnly or CanWrite of the same name, the target folder gated by checkFolderPages
+		"internal/pages/openshare.go shareHas":                    1, // no asker: a share link's reach decides (shareShows, asked with it), and a name out of it answers as one that isn't there
 		"internal/pages/pages.go noshareTold":                     1, // no asker: whether a name carries a noshare tag, shown by nothing alone
 		"internal/pages/quicknotes.go MoveQuicknote":              1, // after CheckQuicknoteMove's CheckTarget (nameRefusal) let the new name pass
 		"internal/pages/quicknotes.go appendAsked":                2, // after CanWrite of the same name

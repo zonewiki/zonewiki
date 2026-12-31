@@ -66,7 +66,7 @@ type OpenedShare struct {
 	Entries []ShareEntry
 
 	target  string          // the page or folder the link leads to
-	reached map[string]bool // the pages in reach, by slug
+	reached *shareReached   // the pages in reach
 	named   map[string]bool // those Reaches said yes to: the answer may name them
 	holds   func() bool
 	open    func(name string) (fs.File, error) // OpenFile's, for one of Files
@@ -82,11 +82,36 @@ type ShareEntry struct{ Rest, Title string }
 // Reaches: the link shows the page rel (a slug, in this very spelling). A
 // page it says yes to is one Holds asks about.
 func (o *OpenedShare) Reaches(rel string) bool {
-	if !o.reached[rel] {
+	if !o.reached.has(rel) {
 		return false
 	}
 	o.named[rel] = true
 	return true
+}
+
+// shareReached: the pages a link reaches in one answer. in: what is known of a
+// page, by slug; look: asked once of any other, nil where all there are are
+// known. What was said of a page stays said, but for one that goes out.
+type shareReached struct {
+	in   map[string]bool
+	look func(slug string) bool
+}
+
+func (r *shareReached) has(slug string) bool {
+	has, known := r.in[slug]
+	if !known && r.look != nil {
+		has = r.look(slug)
+		r.in[slug] = has
+	}
+	return has
+}
+
+// out: slug is hidden, gone or unreadable by now.
+func (r *shareReached) out(slug string) { r.in[slug] = false }
+
+// all: those known to be in reach, A–Z.
+func (r *shareReached) all() []string {
+	return slices.DeleteFunc(slices.Sorted(maps.Keys(r.in)), func(slug string) bool { return !r.in[slug] })
 }
 
 // RestOf: where the page rel opens below the link's address: "" for the page
@@ -137,7 +162,7 @@ func (pg *Pages) openShareUnder(ctx context.Context, s *people.Settings, token, 
 	if !ok || !l.Folder && rest != "" {
 		return nil, access.ErrNoShare
 	}
-	reached, err := pg.shareReach(ctx, l, at)
+	reached, err := pg.shareReach(ctx, l, at, rest)
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +179,7 @@ func (pg *Pages) openShareUnder(ctx context.Context, s *people.Settings, token, 
 	if start {
 		o.Entries = pg.shareEntries(ctx, s, o, view)
 	}
-	if reached[asked] { // still, the entries read
+	if reached.has(asked) { // still, the entries read
 		w := view.of(text, asked)
 		o.Rel, o.Title, o.Tldr, o.Text, o.Sources = asked, w.Title, w.Tldr, w.Text, w.Sources
 	}
@@ -176,10 +201,11 @@ func (pg *Pages) openShareUnder(ctx context.Context, s *people.Settings, token, 
 // are read again: none names a page that isn't in reach at the end. One text
 // at a time is held.
 func (pg *Pages) shareEntries(ctx context.Context, s *people.Settings, o *OpenedShare, view shareView) (entries []ShareEntry) {
-	for all := -1; all != len(o.reached); {
-		all, entries = len(o.reached), nil
+	for all := -1; all != len(o.reached.all()); {
+		slugs := o.reached.all()
+		all, entries = len(slugs), nil
 		clear(o.named)
-		for _, slug := range slices.Sorted(maps.Keys(o.reached)) {
+		for _, slug := range slugs {
 			if ctx.Err() != nil {
 				return nil
 			}
@@ -194,8 +220,12 @@ func (pg *Pages) shareEntries(ctx context.Context, s *people.Settings, o *Opened
 // shareReach: the pages the link l, which leads into the place at, shows:
 // its page, or those the store lists below its folder, each that shareShows.
 // One the listing couldn't read is out; a listing that failed, or couldn't
-// go into the folder itself, is an error.
-func (pg *Pages) shareReach(ctx context.Context, l access.ShareLink, at place.Place) (map[string]bool, error) {
+// go into the folder itself, is an error. For one page of a folder, rest, no
+// other is looked at before it is asked for (shareHas).
+func (pg *Pages) shareReach(ctx context.Context, l access.ShareLink, at place.Place, rest string) (*shareReached, error) {
+	if l.Folder && rest != "" {
+		return &shareReached{in: map[string]bool{}, look: func(slug string) bool { return pg.shareHas(ctx, l, at, slug) }}, nil
+	}
 	slugs := []string{l.Target}
 	if l.Folder {
 		files, err := pg.folderPages(ctx, l.Target)
@@ -207,13 +237,28 @@ func (pg *Pages) shareReach(ctx context.Context, l access.ShareLink, at place.Pl
 			slugs = append(slugs, f.Slug)
 		}
 	}
-	reached := map[string]bool{}
+	reached := &shareReached{in: map[string]bool{}}
 	for _, slug := range slugs {
 		if pg.shareShows(at, slug) {
-			reached[slug] = true
+			reached.in[slug] = true
 		}
 	}
 	return reached, nil
+}
+
+// shareHas: whether the page slug is one of shareReach's, asked of that page
+// alone, so that a folder's page, and each file of it, doesn't cost a look at
+// the whole folder. In this very spelling, as a listing has it: no name that
+// the rules would clean. Both questions are asked of any name, so that a page
+// that isn't there takes the time of one that is hidden; one that can't be
+// looked at is out, as in a listing.
+func (pg *Pages) shareHas(ctx context.Context, l access.ShareLink, at place.Place, slug string) bool {
+	if clean, ok := pg.SafeSlug(slug); !ok || clean != slug || !shareNames(l.Target, l.Folder, slug) {
+		return false
+	}
+	there, err := storage.Exists(ctx, pg.PageStore(), slug)
+	shows := pg.shareShows(at, slug)
+	return err == nil && there && shows
 }
 
 // shareShows: a link that leads into the place at may show the page slug: it
@@ -422,13 +467,13 @@ func (pg *Pages) textNow(slug string) (string, error) {
 // very text asked for its noshare tags: since it was found in reach, a
 // secret may have been saved together with its tag. ok false, and out of
 // reached: not in reach, hidden by now, gone or unreadable.
-func (pg *Pages) readShared(ctx context.Context, s *people.Settings, reached map[string]bool, slug string) (text string, ok bool) {
-	if !reached[slug] {
+func (pg *Pages) readShared(ctx context.Context, s *people.Settings, reached *shareReached, slug string) (text string, ok bool) {
+	if !reached.has(slug) {
 		return "", false
 	}
 	text, _, err := pg.PageStore().Read(ctx, slug)
 	if err != nil || noshareTagged(s.NoshareTags, text) {
-		delete(reached, slug)
+		reached.out(slug)
 		return "", false
 	}
 	return text, true
@@ -437,7 +482,8 @@ func (pg *Pages) readShared(ctx context.Context, s *people.Settings, reached map
 // shareHolds: Holds of the link l as it was opened by token, into the place
 // at, showing page ("" none) and the list listed: the folder is listed again
 // for it, so that a page gone from it, or a folder that can't be read, is
-// seen too. named: the pages it may name besides, each asked by itself;
+// seen too. named: the pages it may name besides, each asked by itself, that
+// it is there too: one moved out is hidden by nothing;
 // files: whether its files still hold, the page's text being this one. A page
 // that came since is no matter.
 func (pg *Pages) shareHolds(token string, l access.ShareLink, at place.Place, page string, listed []ShareEntry, named map[string]bool, files func(text string) bool) (holds bool) {
@@ -446,18 +492,18 @@ func (pg *Pages) shareHolds(token string, l access.ShareLink, at place.Place, pa
 		if now, err := pg.FindShare(token, s); err != nil || now != l {
 			return
 		}
-		reached := map[string]bool{page: page != "" && pg.shareShows(at, page)}
+		reached := &shareReached{in: map[string]bool{page: page != "" && pg.shareShows(at, page)}}
 		if len(listed) > 0 {
 			var err error
-			if reached, err = pg.shareReach(context.Background(), l, at); err != nil {
+			if reached, err = pg.shareReach(context.Background(), l, at, ""); err != nil {
 				return
 			}
 		}
-		if slices.ContainsFunc(listed, func(e ShareEntry) bool { return !reached[l.Target+"/"+e.Rest] }) {
+		if slices.ContainsFunc(listed, func(e ShareEntry) bool { return !reached.has(l.Target + "/" + e.Rest) }) {
 			return
 		}
 		for rel := range named {
-			if !pg.shareShows(at, rel) {
+			if !pg.shareHas(context.Background(), l, at, rel) {
 				return
 			}
 		}
