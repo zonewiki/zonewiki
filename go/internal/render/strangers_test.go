@@ -48,6 +48,7 @@ func TestStrangersClean(t *testing.T) {
 		`<img src=/ok srcset="/ok/1 1x, /no 2x">`:                                     `<img src="/ok">`,
 		`<video src=/ok poster=/no controls></video>`:                                 `<video src="/ok" controls=""></video>`,
 		`<iframe src=/ok title=t sandbox="allow-scripts">a</iframe>`:                  `<iframe src="/ok" title="t" sandbox="" referrerpolicy="no-referrer"></iframe>a`,
+		`<iframe src=/ok title="on acme"></iframe>`:                                   `<iframe src="/ok" title="on (another page)" sandbox="" referrerpolicy="no-referrer"></iframe>`,
 		`<iframe src=/no></iframe><iframe></iframe>`:                                  ``,
 		`<use href="#a"/><use xlink:href="/ok#a"/><use href="#acme"/>`:                `<use href="#a" /><use /><use />`,
 		`<image href="/ok"/><image xlink:href="/no"/>`:                                `<image href="/ok" /><image />`,
@@ -59,7 +60,7 @@ func TestStrangersClean(t *testing.T) {
 		`<code>a<b>acme</b></code>`:                                 `<code>a<b>` + x + `</b></code>`,
 		`<span class="math math-inline">a\%b_c % secret</span>acme`: `<span class="math math-inline">a\%b_c </span>` + x,
 		`<div class="math">acme</div>`:                              `<div class="math">` + x + `</div>`,
-		"<pre><code class=\"language-mermaid\">%%{init: {}}%%\n%% secret\nA[[b]] --&gt; acme\nclick A \"../secret\"\n  link A: b @ ../secret\nlink --&gt; B\n</code></pre>": "<pre><code class=\"language-mermaid\">%%{init: {}}%%\n\nA[[b]] --&gt; " + x + "\n\n\nlink --&gt; B\n</code></pre>",
+		"<pre><code class=\"language-mermaid\">%%{init: {}}%%\n%% secret\nA[[b]] --&gt; acme\nclick A \"../secret\"\n  link A: b @ ../secret\nlink A \"../secret\" \"tip\"\nlink --&gt; B\n</code></pre>": "<pre><code class=\"language-mermaid\">%%{init: {}}%%\n\nA[[b]] --&gt; " + x + "\n\n\n\nlink --&gt; B\n</code></pre>",
 		`<a href=/ok>acme</a>ü-plan, x`: `<a href="/ok">` + x + `</a> x`,
 		`acme<em>/b</em>c d`:            x + `<em></em> d`,
 		`acme</p>c`:                     x + `</p>c`,
@@ -79,11 +80,29 @@ func TestStrangersClean(t *testing.T) {
 		`<svg><style>p{b:ur&#108;(//no)}</style></svg>a`:                                         `<svg></svg>a`,
 		`<svg><style/><g/></svg>a`:                                                               `<svg><g /></svg>a`,
 		// Targets the render left as text.
-		`<p>[a](../b.md) c [d](e "f :) g") h</p>`:                `<p>[a] c [d] h</p>`,
-		`[a](&lt;../b (x).md&gt; 't') c ![d](e(f)g) h`:           `[a] c ![d] h`,
-		`[a](../b <em>c</em> <code>d</code>.md) e`:               `[a]<em></em><code></code> e`,
-		`<p>[a](../b</p>c`:                                       `<p>[a]</p>c`,
-		"[a](../b\n\nc":                                          "[a]\n\nc",
+		`<p>[a](../b.md) c [d](e "f :) g") h</p>`:                  `<p>[a] c [d] h</p>`,
+		`[a](&lt;../b (x).md&gt; 't') c ![d](e(f)g) h`:             `[a] c [an image] h`,
+		`![b \[1\] [c].png](b.png) [![b.png](b.png) d](e) [f](g`:   `[an image] [[an image] d] [f]`,
+		`<p title="[a](../b.md 'c') d">e</p>`:                      `<p title="[a] d">e</p>`,
+		"[a]:\n  ../b.md\n'c'\n\n[d]: ../e.md\n  \"f\"\n[g]:\n\nh": "[a]:\n\n[d]:\n[g]:\n\nh",
+		// A link's words that are only the name of what it would open.
+		`<a href="../B%20c.md">b C</a> <a href="../b.md#c">b.md</a> <a href="/no/b.pdf?c" title="t">b.pdf</a>`:     AnotherPage + ` ` + AnotherPage + ` ` + AnotherPage,
+		`<a href="../b.md">../b.md</a> <a href="../c/b.md">c/b</a> <a href="//o/b">b</a>`:                          AnotherPage + ` ` + AnotherPage + ` ` + AnotherPage,
+		`<a href="b.md"><code>b</code>.<em>md</em></a> c`:                                                          AnotherPage + ` c`,
+		`<a href="b.md"><div>b</div><!-- c --></a>d`:                                                               AnotherPage + `d`,
+		`<p><a href="b.md">b</p>c<a href="b.md">b<a href="/ok">d</a>`:                                              `<p>` + AnotherPage + `</p>c` + AnotherPage + `<a href="/ok">d</a>`,
+		`<a href="b.md" aria-label="b">c</a> <a href="b.md">the b</a> <a href="/ok/b.md">b.md</a>`:                 `<a>c</a> <a>the b</a> <a href="/ok/b.md">b.md</a>`,
+		`<a href="Bob's%20--%20b....pdf">Bob’s – b….pdf</a>`:                                                       AnotherPage,
+		`<a href="` + "unopened:../_assets/b%20c.pdf?d" + `">b c.pdf</a> <a href="` + "unopened:b.pdf" + `">c</a>`: AnotherPage + ` <a>c</a>`,
+		`[b \[1\].pdf](../b%20[1].pdf) [B](&lt;../b.md&gt; "t") [c](b.md) [b](/ok/b) [b](b`:                        `[` + x + `] [` + x + `] [c] [b] [` + x + `]`,
+		`[b c.pdf](<../b c.pdf>) [b c.md](<b c.md>) [d](<b c.md>)`:                                                 `[` + x + `] [` + x + `]<b> [d]<b>`,
+		`<a href="b.md#c">b.md#c</a> [e \[1\].pdf](e%20[1].pdf)`:                                                   AnotherPage + ` [` + x + `]`,
+		`<a href="u%CC%88b.pdf">üb.pdf</a>`:                                                                        AnotherPage,
+		`<a href="b">b<</a> <a href="b">b</a>`:                                                                     `<a>b&lt;</a> ` + AnotherPage,
+		"[b.pdf]: ../b.pdf 't'\n[b.pdf]: /ok/b.pdf":                                                                "[" + x + "]:\n[b.pdf]:",
+		`[a](../b <em>c</em> <code>d</code>.md) e`:                                                                 `[a]<em></em><code></code> e`,
+		`<p>[a](../b</p>c`: `<p>[a]</p>c`,
+		"[a](../b\n\nc":    "[a]\n\nc",
 		"[a]: ../b.md 'c'\n[d]: e\n[f]: &lt;g h&gt;\n[i]: j/k l": "[a]:\n[d]: e\n[f]:\n[i]: j/k l",
 		`<code>[a](b)</code> f(x)[1] (y)`:                        `<code>[a](b)</code> f(x)[1] (y)`,
 		`[a](&lt;../b).md&gt; 't') c`:                            `[a] c`,
@@ -105,6 +124,16 @@ func TestStrangersClean(t *testing.T) {
 		if again, _ := cleaned(got); again != got {
 			t.Errorf("%s\nreads otherwise again: %s\n%s", in, got, again)
 		}
+	}
+}
+
+// An address that opens nothing does so whoever is asked for it.
+func TestStrangersUnopenedTarget(t *testing.T) {
+	all := func(target string) (string, bool) { return target, true }
+	words := func(s string) string { return s }
+	in := `<a href="` + UnopenedTarget("b.md") + `">c</a><img src="` + UnopenedTarget("b.png") + `">`
+	if got, _ := (Strangers{Link: all, Load: all, Words: words, Drawn: words}).Clean(in); got != "<a>c</a>"+anImage {
+		t.Errorf("%s", got)
 	}
 }
 

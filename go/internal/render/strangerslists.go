@@ -82,7 +82,7 @@ var (
 	// texCommentRE, diagramUnseenRE: what a drawing doesn't show of its
 	// source: comments, and the lines that give a diagram's parts targets.
 	texCommentRE    = regexp.MustCompile(`(^|[^\\])%[^\n]*`)
-	diagramUnseenRE = regexp.MustCompile(`(?im)^[ \t]*(?:%%(?:[^{\n][^\n]*)?|click[ \t][^\n]*|links?[ \t][^\n]*:[^\n]*)$`)
+	diagramUnseenRE = regexp.MustCompile(`(?im)^[ \t]*(?:%%(?:[^{\n][^\n]*)?|click[ \t][^\n]*|links?[ \t][^\n]*[:"][^\n]*)$`)
 
 	cssCommentRE  = regexp.MustCompile(`(?s)/\*.*?(?:\*/|$)`)
 	cssURLRE      = regexp.MustCompile(`(?i)url\([ \t\r\n\f]*(?:"([^"\n]*)"|'([^'\n]*)'|([^"'()\s]*))[ \t\r\n\f]*\)`)

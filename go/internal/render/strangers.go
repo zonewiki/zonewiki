@@ -26,6 +26,15 @@ import (
 // follow, words and all.
 const AnotherPage = `<span class="another-page">` + mdtext.AnotherPage + `</span>`
 
+// unopened: what an address of UnopenedTarget starts with.
+const unopened = "unopened:"
+
+// UnopenedTarget: what Env.Uploads gives for a target that its reader may
+// not open: an address of nothing that Clean, which leaves it out, can still
+// tell from the link's words (mdtext.SaysTarget). Its "/" at the end keeps an
+// HTML file's from being taken for one, whose name would be made a label.
+func UnopenedTarget(target string) string { return unopened + url.PathEscape(target) + "/" }
+
 // anImage: the words where a picture isn't the stranger's to see. Never its
 // alt text: that is often the file's name, put there with the upload.
 const anImage = "(an image)"
@@ -84,7 +93,7 @@ func (w *strangerWalk) has(part string) bool {
 func (w *strangerWalk) walk(rendered string) {
 	raw := []byte(rendered)
 	for at := 0; at >= 0 && at < len(raw); {
-		n := bytes.IndexByte(raw[at:], '<')
+		n := markupIn(raw[at:])
 		if n < 0 {
 			w.ahead = nil
 			w.text(string(raw[at:]))
@@ -142,24 +151,41 @@ type strangerHeading struct {
 	unnamed bool   // in a part that its id leaves out: a footnote's number
 }
 
-// markup: past what the "<" at p begins; -1 where that has no end, as a
-// browser takes all that follows into it.
-func (w *strangerWalk) markup(raw []byte, p int) int {
+// markupIn: where in raw the first "<" is that begins a tag or a comment to a
+// browser; -1: nowhere. Any other is a character of the text.
+func markupIn(raw []byte) int {
+	for at := 0; ; at++ {
+		n := bytes.IndexByte(raw[at:], '<')
+		if n < 0 || at+n+1 == len(raw) {
+			return -1
+		}
+		at += n
+		if next := raw[at+1]; asciiLetter(next) || strings.IndexByte("!?/", next) >= 0 {
+			return at
+		}
+	}
+}
+
+// tagOrComment: the tag that the "<" at p begins (markupIn), and where it
+// ends; -1: nowhere. Without a name it is a comment.
+func tagOrComment(raw []byte, p int) (tag htmlTag, end int) {
 	rest := raw[p+1:]
 	name := bytes.TrimPrefix(rest, []byte("/"))
 	switch {
 	case bytes.HasPrefix(rest, []byte("!--")):
-		return commentPast(raw, p)
+		return tag, commentPast(raw, p)
 	case len(name) > 0 && asciiLetter(name[0]):
-	case len(rest) > 0 && strings.IndexByte("!?/", rest[0]) >= 0: // a comment to a browser
-		return closeAfter(raw, p)
-	default:
-		w.text("<")
-		return p + 1
+		return readTag(raw, p)
 	}
-	tag, end := readTag(raw, p)
-	if end < 0 {
-		return -1
+	return tag, closeAfter(raw, p)
+}
+
+// markup: past what the "<" at p begins; -1 where that has no end, as a
+// browser takes all that follows into it.
+func (w *strangerWalk) markup(raw []byte, p int) int {
+	tag, end := tagOrComment(raw, p)
+	if tag.name == "" || end < 0 {
+		return end
 	}
 	w.code = noCode
 	w.cut = w.cut && strangerInline[tag.name]
@@ -173,12 +199,87 @@ func (w *strangerWalk) markup(raw []byte, p int) int {
 	switch {
 	case tag.closing:
 		w.endTag(tag)
+	case tag.name == "a" && w.saysTarget(tag, raw, end):
+		w.write(AnotherPage, true)
+		_, past := linkWords(raw, end)
+		return past
 	case tag.name == "style":
 		return w.style(raw, end, tag.selfClosing)
 	default:
 		w.startTag(tag)
 	}
 	return end
+}
+
+// saysTarget: the link that tag, which ends at p, starts opens nothing, and
+// its words are only the name of what it was to open.
+func (w *strangerWalk) saysTarget(tag htmlTag, raw []byte, p int) bool {
+	words, _ := linkWords(raw, p)
+	for _, name := range []string{"href", "xlink:href"} {
+		if target := tag.attr(name); target != "" && w.namesUnopened(words, target) {
+			return true
+		}
+	}
+	return false
+}
+
+// namesUnopened: words are only the name of what is at target, a link's
+// that opens nothing for strangers.
+func (w *strangerWalk) namesUnopened(words, target string) bool {
+	if given, ok := strings.CutPrefix(target, unopened); ok {
+		plain, err := url.PathUnescape(strings.TrimSuffix(given, "/"))
+		return err != nil || mdtext.SaysTarget(words, plain)
+	}
+	if !mdtext.SaysTarget(words, target) {
+		return false
+	}
+	_, opens := w.Link(target)
+	return !opens
+}
+
+// linkWords: the text of the link whose start tag ends at p, and where that
+// ends: past its "</a>", or before the next link or the end of what it is in.
+func linkWords(raw []byte, p int) (words string, past int) {
+	var text []byte
+	depth := 0 // of the blocks in it
+	for p < len(raw) {
+		n := markupIn(raw[p:])
+		if n < 0 {
+			text, p = append(text, raw[p:]...), len(raw)
+			break
+		}
+		text = append(text, raw[p:p+n]...)
+		p += n
+		tag, next := tagOrComment(raw, p)
+		if next < 0 {
+			p = len(raw)
+			break
+		}
+		if tag.name == "a" {
+			if tag.closing {
+				p = next
+			}
+			break
+		}
+		if depth += blockStep(tag); depth < 0 {
+			break
+		}
+		p = next
+	}
+	return gohtml.UnescapeString(string(text)), p
+}
+
+// blockStep: how much deeper in blocks what follows tag is.
+func blockStep(tag htmlTag) int {
+	switch {
+	case tag.name == "" || strangerInline[tag.name] || strangerLineTags[tag.name] || strangerVoid[tag.name]:
+		return 0
+	case tag.closing:
+		return -1
+	case tag.selfClosing:
+		return 0
+	}
+	return 1
 }
 
 // text: a text between tags, its references read and written anew.
@@ -220,7 +321,7 @@ func (w *strangerWalk) words(text string) string {
 			return "" // it may go on past the next tag too
 		}
 	}
-	text = definedTargetRE.ReplaceAllString(w.target.cut(text), "$1") + link
+	text = w.untargeted(&w.target, text, w.ahead) + link
 	seen := w.Words(text)
 	w.cut = seen != text && strings.HasSuffix(seen, mdtext.AnotherPage)
 	return seen
@@ -397,7 +498,7 @@ func (w *strangerWalk) style(raw []byte, p int, selfClosing bool) int {
 
 // attrs: tag with the attributes a stranger's page may have, each once (a
 // browser takes the first), its addresses asked for. A link that opens
-// nothing has no title: it may be the other page's.
+// nothing has no title and no other words: they may be the other page's.
 func (w *strangerWalk) attrs(tag htmlTag) htmlTag {
 	out := htmlTag{name: tag.name, selfClosing: tag.selfClosing}
 	seen := map[string]bool{}
@@ -412,7 +513,7 @@ func (w *strangerWalk) attrs(tag htmlTag) htmlTag {
 	}
 	switch {
 	case seen["href"] && !out.has("href"):
-		return out.without("title")
+		return out.without("title").without("aria-label").without("alt")
 	case out.name == "a" && isOutside(out.attr("href")):
 		out.attrs = append(out.attrs, htmlAttr{"target", "_blank"}, htmlAttr{"rel", "noopener noreferrer"})
 	}
@@ -432,7 +533,8 @@ func (w *strangerWalk) value(name string, a htmlAttr) (string, bool) {
 			own := strings.TrimPrefix(a.value, "user-content-")
 			return a.value, w.Words(own) == own
 		}
-		return w.Words(a.value), true
+		var target openTarget
+		return w.Words(w.untargeted(&target, a.value, nil)), true
 	}
 	return "", false
 }
@@ -448,6 +550,8 @@ func isOutside(addr string) bool {
 func (w *strangerWalk) address(name string, a htmlAttr) (string, bool) {
 	value := strings.TrimFunc(a.value, func(r rune) bool { return r <= ' ' })
 	switch {
+	case strings.HasPrefix(value, unopened):
+		return "", false
 	case a.name == "href" && (name == "a" || name == "area"):
 		addr, ok := w.Link(value)
 		if part, own := strings.CutPrefix(addr, "#"); own && ok {

@@ -136,14 +136,16 @@ func (sr *shareRender) give(given map[string]bool, addr string) string {
 }
 
 // target: render.Env.Uploads, asked of every link's and image's target: the
-// address it gets, or none, so that the render has no other target to make
-// words of (an HTML file's label).
+// address it gets, or one that opens nothing, so that the render has no
+// other target to make words of (an HTML file's label).
 func (sr *shareRender) target(href string) (string, bool) {
 	if addr, ok := sr.link(href); ok {
 		return addr, true
 	}
-	addr, _ := sr.load(href)
-	return addr, true
+	if addr, ok := sr.load(href); ok {
+		return addr, true
+	}
+	return render.UnopenedTarget(href), true
 }
 
 // link: the address a link to target opens for a stranger: a part of the

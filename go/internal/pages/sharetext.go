@@ -12,6 +12,7 @@ package pages
 
 import (
 	"html"
+	"net/url"
 	"regexp"
 	"strings"
 	"zonewiki/internal/embeds"
@@ -180,9 +181,16 @@ var cleanTagRE = regexp.MustCompile(`<style>[^<]*</style>|<[^>]*>`)
 // what the render shows of it, cleaned as the page's own is, without its
 // tags. So a target is none of them however it is written. A link to a
 // section is neutral words here: which ones the page has, the render of its
-// text alone tells.
+// text alone tells. A link whose words are only a file's name is, too, as
+// which files are shown isn't known yet.
 func (v shareView) plain(text string) string {
-	env := &render.Env{NoDates: true, Uploads: func(string) (string, bool) { return "", true }, Wikilink: func(inner string) (string, string, string) {
+	target := func(target string) (string, bool) {
+		if v.opens(target) {
+			return "", true
+		}
+		return render.UnopenedTarget(target), true
+	}
+	env := &render.Env{NoDates: true, Uploads: target, Wikilink: func(inner string) (string, string, string) {
 		m := v.wikilink("[["+inner+"]]", nil)
 		if m == mdtext.AnotherPage || mdtext.ParseWikilink(m).HasSection {
 			return render.AnotherPage, "", ""
@@ -190,8 +198,28 @@ func (v shareView) plain(text string) string {
 		_, _, label := mdtext.SplitWikilink(strings.TrimSuffix(strings.TrimPrefix(m, "[["), "]]"))
 		return "", label, ""
 	}}
+	link := func(target string) (string, bool) { return "", v.opens(target) }
 	none := func(string) (string, bool) { return "", false }
 	src := pagefiles.EncodeUploadLinks(v.markdown(text), nil)
-	out, _ := render.Strangers{Link: none, Load: none, Words: v.own.Neutral, Drawn: v.own.Hide}.Clean(render.Markdown(src, env, true))
+	out, _ := render.Strangers{Link: link, Load: none, Words: v.own.Neutral, Drawn: v.own.Hide}.Clean(render.Markdown(src, env, true))
 	return strings.TrimSpace(html.UnescapeString(cleanTagRE.ReplaceAllString(out, "")))
+}
+
+// opens: target, a link's in a title or a tldr, is a page the link reaches or
+// on another site, so its words may name it.
+func (v shareView) opens(target string) bool {
+	if own, ok := v.own.Path(target); ok {
+		target = own
+	} else if strings.Contains(target, "://") {
+		return v.own.Neutral(target) == target
+	}
+	if i := strings.IndexAny(target, "?#"); i >= 0 {
+		target = target[:i]
+	}
+	path, err := url.PathUnescape(target)
+	if err != nil {
+		return false
+	}
+	rel, _, ok := place.ResolveHref(v.from, path)
+	return ok && v.reaches(rel)
 }
