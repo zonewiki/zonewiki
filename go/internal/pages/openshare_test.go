@@ -162,6 +162,12 @@ func TestAnOpenedShareTellsItsPages(t *testing.T) {
 			}
 		}
 	}
+	// A folder in it that can't be read takes its own pages out, no others.
+	accesstest.LockFolder(t, cn.Access, "main/plans/sub", 0)
+	o, err := cn.OpenShare(context.Background(), shareOpenLink(t, cn, "main/plans", true), "", "wiki")
+	if err != nil || !slices.Equal(shareOpenRests(o), []string{"index", "next"}) || o.Reaches("main/plans/sub/deep") {
+		t.Errorf("with a folder locked: %+v, %v", o, err)
+	}
 }
 
 // A link's page is asked by its own place and name, whatever the file of the
