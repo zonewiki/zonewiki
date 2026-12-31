@@ -2,6 +2,7 @@ package mdtext
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -34,6 +35,10 @@ func TestPageTitle(t *testing.T) {
 	for _, c := range cases {
 		if got := PageTitle(c.content, c.slug); got != c.want {
 			t.Errorf("PageTitle(%q, %q) = %q, want %q", c.content, c.slug, got, c.want)
+		}
+		// Its line is the last one of the text up to it.
+		if head, ok := ToTitle(c.content); ok != strings.Contains(c.content, "# "+c.want) || ok && (!strings.HasPrefix(c.content, head) || !strings.HasSuffix(strings.TrimSpace(head), "# "+c.want)) {
+			t.Errorf("ToTitle(%q) = %q, %v", c.content, head, ok)
 		}
 	}
 }

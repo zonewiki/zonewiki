@@ -125,16 +125,38 @@ func ToSlug(name string) string {
 // fenced code: a shell comment in an example never becomes the title), else
 // a title from the slug.
 func PageTitle(content, slug string) string {
+	if _, title, ok := titleLine(SplitLines(content)); ok {
+		return title
+	}
+	return SlugDisplayName(slug)
+}
+
+// ToTitle: content up to the end of the line PageTitle takes its title
+// from; ok false where it has none.
+func ToTitle(content string) (head string, ok bool) {
 	lines := SplitLines(content)
+	i, _, ok := titleLine(lines)
+	if !ok {
+		return "", false
+	}
+	end := 0
+	for _, l := range lines[:i+1] {
+		end += len(l)
+	}
+	return content[:end], true
+}
+
+// titleLine: PageTitle's heading among lines: which one, and its text.
+func titleLine(lines []string) (at int, title string, ok bool) {
 	start := bodyStart(lines)
 	for i, l := range FencedLines(lines) {
 		if i >= start && !l.InFence {
 			if title, ok := h1Text(LineBody(l.Line)); ok {
-				return title
+				return i, title, true
 			}
 		}
 	}
-	return SlugDisplayName(slug)
+	return 0, "", false
 }
 
 // TitleFirst: content's first line, after its frontmatter and the empty

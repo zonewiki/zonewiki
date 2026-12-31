@@ -169,7 +169,7 @@ func (pg *Pages) shareEntries(ctx context.Context, s *people.Settings, o *Opened
 				return nil
 			}
 			if text, ok := pg.readShared(ctx, s, o.reached, slug); ok {
-				entries = append(entries, ShareEntry{Rest: o.below(slug), Title: view.of(text, slug).Title})
+				entries = append(entries, ShareEntry{Rest: o.below(slug), Title: view.titleOf(text, slug)})
 			}
 		}
 	}

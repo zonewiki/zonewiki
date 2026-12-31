@@ -139,6 +139,9 @@ func TestShareTextTitleTldrSources(t *testing.T) {
 		if got.Title != want {
 			t.Errorf("title %q: %q, want %q", form, got.Title, want)
 		}
+		if short := v.titleOf("# "+form+"\n\ntext\n", "dev/plans/acme"); short != want {
+			t.Errorf("title for a list %q: %q, want %q", form, short, want)
+		}
 		if strings.Contains(got.Text, "tags") {
 			t.Errorf("%q: the frontmatter is in the text: %q", form, got.Text)
 		}
@@ -149,6 +152,46 @@ func TestShareTextTitleTldrSources(t *testing.T) {
 	// A comment's heading is no title; a page without one has its own name.
 	if got := v.shareText("<!--\n# Acme\n-->\ntext", "dev/plans/road-map").Title; got != "Road Map" {
 		t.Errorf("title of a page without a heading: %q", got)
+	}
+}
+
+// A page's title in a folder's list is the one the page has, whatever stands
+// before it or reaches past it, and what is behind it isn't cleaned for it.
+func TestShareTitleIsThePagesOwn(t *testing.T) {
+	v := shareTestView(t)
+	const slug = "dev/plans/road-map"
+	for text, want := range map[string]string{
+		"# Plan\n\n[[secret]]":                             "Plan",
+		"intro\n\n# Plan at /page/acme\n# Two\n":           "Plan at (another page)",
+		"---\ntags: [a]\n---\n\n# Plan\n":                  "Plan",
+		"---\ntags: [a]\n---\n---\n# In\n---\n# Plan\n":    "Plan",
+		"---\n# Plan\n<!--x-->---\n# Two\n":                "Two",
+		"<!--\n# Acme\n-->\n# Plan\n":                      "Plan",
+		"# Plan <!-- a\n# Acme -->\n":                      "Plan",
+		"<!-- a -->\n# Plan\n":                             "Plan",
+		"<!-- a -->#  Plan\n# Two\n":                       "Plan",
+		"<!-- a\n# Acme":                                   "Road Map",
+		"```\n# Acme\n```\n# Plan\n":                       "Plan",
+		"```\n# Acme":                                      "Road Map",
+		"$$\n# Acme\n$$\n# Plan\n":                         "Plan",
+		"<!--\n```\n-->\n# Plan\n```\n# Two\n":             "Plan",
+		"# On [[secret\nplan]] x\n":                        "On (another page) x",
+		"a [[secret\n# plan]] x\n# Two\n":                  "Two",
+		"# See https://wiki.example/page/a\u2028 and on\n": "See (another page) and on",
+		"# See [x](\nhttps://wiki.example/page/acme)\n":    "See [x]",
+		"no heading /page/acme\n":                          "Road Map",
+		"# Last":                                           "Last",
+		"# With\r\nend":                                    "With",
+	} {
+		page, listed := v.of(text, slug).Title, v.titleOf(text, slug)
+		if page != want || listed != page {
+			t.Errorf("%q: the page's title %q, in the list %q, want %q", text, page, listed, want)
+		}
+	}
+	allocs := func(text string) float64 { return testing.AllocsPerRun(5, func() { v.titleOf(text, slug) }) }
+	short, long := allocs("# Plan\n\n[[secret]] b\n"), allocs("# Plan\n\n"+strings.Repeat("[[secret]] b\n", 1000))
+	if long > short+50 { // the lines are still split
+		t.Errorf("%v allocations for a title before a long text, %v before a short one", long, short)
 	}
 }
 

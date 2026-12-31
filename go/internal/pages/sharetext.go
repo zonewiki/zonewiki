@@ -52,13 +52,38 @@ func (v shareView) of(content, slug string) sharedWords {
 	return v.shareText(content, slug)
 }
 
+// titleOf: of's Title alone, for a list of many pages: only the text up to
+// the title is cleaned where nothing in it can reach past it.
+func (v shareView) titleOf(content, slug string) string {
+	v.from, _ = place.FromPage(slug)
+	v.page = slug
+	_, body := mdtext.ParseFrontmatter(content)
+	if head, ok := mdtext.ToTitle(body); ok && endsByItself(head) {
+		body = head
+	}
+	return v.title(v.markdown(body), slug)
+}
+
+// endsByItself: head, a text up to the end of a line, is cleaned as it is with
+// the rest behind it. A comment, a tag, a link and an embed may end lines
+// later, an address at a line's end that is none to it, and a "---" that
+// opens the text may be closed by one that only the cleaning lays bare.
+func endsByItself(head string) bool {
+	return strings.HasSuffix(head, "\n") && !strings.ContainsAny(head, "<[]") && !strings.HasPrefix(strings.TrimSpace(head), "---")
+}
+
+// title: the title of the page slug, its text cleaned.
+func (v shareView) title(cleaned, slug string) string {
+	return v.plain(mdtext.PageTitle(cleaned, slug))
+}
+
 // shareText: the page slug's content as strangers read it. Its title is
 // the one its text has without its comments: a "# " line in one is none.
 func (v shareView) shareText(content, slug string) sharedWords {
 	v.page = slug
 	meta, body := mdtext.ParseFrontmatter(content)
 	out := sharedWords{Tldr: v.plain(meta.Tldr), Text: v.markdown(body)}
-	out.Title = v.plain(mdtext.PageTitle(out.Text, slug))
+	out.Title = v.title(out.Text, slug)
 	for _, s := range meta.Sources {
 		out.Sources = append(out.Sources, v.markdown(s))
 	}
