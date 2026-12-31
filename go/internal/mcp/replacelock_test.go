@@ -5,6 +5,7 @@ package mcp
 // (docs/spec/mcp.md, replace_in_pages).
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/clientregex"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -62,6 +64,25 @@ func TestReplaceFollowsThePagesAsTheyAreUnderTheLock(t *testing.T) {
 	}
 	if _, _, err := wk.Access.PageStore().Read(t.Context(), "main/gone"); err == nil {
 		t.Error("the page gone meanwhile is back")
+	}
+}
+
+// What the search put in doesn't count again under the lock: a page changed
+// meanwhile, whose replacement is made anew, is written though both come to
+// more than one call may put in. Not parallel: a loaded machine may take long.
+func TestReplaceCountsWhatItPutsInAnewUnderTheLock(t *testing.T) {
+	wikitest.Set(t, &clientregex.Timeout, 5*time.Minute)
+	wk := wikitest.New(t, map[string]string{"main/a": "BUG\n"})
+	args, long, changed := replacelockArgs(), strings.Repeat("x", pagefiles.TextMax*3/4), "BUG, typed\n"
+	args["replace"], _ = json.Marshal(long)
+	_, write, err := toolsFor(wk).replaceInPages(args, "", asker.Asker{})
+	if err != nil || write == nil {
+		t.Fatalf("the search: %v", err)
+	}
+	wikitest.ByHand(t, wk, "main/a.md", &changed)
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { _, err = write(ph, asker.Asker{}) })
+	if now := replaceStopsText(t, wk, "main/a"); err != nil || now != long+", typed\n" {
+		t.Errorf("%v; the page is %d bytes", err, len(now))
 	}
 }
 

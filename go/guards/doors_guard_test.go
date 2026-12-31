@@ -503,7 +503,7 @@ func checkDoorsRulesCoverTheWiki(t *testing.T) {
 		}
 	}
 	delete(held, "internal/wiki")  // its own types: no layer below it, and what the doors may name
-	delete(held, "internal/slots") // a count of work, no layer: it holds nothing of the wiki, and the server keeps one too
+	delete(held, "internal/slots") // a count of work, no layer: it imports nothing of Zonewiki (level 0 in layers), so it can hand a door nothing of the wiki
 	for _, dir := range slices.Sorted(maps.Keys(held)) {
 		if !slices.ContainsFunc(doorsRules, func(r doorsRule) bool { return r.dir == dir }) {
 			t.Errorf("Wiki's field %s holds a type of %s, which has no row in doorsRules (doors_guard_test.go): add one, so the "+

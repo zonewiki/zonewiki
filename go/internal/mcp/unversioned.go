@@ -49,8 +49,9 @@ func (tl *Tools) unversionedPages(ph shared.PagesHeld, slugs ...string) unversio
 }
 
 // unversionedDelete: whether git had the page slug, deleted under ph: its
-// commit names the page, but for one git ignores (any other text not in git
-// yet was committed first), of which git can tell nothing any more.
+// commit names the page, but for one git ignores or one in a git repository
+// of its own (any other text not in git yet was committed first), of which
+// git can tell nothing any more.
 func unversionedDelete(ph shared.PagesHeld, slug string) unversioned {
 	if rel := slug + ".md"; !ph.InVersion(rel) {
 		return unversioned{files: []string{rel}}
@@ -118,7 +119,7 @@ func shownFiles(files []string) string {
 func (u unversioned) deleted(seen bool) string {
 	switch {
 	case len(u.files) > 0:
-		return " Its text can't be restored: git ignores the page (.gitignore), so Zonewiki kept no version of that text."
+		return " Its text can't be restored: git ignores the page (.gitignore), or it lies in a git repository of its own, so Zonewiki kept no version of that text."
 	case !seen:
 		return " It can be restored from Deleted Pages (the wiki's history) only by who is in the main space."
 	}

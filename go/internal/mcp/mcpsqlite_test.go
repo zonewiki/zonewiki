@@ -260,7 +260,8 @@ func TestOnSQLiteEditPageChangesThePage(t *testing.T) {
 	}
 }
 
-// On a SQLite wiki restore_page puts an older version of a page back.
+// On a SQLite wiki restore_page puts an older version of a page back, and
+// delete_page says that it can.
 func TestOnSQLiteRestorePagePutsAVersionBack(t *testing.T) {
 	wk, tl := mcpOnSQLite(t, map[string]string{"main/notes": "# Notes\n\nOne.\n"})
 	alice := access.AsUser("alice")
@@ -278,4 +279,6 @@ func TestOnSQLiteRestorePagePutsAVersionBack(t *testing.T) {
 	if text, _, err := wk.Access.PageStore().Read(context.Background(), "main/notes"); err != nil || text != "# Notes\n\nOne.\n" {
 		t.Errorf("notes after restore_page: %q (%v)", text, err)
 	}
+	out, err = writeHeld(tl, (*Tools).deletePageTool, storeReadsArgs("slug", "main/notes"), "", alice)
+	mcpSQLiteSays(t, "delete_page", out, err, unversionedPromise)
 }

@@ -146,16 +146,19 @@ func TestSearchesWaitForASlot(t *testing.T) {
 		},
 		"replaced": func(tl *Tools, who asker.Asker) (string, error) { return replaceNow(tl, dry, "", who) },
 	}
-	for not, call := range calls {
-		var held []func()
-		for clientregex.Timeout = time.Millisecond; ; {
-			free, err := wk.RegexSlot(t.Context(), "alice")
+	takeAll := func(user string) (held []func()) { // every slot user may have now
+		clientregex.Timeout = time.Millisecond
+		defer func() { clientregex.Timeout = time.Hour }()
+		for {
+			free, err := wk.RegexSlot(t.Context(), user)
 			if err != nil {
-				break
+				return held
 			}
 			held = append(held, free)
 		}
-		clientregex.Timeout = time.Hour
+	}
+	for not, call := range calls {
+		held := takeAll("alice")
 		if text, err := call(toolsFor(wk), bob); err != nil || !strings.Contains(text, "main/a") {
 			t.Errorf("not %s: another user's search: %q, %v", not, text, err)
 		}
@@ -178,6 +181,15 @@ func TestSearchesWaitForASlot(t *testing.T) {
 		}
 		if text, err := call(toolsFor(wk), alice); err != nil || !strings.Contains(text, "main/a") {
 			t.Errorf("not %s, the slot free again: %q, %v", not, text, err)
+		}
+		for _, user := range []string{"alice", "bob"} {
+			again := takeAll(user)
+			if len(again) != len(held) {
+				t.Errorf("not %s: %s has %d slots after the searches, want %d", not, user, len(again), len(held))
+			}
+			for _, free := range again {
+				free()
+			}
 		}
 	}
 }

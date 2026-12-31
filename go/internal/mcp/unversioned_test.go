@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -59,7 +60,8 @@ func unversionedHash(t *testing.T, read string) string {
 const unversionedPromise = "It can be restored from Deleted Pages"
 
 // delete_page promises a way back only where there is one: not for a page
-// git ignores, but for one git tracks in an ignored folder.
+// git ignores or one in a git repository of its own, but for one git tracks
+// in an ignored folder.
 func TestDeletingAPageGitIgnoresPromisesNoRestore(t *testing.T) {
 	t.Parallel()
 	wk := unversionedWiki(t, "drafts/\n")
@@ -68,6 +70,13 @@ func TestDeletingAPageGitIgnoresPromisesNoRestore(t *testing.T) {
 	}
 	if got := unversionedCall(t, wk, "delete_page", map[string]any{"slug": "main/drafts/kept"}); !strings.Contains(got, unversionedPromise) || strings.Contains(got, "ignores") {
 		t.Errorf("a tracked page in an ignored folder: %s", got)
+	}
+	if out, err := exec.Command("git", "init", "-q", filepath.Join(wk.Store.Cfg.Data, "main", "own")).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v %s", err, out)
+	}
+	wikitest.WritePageNow(t, wk, "main/own/x", "# X\n")
+	if got := unversionedCall(t, wk, "delete_page", map[string]any{"slug": "main/own/x"}); strings.Contains(got, unversionedPromise) || !strings.Contains(got, "or it lies in a git repository of its own") {
+		t.Errorf("a page in a repository of its own: %s", got)
 	}
 }
 
