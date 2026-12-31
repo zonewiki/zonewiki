@@ -61,6 +61,9 @@ func AsUser(name string) Asker { return askerpkg.User(name) }
 // asks beside the link (OpenShare, in pages) answers nothing. Not a visitor,
 // whom the main space may take in, though named as one: never "", which is
 // Zonewiki itself.
+// Open to the doors for the share links' (web's byShare).
+//
+//zone:door
 func Nobody() Asker {
 	return Asker{Name: store.Visitor, ReadOnly: true, NoPrivate: true}.WithSpaces(nil)
 }

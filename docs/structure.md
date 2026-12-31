@@ -170,9 +170,8 @@ web. Each imports of Zonewiki only what is below it
     operator's, and text as a terminal may be shown it), internal/place
     (what a place is, its kinds and folders, users', groups' and spaces'
     names; reads no file, knows no asker), internal/people (the settings,
-    users, groups, the spaces' files and member lists, who is in what, which
-    only the wiki asks; knows no wiki; a test of it needing a wiki is the
-    wiki's), internal/refusal (an operation's
+    users, groups, the spaces' files and member lists, who is in what;
+    knows no wiki), internal/refusal (an operation's
     refusal: its kind and catalog text, Refuse, RefuseAs, RefuseSaid,
     RefusalOf, ErrNotFound; texts in messages.go; imports internal/said
     alone), internal/tasksyntax (task syntax in page text: embeds and
@@ -186,8 +185,8 @@ web. Each imports of Zonewiki only what is below it
 ## public/: the browser code
 
 No build step: served as it is. style.css (the look's tokens in :root),
-tasks.css and dark.css; zonewiki.js, the entry module every page loads, imports
-js/ (ES modules: the editor, search, menus, the page's parts, and the task
+tasks.css and dark.css; zonewiki.js, the entry module every page loads (a share
+link's: js/share.js), imports js/ (ES modules: the editor, search, menus, the page's parts, and the task
 app's parts js/task*.js, which tasks.js puts together; see Client code in
 `docs/spec/rendering.md`); tasks-core.js, pure task logic shared with the
 editor and the Node-run tests; js/visual/, the visual editor (The visual

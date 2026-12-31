@@ -6,12 +6,15 @@ import fcntl
 import hashlib
 import html
 import io
+import json
 import os
 import re
+import secrets
 import subprocess
 import shutil
 import time
 import zipfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -266,6 +269,20 @@ def restart_on(wiki: Path) -> None:
 # personal space), relative to the wiki (git takes it relative to
 # layout.own(TEST_USER), the space's repository).
 INBOX = layout.tasks_file(layout.own(settings.TEST_USER))
+
+
+def share_link(wiki: Path, target: str, by: str, folder: bool = False) -> str:
+    """A share link to a page or a folder put into .zone/share-links as access
+    keeps it (go/internal/access/sharelinks.go), as no route makes one: its
+    address's token. Only a server started with ZONE_SHARE_LINKS on keeps it."""
+    token, kept = secrets.token_hex(32), wiki / ".zone" / "share-links"
+    links = json.loads(kept.read_text()) if kept.exists() else []
+    now = datetime.now(timezone.utc)
+    links.append({"id": secrets.token_hex(4), "hash": "sha256:" + hashlib.sha256(token.encode()).hexdigest(), "target": target,
+                  "folder": folder, "by": by, "made": (now - timedelta(hours=1)).isoformat(), "until": (now + timedelta(days=7)).isoformat(), "moving": False})
+    kept.write_text(json.dumps(links))
+    kept.chmod(0o600)
+    return token
 
 
 def own_tasks_file(wiki: Path, name: str = "tasks.json") -> Path:

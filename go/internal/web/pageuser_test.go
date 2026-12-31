@@ -81,6 +81,7 @@ func pageUserForm(t *testing.T, parts bool, pairs ...string) (body, kind string)
 // (authExempt).
 func pageUserWrites(t *testing.T) (patterns []string) {
 	t.Helper()
+	sv := web(wikitest.New(t, nil))
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
@@ -99,7 +100,7 @@ func pageUserWrites(t *testing.T) (patterns []string) {
 		}
 		for _, m := range route.FindAllStringSubmatch(string(src), -1) {
 			method, target := pageUserAsks(m[1])
-			if method != "GET" && !authExempt(httptest.NewRequest(method, target, nil)) {
+			if method != "GET" && !sv.authExempt(httptest.NewRequest(method, target, nil)) {
 				patterns = append(patterns, m[1])
 			}
 		}

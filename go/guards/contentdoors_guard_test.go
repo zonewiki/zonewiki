@@ -99,7 +99,6 @@ var contentDoors = map[string]string{
 	"Pages.GivenBases": usedByTestsAlone, "Pages.IsNoshare": usedByTestsAlone, "Pages.KeepPending": usedByTestsAlone,
 	"Pages.LastCommits.Wiki": usedByTestsAlone, "Pages.ListDeletedPages": usedByTestsAlone, "Pages.MetaCache": usedByTestsAlone,
 	"Pages.MetaMu": usedByTestsAlone, "Pages.MovePage": usedByTestsAlone, "Pages.MoveWithLinks": usedByTestsAlone,
-	"Pages.OpenShare":    usedByTestsAlone, // until the share's route is there (web/shareweb.go), which calls it: then off this list
 	"Pages.NoshareCache": usedByTestsAlone, "Pages.NotYoursFolder": usedByTestsAlone, "Pages.PageLogSeen": usedByTestsAlone, "Pages.PageMetaOf": usedByTestsAlone,
 	"Pages.PlanUploads": usedByTestsAlone, "Pages.RebaseLinks": usedByTestsAlone, "Pages.RewritePageLinks": usedByTestsAlone,
 	"Pages.TaskReaders": usedByTestsAlone, "Pages.UndoFileRefusal": usedByTestsAlone, "Pages.WrittenBases": usedByTestsAlone,

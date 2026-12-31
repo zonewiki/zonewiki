@@ -86,7 +86,7 @@ func TestEveryTemplateHasItsOwnName(t *testing.T) {
 			}
 			in[m[1]] = path
 		}
-		if name := strings.TrimPrefix(path, "templates/"); name != "layout.html" && !strings.HasPrefix(name, "partials/") {
+		if name := strings.TrimPrefix(path, "templates/"); name != "layout.html" && name != "share.html" && !strings.HasPrefix(name, "partials/") {
 			views = append(views, name)
 		}
 		return err

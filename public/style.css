@@ -2833,7 +2833,13 @@ body.has-notice { padding-top: var(--notice-h); }
 }
 @media print { .wiki-notice { display: none; } body.has-notice { padding-top: 0; } }
 
-/* The imprint and privacy settings' links (layout.html), under the page,
+/* A shared page (share.html): its contents, folded, above its text. */
+.share-contents { margin: 0 0 1.5rem; font-size: var(--text-s); }
+.share-contents summary { color: var(--muted); cursor: pointer; }
+.share-contents ul { margin: .5rem 0 0; padding: 0; list-style: none; }
+.share-contents .toc-h3 { padding-inline-start: 1rem; }
+
+/* The imprint and privacy settings' links (layout.html, share.html), under the page,
    for whoever isn't signed in. */
 .wiki-legal {
   display: flex; justify-content: center; gap: 1.25rem;

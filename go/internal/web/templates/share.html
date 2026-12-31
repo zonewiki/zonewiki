@@ -1,0 +1,50 @@
+{{- /* What a share link shows (shareweb.go): a page for someone without an
+    account, or a few words where there is none. A page of its own, not
+    layout.html: nothing around it says what else is in the wiki, or that the
+    reader could be known here. */ -}}
+{{define "share" -}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}}</title>
+  <link rel="icon" href="{{public "favicon.svg"}}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{public "vendor/highlight/github.min.css"}}" media="{{.LightMedia}}">
+  <link rel="stylesheet" href="{{public "vendor/highlight/github-dark.min.css"}}" media="{{.DarkMedia}}">
+  <link rel="stylesheet" href="{{public "style.css"}}">
+  <link rel="stylesheet" href="{{public "dark.css"}}" media="{{.DarkMedia}}">
+  {{- if .Article}}
+  <script src="{{public "vendor/highlight/highlight.min.js"}}" defer></script>
+  <script type="module" src="{{public "js/share.js"}}"></script>
+  {{- end}}
+</head>
+<body>
+  <main>
+  <div class="page-col">
+  <header class="page-header"><h1>{{.Title}}</h1></header>
+  {{- with .Tldr}}
+  <p class="page-tldr">{{.}}</p>
+  {{- end}}
+  {{- with .Said}}
+  <p class="page-content">{{.}}</p>
+  {{- end}}
+  {{- with .Article}}
+  <article class="page-content">
+  {{- with $.Contents}}
+  <details class="share-contents"><summary>Contents</summary><nav aria-label="Contents">{{.}}</nav></details>
+  {{- end}}
+  {{.}}
+  </article>
+  {{- end}}
+  </div>
+  </main>
+  {{- if or .Imprint .Privacy}}
+  <footer class="wiki-legal">
+    {{- with .Imprint}}<a href="{{.}}" rel="noopener">Imprint</a>{{end}}
+    {{- with .Privacy}}<a href="{{.}}" rel="noopener">Privacy</a>{{end -}}
+  </footer>
+  {{- end}}
+</body>
+</html>
+{{end}}

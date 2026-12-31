@@ -112,6 +112,9 @@ func sharesDamaged(all []ShareLink) error {
 var (
 	// ErrNoShare: there is no such link, or it opens nothing: wrong, ended,
 	// revoked, moving, its maker's right lost. Which one isn't said.
+	// Open to the doors for the share links' (web's byShare), which answers it.
+	//
+	//zone:door
 	ErrNoShare = errors.New("no such share link")
 	// ErrShareRefused: who asks may not make a link there, or nothing there
 	// can be shown by one.

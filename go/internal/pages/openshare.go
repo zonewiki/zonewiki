@@ -24,6 +24,9 @@ import (
 // (OpenShare), all a door may answer with. Rel and Place name what lies
 // above the shared folder: for the render alone, never in an answer. One
 // request's own, asked by one goroutine at a time.
+// Open to the doors as only OpenShare makes one.
+//
+//zone:door
 type OpenedShare struct {
 	// ID: the link's, for the log; it opens nothing.
 	ID string

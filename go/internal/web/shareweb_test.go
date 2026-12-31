@@ -1,0 +1,210 @@
+package web
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"zonewiki/internal/pages"
+	"zonewiki/internal/plaintest"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
+)
+
+// shareWebWiki: partWiki with share links on, a folder of pages in the space
+// dev that name each other, and what no link shows.
+func shareWebWiki(t *testing.T) (*wiki.Wiki, *Server) {
+	t.Helper()
+	wk, _ := partWiki(t)
+	wk.Store.Cfg.ShareLinks = true
+	for rel, text := range map[string]string{
+		"dev/clients/plan":        "---\ntags: [quokka]\ntldr: In *short*, [[clients/other]]\nsources:\n  - A [[clients/other]] book\n---\n# The plan\n\nHello [[clients/other|Wombat]], [[#One]] and $x$.\n\n## One\n\n## Two\n\n## Three\n",
+		"dev/clients/other":       "# Wombat\n",
+		"dev/clients/tagged":      "---\ntags: noshare\n---\n# Wombat\n",
+		"dev/clients/acme/index":  "# Start\n\n[[clients/acme/next]] [[acme/next|Wombat]]\n",
+		"dev/clients/acme/next":   "# Wombat\n",
+		"dev/clients/bare/wombat": "# Wombat\n",
+	} {
+		wikitest.ByHand(t, wk, rel+".md", &text)
+	}
+	return wk, web(wk)
+}
+
+func shareWebGet(t *testing.T, sv *Server, token string) *httptest.ResponseRecorder {
+	t.Helper()
+	w := gatesDo(t, sv.NewHandler(), "GET", "localhost:5080", "/share/"+token, nil, nil)
+	for name, want := range map[string]string{
+		"Content-Type": "text/html; charset=utf-8", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store",
+		"X-Robots-Tag": "noindex, nofollow, noarchive", "X-Frame-Options": "DENY", "Set-Cookie": "", "Last-Modified": "", "Location": "",
+		// What a diagram's source names elsewhere, in an img, an @import or a style,
+		// is loaded as the page draws it: this alone stops it.
+		"Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
+			"media-src 'self' data:; frame-src 'self'; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; " +
+			"form-action 'none'; frame-ancestors 'none'",
+	} {
+		if got := w.Header().Get(name); got != want {
+			t.Errorf("%d: %s is %q, want %q", w.Code, name, got, want)
+		}
+	}
+	return w
+}
+
+// A link shows its page's words, or its folder's start, and says nothing of
+// what is around it: neither folder nor space, no tag, writer or other page.
+func TestAShareLinkShowsItsPageAlone(t *testing.T) {
+	t.Parallel()
+	wk, sv := shareWebWiki(t)
+	wk.Store.Settings().External = []string{"https://pictures.example"} // no policy of a share's names it
+	page, _ := wikitest.ShareLink(t, wk, "dev/clients/plan", false)
+	folder, _ := wikitest.ShareLink(t, wk, "dev/clients/acme", true)
+	bare, _ := wikitest.ShareLink(t, wk, "dev/clients/bare", true)
+	for _, c := range []struct {
+		token string
+		says  []string
+	}{
+		{page, []string{"<h1>The plan</h1>", "In short, (another page)", "Hello (another page)", `<a href="#one" class="wikilink">`, `class="math math-inline"`, ">Contents<", `<a href="#sources">`, "A (another page) book"}},
+		{folder, []string{"<h1>Start</h1>", `<span class="another-page">(another page)</span> (another page)`}},
+		{bare, []string{"<h1>Shared folder</h1>"}},
+	} {
+		w := shareWebGet(t, sv, c.token)
+		body := w.Body.String()
+		if w.Code != http.StatusOK {
+			t.Errorf("%d: %s", w.Code, body)
+		}
+		for _, s := range c.says {
+			if !strings.Contains(body, s) {
+				t.Errorf("%q isn't there: %s", s, body)
+			}
+		}
+		plaintest.ExpectNot(t, strings.ToLower(body), "wombat", "clients", "acme", "quokka", "dev/", "alice", "/page/", "noshare", c.token[:8])
+	}
+}
+
+// Every "no" is one answer, whatever the reason; what can't be told is
+// another, the same for a right token and a wrong one. The log names the
+// link by its id alone.
+func TestEveryShareThatShowsNothingAnswersAlike(t *testing.T) {
+	plaintest.Alone(t)
+	wk, sv := shareWebWiki(t)
+	good, _ := wikitest.ShareLink(t, wk, "dev/clients/plan", false)
+	revoked, id := wikitest.ShareLink(t, wk, "dev/clients/plan", false)
+	hidden, _ := wikitest.ShareLink(t, wk, "dev/clients/other", false)
+	gone, _ := wikitest.ShareLink(t, wk, "dev/clients/acme/next", false)
+	empty, _ := wikitest.ShareLink(t, wk, "dev/clients/bare", true)
+	wikitest.EndShare(t, wk, id)
+	tagged := "---\ntags: noshare\n---\n# Wombat\n"
+	wikitest.ByHand(t, wk, "dev/clients/other.md", &tagged)
+	wikitest.ByHand(t, wk, "dev/clients/acme/next.md", nil)
+	wikitest.ByHand(t, wk, "dev/clients/bare/wombat.md", nil)
+	said := ""
+	logged := plaintest.StderrOf(t, func() {
+		for what, token := range map[string]string{
+			"wrong": strings.Repeat("0", 64), "short": "x", "long": strings.Repeat("a", 5000), "ended": revoked,
+			"hidden": hidden, "gone": gone, "empty": empty, "a right one in capitals": strings.ToUpper(good),
+		} {
+			w := shareWebGet(t, sv, token)
+			if said == "" {
+				said = w.Body.String()
+			}
+			if w.Code != http.StatusNotFound || w.Body.String() != said || w.Header().Get("Retry-After") != "" || !strings.Contains(said, "This link doesn") {
+				t.Errorf("%s: %d %v %s", what, w.Code, w.Header(), w.Body)
+			}
+		}
+	})
+	if logged != "" {
+		t.Errorf("logged for links that show nothing: %s", logged)
+	}
+	if err := os.WriteFile(wk.Store.StatePath("share-links"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	logged = plaintest.StderrOf(t, func() {
+		a, b := shareWebGet(t, sv, good), shareWebGet(t, sv, "x")
+		if a.Code != http.StatusServiceUnavailable || a.Header().Get("Retry-After") == "" || a.Body.String() != b.Body.String() || b.Code != a.Code {
+			t.Errorf("the links unreadable: %d %v %s and %d %s", a.Code, a.Header(), a.Body, b.Code, b.Body)
+		}
+	})
+	if !strings.Contains(logged, "share link") || strings.Contains(logged, good) || strings.Contains(logged, "/share/") {
+		t.Errorf("logged: %q", logged)
+	}
+}
+
+// A link that ends while its page is made shows nothing of it, and an answer
+// that can't be made says so without the reason.
+func TestAShareEndedDuringItsRenderShowsNothing(t *testing.T) {
+	plaintest.Alone(t)
+	wk, sv := shareWebWiki(t)
+	token, id := wikitest.ShareLink(t, wk, "dev/clients/plan", false)
+	ask := func(draw func(o *pages.OpenedShare, base string) ([]byte, error)) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "/share/"+token, nil)
+		r.SetPathValue("token", token)
+		w := httptest.NewRecorder()
+		sv.byShare(draw)(w, r)
+		return w
+	}
+	logged := plaintest.StderrOf(t, func() {
+		if w := ask(func(*pages.OpenedShare, string) ([]byte, error) { return []byte("Wombat"), os.ErrPermission }); w.Code != http.StatusServiceUnavailable || strings.Contains(w.Body.String(), "Wombat") {
+			t.Errorf("not made: %d %s", w.Code, w.Body)
+		}
+	})
+	if !strings.Contains(logged, "share link "+id+" ") || strings.Contains(logged, token) {
+		t.Errorf("logged: %q", logged)
+	}
+	w := ask(func(o *pages.OpenedShare, base string) ([]byte, error) {
+		if base != "/share/"+token {
+			t.Errorf("its links are below %q", base)
+		}
+		wikitest.EndShare(t, wk, id)
+		return []byte("Wombat"), nil
+	})
+	if dead := shareWebGet(t, sv, "x"); w.Code != http.StatusNotFound || w.Body.String() != dead.Body.String() {
+		t.Errorf("ended meanwhile: %d %s", w.Code, w.Body)
+	}
+}
+
+// Only so many pages are worked out at once, one link's at most half of them;
+// one more waits, and stops waiting once its caller has gone.
+func TestSharePagesTakeTurns(t *testing.T) {
+	t.Parallel()
+	wk, sv := shareWebWiki(t)
+	busy, _ := wikitest.ShareLink(t, wk, "dev/clients/plan", false)
+	other, _ := wikitest.ShareLink(t, wk, "dev/clients/plan", false)
+	var frees []func()
+	for range shareSlotsAll / 2 {
+		free, ok := sv.shareSlots.Take(busy)
+		if !ok {
+			t.Fatal("no slot")
+		}
+		frees = append(frees, free)
+	}
+	ctx, leave := context.WithCancel(context.Background())
+	leave()
+	r := httptest.NewRequest("GET", "/share/"+busy, nil).WithContext(ctx)
+	r.Host = "localhost:5080"
+	w := httptest.NewRecorder()
+	sv.NewHandler().ServeHTTP(w, r)
+	if w.Code != http.StatusServiceUnavailable || w.Header().Get("Retry-After") == "" {
+		t.Errorf("one more than its turns: %d %v", w.Code, w.Header())
+	}
+	if w := shareWebGet(t, sv, other); w.Code != http.StatusOK {
+		t.Errorf("another link beside a busy one: %d", w.Code)
+	}
+	got := make(chan int, 1)
+	go func() {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", "/share/"+busy, nil)
+		r.Host = "localhost:5080"
+		sv.NewHandler().ServeHTTP(w, r)
+		got <- w.Code
+	}()
+	frees[0]()
+	if code := plaintest.WaitFor(t, got, "the page that waited"); code != http.StatusOK {
+		t.Errorf("once a slot is free: %d", code)
+	}
+	for range 2 * shareSlotsAll { // each gave its slot back
+		if w := shareWebGet(t, sv, busy); w.Code != http.StatusOK {
+			t.Fatalf("after them: %d", w.Code)
+		}
+	}
+}

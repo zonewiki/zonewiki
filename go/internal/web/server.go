@@ -114,11 +114,14 @@ type Server struct {
 	// gitSlots: the packs the /git/ door sends now (gitweb.go); its own
 	// lock.
 	gitSlots *slots.Slots
+	// shareSlots: the pages worked out for share links now, by link
+	// (shareweb.go); its own lock.
+	shareSlots *slots.Slots
 }
 
 // newServer: a server of wk, with what it keeps made.
 func newServer(wk *wiki.Wiki) *Server {
-	sv := &Server{wk: wk, gitSlots: slots.New(gitSlotsAll)}
+	sv := &Server{wk: wk, gitSlots: slots.New(gitSlotsAll), shareSlots: slots.New(shareSlotsAll)}
 	sv.views = sv.viewsOf(wk.Pages.Kinds)
 	sv.pageChanges.pages = map[string]wiki.ChangeFacts{}
 	sv.forwarders.seen = map[netip.Addr]bool{}
@@ -536,6 +539,7 @@ func (sv *Server) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/health", sv.apiHealth)
 	mux.HandleFunc("POST /api/upload", sv.apiUpload)
 	mux.HandleFunc("GET /public/{path...}", servePublic)
+	sv.shareRoutes(mux)
 	mux.HandleFunc("GET /_assets/{path...}", sv.serveUpload)
 	mux.HandleFunc("GET /spaces/{space}/_assets/{file}", sv.serveUpload)
 	mux.HandleFunc("GET /spaces/{space}/{sub}/_assets/{file}", sv.serveUpload)
@@ -841,7 +845,7 @@ func (sv *Server) checks(mux *http.ServeMux, next http.Handler) http.Handler {
 			if r, ok = sv.tokenRequest(w, r); !ok {
 				return
 			}
-		} else if !authExempt(r) {
+		} else if !sv.authExempt(r) {
 			var ok bool
 			if r, ok = sv.sessionRequest(w, r); !ok {
 				return
@@ -1000,8 +1004,9 @@ func dotSegments(p string) bool {
 // asks without one. So do an MCP client's OAuth calls (oauthOpen), but not
 // /oauth/authorize, where its user allows it. /git/ takes a token alone
 // (gitAsker), never a session; a clone is judged as its request begins,
-// a pack's again once its body is read (Access.Clone).
-func authExempt(r *http.Request) bool {
+// a pack's again once its body is read (Access.Clone). A share link's address
+// is its own token, for as long as links are switched on (shareExempt).
+func (sv *Server) authExempt(r *http.Request) bool {
 	switch p := r.URL.Path; {
 	case p == "/login", p == "/logout", p == "/mcp", p == "/api/health", p == "/setup", p == "/signup", p == "/password/forgot":
 		return true
@@ -1014,7 +1019,7 @@ func authExempt(r *http.Request) bool {
 	case strings.HasPrefix(p, "/public/"):
 		return r.Method == "GET" || r.Method == "HEAD"
 	}
-	return false
+	return sv.shareExempt(r)
 }
 
 // policyWriter gives a response the page policy's headers as it starts.
