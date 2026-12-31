@@ -187,7 +187,7 @@ func TestWatchUnreadSendsNoMailOfItsOwn(t *testing.T) {
 	if d.worthSending() {
 		t.Error("a mail is sent for the line alone")
 	}
-	d.DueToday = []digestTask{{ID: "t", Title: "Water"}}
+	d.DueToday = []digestTask{{Path: "/tasks?task=t", Title: "Water"}}
 	if _, body := d.mail(&people.Settings{}); !strings.Contains(body, "\nPAGES YOU WATCH\n\n  "+watchUnreadSaid+"\n") {
 		t.Errorf("the mail: %s", body)
 	}

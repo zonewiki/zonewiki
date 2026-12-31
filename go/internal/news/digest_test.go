@@ -120,7 +120,7 @@ func TestTheMorningsMail(t *testing.T) {
 		"To: alice@example.org\n",
 		"Subject: Zonewiki: 1 update, 1 watched page changed, 1 task due today\n",
 		"Good morning, alice.",
-		"UPDATES ON YOUR TASKS\n\n  Offer for Acme\n  bob commented\n  https://wiki.example.org/tasks?task=" + given.ID + "\n",
+		"UPDATES ON YOUR TASKS\n\n  Offer for Acme\n  bob commented\n  https://wiki.example.org/tasks?task=" + given.ID + "%40main\n",
 		"All of them: https://wiki.example.org/updates\n",
 		"PAGES YOU WATCH\n\n  main/roadmap, changed by bob\n  https://wiki.example.org/page/main/roadmap\n",
 		"What changed: https://wiki.example.org/changes?watched=1\n",

@@ -7,6 +7,7 @@ TestGivenToMe)."""
 import re
 import json
 import time
+from urllib.parse import quote_plus
 
 import pytest
 
@@ -80,7 +81,7 @@ def test_a_new_task_for_someone_is_mailed_to_them(alice, smtp):
     assert to == "bob@example.org"
     assert "Subject: alice gave you a task: Check the invoice" in text
     assert "alice assigned this task to you on Zonewiki:" in text and "  Check the invoice\n" in text.replace("\r\n", "\n")
-    assert f"{BASE}/tasks?task={bare(task['id'])}" in text and f"All your tasks: {BASE}/tasks?list=mine" in text
+    assert f"{BASE}/tasks?task={quote_plus(task['id'])}" in text and f"All your tasks: {BASE}/tasks?list=mine" in text
     assert f"To turn it off, open {BASE}/notifications." in text
 
 
@@ -277,7 +278,7 @@ def test_a_comment_and_a_mention_are_mailed_to_who_asked(alice, smtp):
     mail_on(alice, "bob", "assigned,comments")
     assert alice.post(url, json={"text": "Any news?"}, headers=HOST).status_code == 201      # alice, its maker, to bob who has it
     (to, text), = mails(smtp, 1)
-    assert to == "bob@example.org" and "alice commented" in text and "Any news?" in text and f"{BASE}/tasks?task={bare(task['id'])}" in text
+    assert to == "bob@example.org" and "alice commented" in text and "Any news?" in text and f"{BASE}/tasks?task={quote_plus(task['id'])}" in text
     smtp.mails.clear()
     # bob answers: alice gave the task, but didn't ask for that mail.
     login(alice, "bob")

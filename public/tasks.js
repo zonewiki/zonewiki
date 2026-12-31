@@ -799,7 +799,14 @@ syncClosedLink();
 // contain a #word the filter field would read as a tag.
 const initTaskId = urlParams.get('task') || '';
 function revealTask(id) {
-  id = st.tasks[taskIndex(st.tasks, id)]?.id;
+  // Not in the space the link names (moved since): the one of its id, said, as
+  // it can be another copy.
+  let at = taskIndex(st.tasks, id);
+  if (at === -1) {
+    at = taskIndex(st.tasks, bareTaskId(id));
+    if (at !== -1 && instanceId === '0') showNotice('The task of this link was moved, or this is another copy of it.');
+  }
+  id = st.tasks[at]?.id;
   if (id) unfoldFor(id);
   const el = id && listEl.querySelector(`.task-item[data-id="${CSS.escape(id)}"]`);
   if (!el) {

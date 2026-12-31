@@ -12,6 +12,7 @@ package news
 import (
 	"fmt"
 	"maps"
+	"net/url"
 	"slices"
 	"sort"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasklogic"
@@ -99,13 +101,20 @@ func MailFooter(s *people.Settings, why string) string {
 	return "\n" + store.AppName + " sends this mail " + why + ". To turn it off, " + where + ".\n"
 }
 
+// taskPath: a mail's link to t, by its name in the browser (<id>@<space>), as
+// its reader may see another task of the id. It tells them no space they don't
+// know: a mail about a task goes only to who sees it.
+func taskPath(t *access.Task) string {
+	return "/tasks?task=" + url.QueryEscape(place.TaskRefText(t.ID, t.Owner))
+}
+
 // taskMail: a mail about one task, sent in the background (a task write
 // doesn't wait for a mail server); a failure is logged.
 func (nw *News) taskMail(s *people.Settings, name, subject, intro string, t *access.Task, text, kindLine string) {
 	var b strings.Builder
 	b.WriteString(intro + "\n\n  " + store.OneLine(t.Title) + "\n")
 	if s.BaseURL != "" {
-		b.WriteString("  " + s.BaseURL + "/tasks?task=" + t.ID + "\n")
+		b.WriteString("  " + s.BaseURL + taskPath(t) + "\n")
 	}
 	if text = strings.TrimSpace(text); text != "" {
 		b.WriteString("\n" + mdtext.RunePrefix(text, 2000) + "\n")
@@ -233,7 +242,7 @@ func assignedMail(s *people.Settings, by string, tasks []*access.Task) string {
 	for _, t := range tasks {
 		b.WriteString("\n  " + store.OneLine(t.Title) + "\n")
 		if s.BaseURL != "" {
-			b.WriteString("  " + s.BaseURL + "/tasks?task=" + t.ID + "\n")
+			b.WriteString("  " + s.BaseURL + taskPath(t) + "\n")
 		}
 	}
 	if s.BaseURL != "" {

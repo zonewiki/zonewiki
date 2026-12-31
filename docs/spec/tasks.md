@@ -1291,9 +1291,11 @@ A press outside only closes it: `pointerdown` in the capture phase, then `swallo
 
 ### A task's link
 
-**Copy link** in a task's ⋯ menu puts the task's full URL in the clipboard (`TaskHref`, as `TaskLink` builds it: `/tasks?task=<id>&view=open`, `view=closed` (with `&year=` from an earlier year's archive) for a done task, `&list=` for a task in a list; the bare id, which tells nothing of a space, or the task's name where the list has two of the id).
+**Copy link** in a task's ⋯ menu puts the task's full URL in the clipboard (`TaskHref`, as `TaskLink` builds it: `/tasks?task=<id>&view=open`, `view=closed` (with `&year=` from an earlier year's archive) for a done task, `&list=` for a task in a list, `&list=inbox` for one of your own Inbox; the bare id, which tells nothing of a space, or the task's name where the list has two of the id).
+A copy of the id in another space isn't in the link's list, nor in the Inbox, so the link opens the one it was copied from; to anyone else `list=inbox` is their own Inbox.
 Paste it anywhere: chat, mail, a page.
 `?task=<id>` selects, scrolls to and flashes (`.task-flash`) that task; a missing task, or one the tab doesn't show, gets a notice and nothing is selected.
+A `<id>@<space>` that isn't in that space (moved since) opens the task of the id the reader sees elsewhere, with the notice "The task of this link was moved, or this is another copy of it."
 A newly created task is flashed the same way when the view shows it.
 
 ### A task you only read
@@ -2055,7 +2057,7 @@ The tab is there where Zonewiki sends mail (the deployment's mail server, `ZONE_
 | someone comments on a task I have, gave or follow | `tellComment`: "bob commented: <title>" | with the comment; not to who it mentions, who gets that mail |
 | the day starts: what is new on my tasks, which pages I watch changed, and what is due today | The morning's mail, below | once a morning, and only one that has something |
 
-The first three come with the task's link where Zonewiki knows its address (`base-url`), sent in the background (a write doesn't wait for the mail server; a failure is in Zonewiki's log), never for what you did yourself.
+The first three come with the task's link, by its name (`/tasks?task=<id>@<space>`, `taskPath`: its reader may see another copy, and sees the task, so its space), where Zonewiki knows its address (`base-url`), sent in the background (a write doesn't wait for the mail server; a failure is in Zonewiki's log), never for what you did yourself.
 Each mail's last line says why it was sent and where to turn it off: the Notifications tab, by its link where Zonewiki knows its address (`MailFooter`).
 A viewer, to whom no task is given, has the mention's alone of these three, for a page that names them.
 

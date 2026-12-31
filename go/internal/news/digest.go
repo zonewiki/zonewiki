@@ -311,8 +311,8 @@ type digest struct {
 const tasksUnreadSaid = "Some tasks couldn't be read just now. What is new on them, or due, shows once they can be."
 
 // digestTask: a task in the mail: its title, what is to say of it (what
-// happened; since when it is overdue), and its id for the link.
-type digestTask struct{ ID, Title, Says string }
+// happened; since when it is overdue), and its link (taskPath).
+type digestTask struct{ Path, Title, Says string }
 
 // digestPage: a watched page in the mail, and who changed it last.
 type digestPage struct{ Slug, By string }
@@ -353,7 +353,7 @@ func (nw *News) digestFor(name string, since, t time.Time) digest {
 			continue
 		}
 		if at := all[len(all)-1].At; at >= sinceMinute {
-			updates = append(updates, update{digestTask{task.ID, store.OneLine(task.Title), tasklogic.NewsText(all, "you", " · ")}, at})
+			updates = append(updates, update{digestTask{taskPath(task), store.OneLine(task.Title), tasklogic.NewsText(all, "you", " · ")}, at})
 		} else {
 			d.OlderUpdates++
 		}
@@ -410,7 +410,7 @@ func (nw *News) addDue(d *digest, user access.Asker, open []*access.Task, day st
 		if nw.NoOnes(task) { // of a list whose unassigned tasks they show in My tasks
 			says = append(says, "unassigned")
 		}
-		it := digestTask{task.ID, store.OneLine(task.Title), strings.Join(says, ", ")}
+		it := digestTask{taskPath(task), store.OneLine(task.Title), strings.Join(says, ", ")}
 		if overdue {
 			d.Overdue = append(d.Overdue, it)
 		} else {
@@ -464,7 +464,7 @@ func (d digest) mail(s *people.Settings) (subject, body string) {
 			if t.Says != "" {
 				b.WriteString("  " + t.Says + "\n")
 			}
-			link("/tasks?task=" + t.ID)
+			link(t.Path)
 		}
 	}
 	fmt.Fprintf(&b, "Good morning, %s. On %s since %s:\n", d.user, store.AppName, d.since.Format("Jan 2, 15:04"))

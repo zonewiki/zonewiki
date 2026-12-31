@@ -53,7 +53,7 @@ func TestTasksUnreadSendNoMailOfTheirOwn(t *testing.T) {
 	if d.worthSending() {
 		t.Error("a mail is sent for the line alone")
 	}
-	d.Updates = []digestTask{{ID: "t", Title: "Water", Says: "anna commented"}}
+	d.Updates = []digestTask{{Path: "/tasks?task=t", Title: "Water", Says: "anna commented"}}
 	if _, body := d.mail(&people.Settings{}); !strings.Contains(body, "\nUPDATES ON YOUR TASKS\n\n  "+tasksUnreadSaid+"\n\n  Water\n  anna commented\n") {
 		t.Errorf("the mail: %s", body)
 	}

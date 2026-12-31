@@ -208,6 +208,26 @@ def test_tags_chosen_while_a_second_copy_came_go_to_the_one_chosen(alice, dev_ta
     assert main.read_text() == before
 
 
+def test_the_copied_link_of_an_inbox_task_opens_that_copy(alice, wiki):  # noqa: F811
+    """The Inbox shows one copy, All tasks both: the link says the Inbox, and
+    nothing of whose space the task is in."""
+    for space, title in (("main", "Shed, shared"), ("~/alice/home", "Shed")):
+        at = wiki.root / layout.tasks(space, "tasks.json")
+        at.parent.mkdir(parents=True, exist_ok=True)
+        at.write_text(json.dumps([{"id": TWICE, "title": title, "description": "", "tags": [], "created_by": "alice",
+                                   "created_at": "2026-01-01T00:00:00Z", "assignee": "alice"}]))
+    alice.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    alice.goto("/tasks?list=inbox&view=open")
+    card(alice, "Shed").locator(".task-menu-btn").click()
+    alice.locator(".task-menu").get_by_role("menuitem", name="Copy link").click()
+    expect(alice.get_by_text("Link copied")).to_be_visible()
+    link = alice.evaluate("navigator.clipboard.readText()")
+    alice.goto("/")
+    alice.goto(link)
+    expect(alice.locator(".task-selected")).to_have_attribute("data-id", f"{TWICE}@~/alice/home")
+    assert link.endswith(f"/tasks?task={TWICE}&view=open&list=inbox")
+
+
 @pytest.mark.parametrize("on", ["a card's notes", "a page's chip"])
 def test_a_ticks_undo_goes_to_its_own_copy(alice, wiki, dev_task, on):  # noqa: F811
     dev, main, copied = dev_task

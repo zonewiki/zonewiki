@@ -2268,6 +2268,10 @@ def test_task_link_selects_that_task_by_id(page, wiki):
     # Nothing is filtered away: the twin and the #word task are still listed.
     expect(page.locator(f".task-item[data-id='{ids[0]}']")).to_be_visible()
     expect(page.locator("#task-filter-search")).to_have_value("")
+    # Named by a space it isn't in (any more), as a mail's link of before a move: opened, and said.
+    page.goto(f"/page/main/tasks?task={bare(ids[0])}%40dev&view=open")
+    expect(page.locator(f".task-item[data-id='{ids[0]}']")).to_have_class(re.compile(r"\btask-selected\b"))
+    expect(page.get_by_text("The task of this link was moved, or this is another copy of it.")).to_be_visible()
 
 
 def test_task_link_to_completed_task(page, wiki):
@@ -4296,7 +4300,7 @@ def test_copy_link_to_a_task(page, wiki):
     expect(page.locator(".task-undo-toast")).to_contain_text("Link copied")
     base = page.url.split("/tasks")[0]
     link = page.evaluate("navigator.clipboard.readText()")
-    assert link == f"{base}/tasks?task={bare(tid)}&view=open"
+    assert link == f"{base}/tasks?task={bare(tid)}&view=open&list=inbox"
     page.goto("/")
     page.goto(link)
     expect(card(page, "Call Bob")).to_have_class(re.compile(r"\btask-selected\b"))
@@ -4305,7 +4309,9 @@ def test_copy_link_to_a_task(page, wiki):
     card(page, "Old one").locator(".task-menu-btn").click()
     page.locator(".task-menu").get_by_role("menuitem", name="Copy link").click()
     expect(page.locator(".task-undo-toast")).to_contain_text("Link copied")
-    assert page.evaluate("navigator.clipboard.readText()") == f"{base}/tasks?task={bare(done)}&view=closed"
+    assert page.evaluate("navigator.clipboard.readText()") == f"{base}/tasks?task={bare(done)}&view=closed&list=inbox"
+    page.goto(f"{base}/tasks?task={bare(done)}&view=closed&list=inbox")
+    expect(card(page, "Old one")).to_have_class(re.compile(r"\btask-selected\b"))
 
 
 def test_click_on_checkbox_label_ticks_without_selecting(page, wiki):
