@@ -129,12 +129,13 @@ func newServer(wk *wiki.Wiki) *Server {
 
 // New: the server of the wiki main serves. It is the one server that
 // hears of the wiki's own work: when the morning's mails looked into
-// someone, the idle exit counts from then as from a request
-// (Wiki.DigestsSent). Made before the mails' loop starts, so the loop
-// finds it set.
+// someone, or the work on an upload to import ended, the idle exit counts
+// from then as from a request (News.DigestsSent, Wiki.ImportEnded). Made
+// before the mails' loop and any upload start, so they find it set.
 func New(wk *wiki.Wiki) *Server {
 	sv := newServer(wk)
-	wk.News.DigestsSent = func() { idle.last.Store(sv.wk.Store.Now().UnixNano()) }
+	countFromNow := func() { idle.last.Store(sv.wk.Store.Now().UnixNano()) }
+	wk.News.DigestsSent, wk.ImportEnded = countFromNow, countFromNow
 	return sv
 }
 
@@ -451,11 +452,12 @@ func (sv *Server) countRequests(next http.Handler) http.Handler {
 // packed): a join of its packs stopped halfway is its work lost, and done
 // again from the start the next time. Nor while the morning's mails go out (news's digest.go): a Zonewiki started for them
 // sends them all first. Nor while an upload to import is worked on, whose
-// uploader may have closed the page (ImportsBusy).
+// uploader may have closed the page (ImportsBusy). The work that moves
+// idle.last as it ends is asked first, so an end in between is counted.
 func (sv *Server) idleLongEnough(after time.Duration) bool {
-	return idle.busy.Load() == 0 && sv.wk.Store.Now().Sub(time.Unix(0, idle.last.Load())) >= after &&
-		!sv.loginThrottle.Remembers(sv.wk.Store) && !sv.mcpThrottle.Remembers(sv.wk.Store) && !sv.wk.StoreBusy() &&
-		!sv.wk.News.DigestsRunning.Load() && !sv.wk.ImportsBusy()
+	return !sv.wk.News.DigestsRunning.Load() && !sv.wk.ImportsBusy() &&
+		idle.busy.Load() == 0 && sv.wk.Store.Now().Sub(time.Unix(0, idle.last.Load())) >= after &&
+		!sv.loginThrottle.Remembers(sv.wk.Store) && !sv.mcpThrottle.Remembers(sv.wk.Store) && !sv.wk.StoreBusy()
 }
 
 // exitWhenIdle ends Zonewiki, with exit code 0, once idleLongEnough: requests

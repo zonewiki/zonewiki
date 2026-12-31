@@ -15,12 +15,12 @@ import (
 )
 
 // While an upload is worked on Zonewiki doesn't exit for being idle, as its
-// uploader may have closed the page, and the upload's address shows it; once it
-// ended, it does. A failure that
-// is no refusal is answered as the server's, without its details.
+// uploader may have closed the page, and the upload's address shows it; the
+// time without a request counts anew from its end. A failure that is no
+// refusal is answered as the server's, without its details.
 func TestAnImportsWorkKeepsZonewikiUp(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "")
-	sv := web(wk)
+	sv := New(wk)
 	at := wikitest.Clock(t, wk, time.Unix(5_000_000, 0))
 	was := idle.last.Load()
 	t.Cleanup(func() { idle.last.Store(was) })
@@ -66,8 +66,12 @@ func TestAnImportsWorkKeepsZonewikiUp(t *testing.T) {
 	if err := job.Wait(); err != nil {
 		t.Fatal(err)
 	}
+	if sv.idleLongEnough(time.Minute) {
+		t.Error("idle as soon as the upload's work ended, which an exit throws away")
+	}
+	*at = at.Add(time.Minute)
 	if !sv.idleLongEnough(time.Minute) {
-		t.Error("not idle once the upload's work ended")
+		t.Error("not idle a minute after the upload's work ended")
 	}
 
 	if start("b", file+".gone", nil).Wait() == nil {

@@ -136,6 +136,9 @@ func (wk *Wiki) endImport(j *ImportJob, up ImportUpload, report []byte, err erro
 	if (err == nil || j.ctx.Err() != nil) && wk.ImportsMu.jobs[j.id] == j {
 		delete(wk.ImportsMu.jobs, j.id)
 	}
+	if wk.ImportEnded != nil {
+		wk.ImportEnded()
+	}
 	j.cancel()
 	close(j.ended)
 }

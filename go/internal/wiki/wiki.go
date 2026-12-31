@@ -203,6 +203,10 @@ type Wiki struct {
 		jobs    map[string]*ImportJob
 		working sync.WaitGroup
 	}
+	// ImportEnded: told, where set, when the work on an upload ends, before
+	// ImportsBusy stops saying so: its uploader has the idle exit's time
+	// from then to come back to it.
+	ImportEnded func()
 	// importTurn is held by the one upload unpacked and converted now.
 	importTurn chan struct{}
 

@@ -110,7 +110,8 @@ def test_a_refused_upload_is_said_in_the_form_with_what_was_typed(page, wiki):
 
 def test_the_servers_work_shows_how_far_it_is_and_cancels(page, wiki):
     """What the server says of its work shows as a count, the page's
-    address the upload's; Cancel leaves the form as it was, nothing waiting."""
+    address the upload's, also when the browser shows the page again that it
+    kept (Back); Cancel leaves the form as it was, nothing waiting."""
     page.goto("/import")
     page.get_by_label("Zip file").set_input_files({"name": "Vault.zip", "mimeType": "application/zip", "buffer": notes_zip(NOTES)})
     page.get_by_label("Folder").fill("from/home")
@@ -121,6 +122,9 @@ def test_the_servers_work_shows_how_far_it_is_and_cancels(page, wiki):
     expect(text).to_have_text("Unpacking: 8,200 of 14,000 files")
     expect(page.get_by_role("progressbar")).to_have_attribute("value", "58")
     expect(page).to_have_url(re.compile(r"/import\?id=[0-9a-f]{32}$"))
+    page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
+    expect(page.get_by_role("progressbar")).to_be_visible()
+    expect(page.get_by_role("button", name="Upload")).to_be_disabled()
     page.get_by_role("button", name="Cancel").click()
     expect(page.locator("#import-progress")).to_be_hidden()
     expect(page.get_by_role("button", name="Upload")).to_be_enabled()
