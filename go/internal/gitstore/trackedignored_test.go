@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/storage"
@@ -463,6 +464,16 @@ func TestGitstoreAnUntrackedFileIsNotRestoredOver(t *testing.T) {
 				t.Error("the other file is written")
 			}
 		})
+	}
+	// One that can't be looked at is refused with the disk's error, not taken
+	// as not there (asked of restoresOver itself: looks after it refuse too).
+	st, _ := trackedIgnoredWiki(t, "")
+	if err := os.Symlink("loop", filepath.Join(st.root, "main/loop")); err != nil {
+		t.Fatal(err)
+	}
+	p := &landPlan{s: st, l: storage.Landing{Message: "Undo", Restores: true, Writes: []storage.Write{{Rel: "main/loop/n.md", Text: storagetest.Text("older\n")}}}}
+	if err := p.restoresOver(); !errors.Is(err, syscall.ELOOP) {
+		t.Errorf("a file that can't be looked at: %v, want the disk's error", err)
 	}
 }
 

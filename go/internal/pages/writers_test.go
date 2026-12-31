@@ -10,18 +10,23 @@ import (
 
 // On SQLite, the other writer a merge names is the draft's writer; where
 // that can't be read, no one: never the last version's author, who may
-// not have written the text pending.
+// not have written the text pending. Nor does a save with no hash go over it
+// then, read as nobody else's.
 func TestASQLiteMergesOtherAuthorIsNoOneWhereTheWriterCantBeRead(t *testing.T) {
 	cn, fail := writersOnSQLiteUnreadable(t)
 	accesstest.LandEdit(t, cn.Access, "carol", "main/p.md", "# P\n", false)
 	accesstest.LandEdit(t, cn.Access, "alice", "main/p.md", "# P\n\nalice's line\n", true)
-	path := filepath.Join(cn.Cfg.Data, "main/p.md")
+	path, s := filepath.Join(cn.Cfg.Data, "main/p.md"), draftSaveRead(cn, "main/p")
 	if got := cn.OtherAuthor(path, "bob"); got != "alice" {
 		t.Errorf("the other author: %q, want alice", got)
 	}
 	*fail = true
 	if got := cn.OtherAuthor(path, "bob"); got != "" {
 		t.Errorf("the other author where the writer can't be read: %q, want no one", got)
+	}
+	err := cn.WriteDraft(sharedtest.HoldPages(t, cn), access.AsUser("bob"), s, "# P\n\nbob's\n", false)
+	if got := accesstest.Text(cn.Access, "main/p.md"); err == nil || got != "# P\n\nalice's line\n" {
+		t.Errorf("a save with no hash where the writer can't be read: %v, the page holds %q; want it refused, alice's text there", err, got)
 	}
 }
 
