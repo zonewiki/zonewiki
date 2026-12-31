@@ -193,7 +193,9 @@ func (sv *Server) serveUploadFile(w http.ResponseWriter, r *http.Request, p wiki
 
 // uploadForm: r with its form read (ParseMultipartForm). A bearer token or
 // an upload ticket is asked again then (askedAgain), as the file may have
-// come slowly (mcpEndpoint). ok false: answered.
+// come slowly (mcpEndpoint), under the settings file as it is now: a token
+// replaced on the host is in it alone until a request looks, and no lock is
+// held here (callMCPTool). ok false: answered.
 func (sv *Server) uploadForm(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		if tooLarge(err) {
@@ -203,6 +205,7 @@ func (sv *Server) uploadForm(w http.ResponseWriter, r *http.Request) (*http.Requ
 		http.Error(w, "Bad Request", http.StatusBadRequest)
 		return r, false
 	}
+	sv.wk.Spaces.ReloadSettings()
 	r, ok := sv.askedAgain(r)
 	if !ok {
 		tokenRefused(w, r)

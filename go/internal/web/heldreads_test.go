@@ -319,7 +319,8 @@ func heldCallsOnHost(d *atOnceWiki) {
 
 // An upload whose token was replaced, or whose ticket's token or connection
 // went, while the file was on its way or waited for the page lock is refused,
-// and nothing is kept of it.
+// and nothing is kept of it. So is one whose connection may no longer write
+// there.
 func TestAHeldUploadOfATokenNoMoreIsRefused(t *testing.T) {
 	t.Parallel()
 	replaced := func(d *atOnceWiki, _ string) { heldReadsSet(d, "mcp-token", people.HashToken("another")) }
@@ -327,32 +328,54 @@ func TestAHeldUploadOfATokenNoMoreIsRefused(t *testing.T) {
 		d.change("bob", "/assistant/connections/"+id+"/revoke", url.Values{})
 	}
 	disabled := func(d *atOnceWiki, _ string) { d.change("dana", "/admin/users/bob/disable", url.Values{}) }
+	less := func(l access.Less) func(*atOnceWiki, string) {
+		return func(d *atOnceWiki, id string) {
+			if ok, err := d.wk.Access.ReachGrant("bob", id, access.Less{}, l, func() error { return nil }); !ok || err != nil {
+				d.t.Error(ok, err)
+			}
+		}
+	}
+	readOnly, without := less(access.Less{ReadOnly: true}), less(access.Less{Spaces: &[]string{"main"}})
 	for name, c := range map[string]struct {
-		by     string                            // the token, or a ticket handed out under it or under a connection
+		by     string                            // the token or a connection's, or a ticket handed out under one
 		change func(d *atOnceWiki, grant string) // nil: none
+		status int
+		only   string // the one moment it is tried at; "": both
 	}{
-		"a token":                             {"token", nil},
-		"a token replaced":                    {"token", replaced},
-		"a token's ticket":                    {"token's ticket", nil},
-		"a token's ticket, it replaced":       {"token's ticket", replaced},
-		"a token's ticket, its user disabled": {"token's ticket", disabled},
-		"a connection's ticket":               {"connection's ticket", nil},
-		"a connection's ticket, it revoked":   {"connection's ticket", revoked},
+		"a token":                               {"token", nil, http.StatusOK, ""},
+		"a token replaced":                      {"token", replaced, http.StatusUnauthorized, ""},
+		"a token's ticket":                      {"token's ticket", nil, http.StatusOK, ""},
+		"a token's ticket, it replaced":         {"token's ticket", replaced, http.StatusUnauthorized, ""},
+		"a token's ticket, its user disabled":   {"token's ticket", disabled, http.StatusUnauthorized, ""},
+		"a connection":                          {"connection", nil, http.StatusOK, ""},
+		"a connection, now read-only":           {"connection", readOnly, http.StatusForbidden, ""},
+		"a connection, now without dev":         {"connection", without, http.StatusForbidden, "waiting for the lock"},
+		"a connection's ticket":                 {"connection's ticket", nil, http.StatusOK, ""},
+		"a connection's ticket, it revoked":     {"connection's ticket", revoked, http.StatusUnauthorized, ""},
+		"a connection's ticket, now read-only":  {"connection's ticket", readOnly, http.StatusForbidden, ""},
+		"a connection's ticket, it without dev": {"connection's ticket", without, http.StatusForbidden, "waiting for the lock"},
+		// Seen where no lock is held: as the file has come, not under the lock.
+		"a token replaced on the host": {"token", func(d *atOnceWiki, _ string) { heldCallsOnHost(d) }, http.StatusUnauthorized, "the file on its way"},
 	} {
 		for when, do := range map[string]func(*atOnceWiki, *http.Request, func()) *httptest.ResponseRecorder{
 			"the file on its way": heldReadsDo, "waiting for the lock": heldCallsLocked,
 		} {
+			if c.only != "" && c.only != when {
+				continue
+			}
 			t.Run(name+", "+when, func(t *testing.T) {
 				t.Parallel()
 				d := newAtOnceWiki(t)
 				heldReadsSet(d, "mcp-token", people.HashToken("bobs"))
-				_, grant, err := d.wk.Access.NewGrant("bob", "Claude", "", "claude.ai", access.Less{}, func(string) bool { return true })
+				tokens, grant, err := d.wk.Access.NewGrant("bob", "Claude", "", "claude.ai", access.Less{}, func(string) bool { return true })
 				if err != nil {
 					t.Fatal(err)
 				}
 				ticket := shared.UploadTicket{User: access.AsUser("bob"), Name: "a.txt", Page: "dev/p"}
 				given := "bobs"
 				switch c.by {
+				case "connection":
+					given = tokens.Access
 				case "token's ticket":
 					ticket.Token = people.HashToken("bobs")
 					given = d.wk.Shared.NewUploadTicket(ticket)
@@ -361,16 +384,14 @@ func TestAHeldUploadOfATokenNoMoreIsRefused(t *testing.T) {
 					given = d.wk.Shared.NewUploadTicket(ticket)
 				}
 				form, kind := heldReadsForm(t)
-				want := http.StatusOK
 				w := do(d, heldReadsToken("/api/upload", given, kind, form), func() {
 					if c.change != nil {
-						want = http.StatusUnauthorized
 						c.change(d, grant)
 					}
 				})
 				_, kept, err := d.wk.Pages.SeeUpload(d.wk.Access.PlaceOf("dev/p"), "a.txt")
-				if w.Code != want || err != nil || kept != (want == http.StatusOK) {
-					t.Errorf("%d, want %d; the file is kept: %v (%v): %.300s", w.Code, want, kept, err, w.Body)
+				if w.Code != c.status || err != nil || kept != (c.status == http.StatusOK) {
+					t.Errorf("%d, want %d; the file is kept: %v (%v): %.300s", w.Code, c.status, kept, err, w.Body)
 				}
 			})
 		}
