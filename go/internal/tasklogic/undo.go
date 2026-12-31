@@ -370,12 +370,17 @@ func undoTags(write jsonobj.Obj, tags []string, u Undo) bool {
 }
 
 // undoHistory: the history had without the entries the undone write added,
-// with those it replaced (not one that is there: the undo was sent before),
-// but for the entries of the fields kept.
+// with those it replaced, but for the entries of the fields kept. One it
+// replaced may be like another that stayed: where the entries it added are
+// all gone, the undo was sent before, and one that is there is that one.
 func undoHistory(had []taskmodel.HistoryEntry, u Undo, kept []string) json.RawMessage {
 	stays := func(e taskmodel.HistoryEntry) bool { return slices.Contains(kept, eventField[e.Event]) }
 	out := lacking(had, slices.DeleteFunc(CleanHistory(u.Gone), stays))
-	for _, e := range lacking(slices.DeleteFunc(CleanHistory(u.Back), stays), out) {
+	back := slices.DeleteFunc(CleanHistory(u.Back), stays)
+	if len(out) == len(had) {
+		back = lacking(back, out)
+	}
+	for _, e := range back {
 		out = InsertByTime(out, e)
 	}
 	if len(out) == 0 {
