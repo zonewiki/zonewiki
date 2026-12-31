@@ -192,7 +192,7 @@ func (tl *Tools) mcpTaskRefs(content, base string, user asker.Asker) string {
 		return ""
 	}
 	tasks := tl.wk.Tasks.ResolveTaskRefs(user, refs)
-	lists := tl.wk.Tasks.TaskLists(user)
+	lists, names := tl.wk.Tasks.TaskLists(user), tl.wk.Tasks.TaskNames(user)
 	var lines []string
 	for _, ref := range refs {
 		t := tasks[ref]
@@ -208,7 +208,7 @@ func (tl *Tools) mcpTaskRefs(content, base string, user asker.Asker) string {
 			facts = append(facts, "due "+t.DueDate)
 		}
 		lines = append(lines, "- [[task:"+ref+"]]: "+t.Title+" ("+strings.Join(facts, ", ")+") "+
-			base+tl.wk.Tasks.TaskLink(t, tasksyntax.TaskListRef(t, lists)))
+			base+tl.wk.Tasks.TaskLinkNamed(names, t, tasksyntax.TaskListRef(t, lists)))
 	}
 	return "\n\n---\nTasks referenced on this page ([[task:…]]):\n" + strings.Join(lines, "\n")
 }

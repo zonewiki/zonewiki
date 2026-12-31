@@ -678,12 +678,14 @@ type ChangeItem struct{ Label, Href, Task string }
 // their reader sees them now: seen, those they see, as they are now (the
 // search's records, TasksOfIDs: no task file read for them); gone, the ids
 // no task has any more (deleted for good); and the lists they see, for a
-// task's link. A task someone else sees is in neither: it isn't named,
+// task's link; links, by id, the link to each of seen, by what its reader
+// calls it (TaskNames). A task someone else sees is in neither: it isn't named,
 // nor counted.
 type ChangedTasks struct {
 	Seen  map[string]*taskmodel.Task
 	Gone  map[string]bool
 	Lists map[string]tasksyntax.ListInfo
+	Links map[string]string
 }
 
 // TaskLabel: a task as Changes names it: its title, plain and short.

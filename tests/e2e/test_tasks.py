@@ -2112,7 +2112,10 @@ def test_a_series_occurrence_links_to_the_one_before(page, wiki):
     lines = modal.locator("#task-edit-history li")
     expect(lines).to_have_text([re.compile("Repeats: next"), re.compile("Done"), re.compile("Created"), "The occurrence before →"])
     link = lines.last.locator(".task-history-before")
-    assert bare(first["id"]) in link.get_attribute("href") and "view=closed" in link.get_attribute("href")
+    # (In the Inbox, as a copy in another space can have its id.)
+    assert link.get_attribute("href") == f"/tasks?task={bare(first['id'])}&view=closed&list=inbox"
+    link.click()
+    expect(card(page, "Water the plants")).to_have_class(re.compile(r"\btask-selected\b"))
 
 
 def test_tab_is_the_browsers_on_a_page_that_embeds_a_list(page, wiki):

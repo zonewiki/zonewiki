@@ -1291,7 +1291,7 @@ A press outside only closes it: `pointerdown` in the capture phase, then `swallo
 
 ### A task's link
 
-**Copy link** in a task's ⋯ menu puts the task's full URL in the clipboard (`TaskHref`, as `TaskLink` builds it: `/tasks?task=<id>&view=open`, `view=closed` (with `&year=` from an earlier year's archive) for a done task, `&list=` for a task in a list, `&list=inbox` for one of your own Inbox; the bare id, which tells nothing of a space, or the task's name where the link's own list, or All tasks for a link without one, has two of the id; never the name of a private task, nor of one in a list the page doesn't know).
+**Copy link** in a task's ⋯ menu puts the task's full URL in the clipboard (`TaskHref`, as `TaskLinkNamed` builds it: `/tasks?task=<id>&view=open`, `view=closed` (with `&year=` from an earlier year's archive) for a done task, `&list=` for a task in a list, `&list=inbox` for one of your own Inbox; the bare id, which tells nothing of a space, or the task's name where the link's own list, or All tasks for a link without one, has two of the id; never the name of a private task, nor of one in a list the page doesn't know).
 A copy of the id in another space isn't in the link's list, nor in the Inbox, so the link opens the one it was copied from; to anyone else `list=inbox` is their own Inbox.
 Paste it anywhere: chat, mail, a page.
 `?task=<id>` selects, scrolls to and flashes (`.task-flash`) that task; a missing task, or one the tab doesn't show, gets a notice and nothing is selected.
@@ -3170,7 +3170,7 @@ They are JSON because markdown can't safely hold their dates, lists and comments
 - **Two tasks of one id** (a copy by hand, a pull, a move that stopped) are told apart by their space, `<id>@<space>` (`TaskRefText` and `ParseTaskRef` in `go/internal/place/links.go`, the one place it is made and read).
   The browser is given it for every task (`APITask.Full` in `go/internal/tasks/taskalias.go`; a page's linked tasks' `data-task` too), so a task's name changes only when it moves to another space, never because another copy comes or goes, or a file breaks or heals.
   It tells nobody of a space they don't see: who sees a task sees the space it is kept in, and the task's `space` says it as well.
-  Assistants, and the links to a task, have it only where its reader sees both, on both copies, asked over the open, closed and archived tasks of every place they see (`TaskNames` in `go/internal/tasks/taskname.go`), so a copy keeps its name when the other is closed.
+  Assistants, and the links to a task (a chip's, a search result's, a page's linked tasks', Changes'), have it only where its reader sees both, on both copies, asked over the open, closed and archived tasks of every place they see (`TaskNames` in `go/internal/tasks/taskname.go`), so a copy keeps its name when the other is closed.
   While a file of a place they see can't be read and what is in it was never read since the start, that can't be told of any task: each is then called `<id>@<space>` to them too, and the lists and the writes go on (`TestTheTasksGoOnBesideAnUnreadArchive`).
   The name can't reach another task meanwhile, and for who doesn't see that place nothing changes; a write by the name of a copy in the unread file is refused as one of a file that can't be read, never answered as of no task.
   A write or a read by that name takes that copy alone and leaves the other as it is (`TestAWriteByACopysNameKeepsTheOther`, `TestEachTaskRouteTakesTheCopyNamed`); a batch takes both where both are named.

@@ -575,7 +575,7 @@ func (cn *Content) TasksOfChanges(user access.Asker, entries []history.LogEntry,
 			ids[id] = true
 		}
 	}
-	ct := history.ChangedTasks{Seen: map[string]*access.Task{}, Gone: map[string]bool{}}
+	ct := history.ChangedTasks{Seen: map[string]*access.Task{}, Gone: map[string]bool{}, Links: map[string]string{}}
 	if len(ids) == 0 {
 		return ct
 	}
@@ -587,6 +587,10 @@ func (cn *Content) TasksOfChanges(user access.Asker, entries []history.LogEntry,
 				delete(ct.Seen, id)
 			}
 		}
+	}
+	names := cn.TaskNames(user)
+	for id, t := range ct.Seen {
+		ct.Links[id] = cn.TaskLinkNamed(names, t, tasksyntax.TaskListRef(t, ct.Lists))
 	}
 	return ct
 }
@@ -629,7 +633,7 @@ func (cn *Content) ChangeItems(e history.LogEntry, ct history.ChangedTasks) []hi
 	named, unnamed := 0, len(e.Tasks) == 0 || e.MoreTasks > 0
 	for _, id := range e.Tasks {
 		if t := ct.Seen[id]; t != nil {
-			add(history.ChangeItem{Label: history.TaskLabel(t), Href: cn.TaskLink(t, tasksyntax.TaskListRef(t, ct.Lists)), Task: t.ID})
+			add(history.ChangeItem{Label: history.TaskLabel(t), Href: ct.Links[id], Task: t.ID})
 			named++
 		} else if ct.Gone[id] {
 			unnamed = true

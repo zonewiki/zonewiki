@@ -3,11 +3,13 @@ package web
 import (
 	"cmp"
 	"encoding/json"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -229,7 +231,8 @@ func TestTheTasksGoOnBesideAnUnreadArchive(t *testing.T) {
 }
 
 // A page's linked tasks, at its end and at a heading, name the copy they show,
-// where they lead and which dialog they open. Of two copies that link to a page
+// where they lead and which dialog they open; so do the chip of one shown
+// inline and a search result, by the bare id once there is one copy. Of two copies that link to a page
 // that shows one of them inline, the other is still listed.
 func TestAPagesLinkedTasksNameTheCopy(t *testing.T) {
 	t.Parallel()
@@ -259,11 +262,34 @@ func TestAPagesLinkedTasksNameTheCopy(t *testing.T) {
 	}
 	ref := "[[task:" + taskCopyID[:8] + "]]"
 	shown := wk.Tasks.ResolveTaskRefs(rq.User, []string{taskCopyID[:8]})[taskCopyID[:8]]
+	linksCopy(t, wk, rq, place.TaskRefText(taskCopyID, shown.Owner))
 	if all := web(wk).pageLinkedTasks(rq, "main/index", "# Home\n", nil); len(all) != 2 || shown == nil {
 		t.Fatalf("without %s: %+v, shown %+v", ref, all, shown)
 	}
 	if left := web(wk).pageLinkedTasks(rq, "main/index", "# Home\n\n"+ref+"\n", nil); len(left) != 1 || left[0].Owner == shown.Owner {
 		t.Errorf("beside %s of %s: %+v, want the other copy alone", ref, shown.Owner, left)
+	}
+	suiteByHand(t, wk, wk.Access.TaskFiles.OpenPath(taskCopyOwners["~/alice/home"]), "[]")
+	linksCopy(t, wk, rq, taskCopyID)
+}
+
+// linksCopy: a page's chip of the task taskCopyID and a search's result link it
+// by name to rq's user, the search each copy by its own.
+func linksCopy(t *testing.T, wk *wiki.Wiki, rq *shared.Req, name string) {
+	t.Helper()
+	want := "task=" + url.QueryEscape(name) + "&"
+	masked, refs := web(wk).maskTaskRefs("[[task:" + taskCopyID[:8] + "]]")
+	if chip := web(wk).injectTaskRefs(rq, masked, refs); !strings.Contains(chip, html.EscapeString(want)) {
+		t.Errorf("%s's chip: %s, want %s", rq.User.Name, chip, want)
+	}
+	var found []string
+	for _, r := range web(wk).doSearch(rq, "home", nil, 10, false) {
+		if href, _ := r["href"].(string); r["type"] == "task" {
+			found = append(found, href)
+		}
+	}
+	if !slices.ContainsFunc(found, func(href string) bool { return strings.Contains(href, want) }) || len(slices.Compact(found)) != len(found) {
+		t.Errorf("%s's search: %q, want one with %s", rq.User.Name, found, want)
 	}
 }
 

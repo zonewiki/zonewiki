@@ -14,7 +14,8 @@ import (
 
 // The tools show who sees a task's id in two spaces each copy's space with it,
 // and take that name, its link too, for that copy; the other stays as it was. A
-// page read lists each of the two that link to it by that name. A file for one
+// page read lists each of the two that link to it by that name, and links the
+// one it shows inline by it too. A file for one
 // goes to that one, by the id alone to none, a ticket to the one it was given
 // for; the tools say where the files of each are, of a task there once nothing.
 func TestTheToolsTakeTheCopyTheyName(t *testing.T) {
@@ -74,6 +75,10 @@ func TestTheToolsTakeTheCopyTheyName(t *testing.T) {
 		if !strings.Contains(linked, "id: "+short+"@"+space+")") || !strings.Contains(linked, "task="+url.QueryEscape(task.ID+"@"+space)+"&") {
 			t.Errorf("read_page's linked tasks: %s", linked)
 		}
+	}
+	inline := tl.wk.Tasks.ResolveTaskRefs(alice, []string{short})[short]
+	if refs := tl.mcpTaskRefs("[[task:"+short+"]]", "", alice); inline == nil || !strings.Contains(refs, "task="+url.QueryEscape(place.TaskRefText(task.ID, inline.Owner))+"&") {
+		t.Errorf("read_page's tasks referenced on it: %s, want the link to the copy of %+v", refs, inline)
 	}
 	has := func(owner access.Owner) bool {
 		_, err := wk.Shared.StatUpload(place.PlaceOfTask(task.ID, owner), "a.txt")

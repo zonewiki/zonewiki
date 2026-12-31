@@ -457,7 +457,7 @@ func (sv *Server) injectTaskRefs(rq *shared.Req, html string, refs []string) str
 		}
 		html = html[i+4:]
 	}
-	lists := sv.wk.Tasks.TaskListsFor(rq)
+	lists, names := sv.wk.Tasks.TaskListsFor(rq), sv.wk.Tasks.TaskNames(rq.Who())
 	return taskRefTokenRE.ReplaceAllStringFunc(b.String(), func(m string) string {
 		i, err := strconv.Atoi(taskRefTokenRE.FindStringSubmatch(m)[1])
 		if err != nil || i >= len(refs) {
@@ -467,7 +467,7 @@ func (sv *Server) injectTaskRefs(rq *shared.Req, html string, refs []string) str
 		if strings.HasPrefix(ref, "") {
 			return ref
 		}
-		return sv.taskRefHTML(ref, tasks[ref], day, lists)
+		return sv.taskRefHTML(ref, tasks[ref], day, lists, names)
 	})
 }
 
@@ -490,17 +490,18 @@ func (sv *Server) shortDate(iso, day string) string {
 
 // taskRefHTML: a task as an inline chip: its checkbox (completes it, js/page.js),
 // its title linking to it in the tasks, badges for what its card shows.
-// lists: those its reader sees (TaskListsFor).
+// lists: those its reader sees (TaskListsFor); names: what they call their
+// tasks (TaskNames), so that the link opens the copy shown.
 //
 //zone:complex 17
-func (sv *Server) taskRefHTML(ref string, t *access.Task, day string, lists map[string]wiki.ListInfo) string {
+func (sv *Server) taskRefHTML(ref string, t *access.Task, day string, lists map[string]wiki.ListInfo, names wiki.TaskNames) string {
 	if t == nil {
 		return `<span class="task-ref task-ref-missing" title="No task with id ` + html.EscapeString(ref) + `">task ` + html.EscapeString(ref) + `?</span>`
 	}
 	title := html.EscapeString(mdtext.PlainTaskTitle(t.Title))
 	done, wont := !t.IsOpen(), t.WontDo
 	list := tasksyntax.TaskListRef(t, lists) // a link to a task opens it in its list
-	href := html.EscapeString(sv.wk.Tasks.TaskLink(t, list))
+	href := html.EscapeString(sv.wk.Tasks.TaskLinkNamed(names, t, list))
 	cls := "task-ref"
 	var badges []string
 	if done {

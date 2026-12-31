@@ -73,6 +73,7 @@ import { closingOf, notUndone, putTask, sendJson, toast, undoOfClosing } from '.
  * @property {(t: Task) => boolean} inScope
  * @property {(t: Task) => News|null} newsOf
  * @property {(t: Task) => string|null} taskList
+ * @property {(t: Task) => string} linkList
  * @property {(ref: string) => string} listLabel
  * @property {() => string} scopeQuery
  * @property {() => string} filterQuery

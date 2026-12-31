@@ -54,6 +54,11 @@ function add({ ref, private: isPrivate, space = '', space_title: spaceTitle = ''
 function taskList(t) {
   return t.list && listSet.has(t.list) ? t.list : null;
 }
+// The list a link to a task opens it in, '' for none: its list, or the Inbox
+// for one of the user's own in none, which keeps out a copy in another space.
+function linkList(t) {
+  return taskList(t) || (t.private && !t.list && !listSet.has('inbox') ? 'inbox' : '');
+}
 // The list ref, or the Inbox (''), is the user's alone.
 function isPrivateList(ref) { return ref ? privateLists.has(ref) : inboxPrivate; }
 // A group's list: its members, who see it (a Set of names); null for a
@@ -152,7 +157,7 @@ function listTooltip(ref) {
 
 return {
   listChoices, listSet, privateLists, add,
-  taskList, isPrivateList, listMembers, listGroup, spaceTitleOf,
+  taskList, linkList, isPrivateList, listMembers, listGroup, spaceTitleOf,
   widens, narrows, ownsSpaceOf, writesTask, listSince, assignableIn,
   listLabel, byListLabel, listTooltip,
 };

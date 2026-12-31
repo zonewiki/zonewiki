@@ -865,7 +865,7 @@ Each row shows:
 - the time, what the commit says, who made it (on a phone the name and the assistant's mark stand under the text, what it changed under that with Undo at the right, all beside the time's column);
 - an **assistant** mark where an assistant wrote it (its `Assistant` trailer, `commitMarkOf`, never its message, which a page's name can end in `(MCP)` too; the mark replaces the `(MCP)` an assistant's message ends in, and says **through Claude** where the commit names its connection: Which assistant in `docs/spec/mcp.md`);
 - where its text is from when the assistant said ("from https://…": Where the text is from, there);
-- then what it changed: each page by its slug, a link to what the commit changed on it (`/diff/<slug>/<sha>`), any other file (an upload) by its path, and each task it changed by its title as it is now, a link to the task (`/tasks?task=<id>…`, `TaskLink`; The tasks a commit changed, below).
+- then what it changed: each page by its slug, a link to what the commit changed on it (`/diff/<slug>/<sha>`), any other file (an upload) by its path, and each task it changed by its title as it is now, a link to the task (`/tasks?task=<id>…`, `TaskLinkNamed`; The tasks a commit changed, below).
 
 Found in the search modal's list (pinned above the pages, before Deleted Pages), from a page's History ("Changes across the wiki") and from Connect an assistant ("See what it changed": the list by you, only by an assistant).
 Not for a public wiki's visitor.

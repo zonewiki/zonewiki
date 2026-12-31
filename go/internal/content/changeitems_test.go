@@ -3,6 +3,8 @@ package content
 import (
 	"errors"
 	"fmt"
+	"net/url"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -14,6 +16,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
 )
 
 // The row's link to the other side of a page's move across stores: none
@@ -63,7 +66,7 @@ func TestChangeItemsOfACommit(t *testing.T) {
 	tasks := layouttest.TasksFile(layouttest.Main)
 	up := layouttest.Uploads(layouttest.Main, "u.png")
 	seen := &access.Task{ID: "t1", Title: "Sow beans"}
-	ct := history.ChangedTasks{Seen: map[string]*access.Task{"t1": seen}, Gone: map[string]bool{"t9": true}}
+	ct := history.ChangedTasks{Seen: map[string]*access.Task{"t1": seen}, Gone: map[string]bool{"t9": true}, Links: map[string]string{"t1": "/tasks?task=t1&view=open"}}
 	entry := func(files []string, named []string, more int) history.LogEntry {
 		e := history.LogEntry{Sha: sha, Files: files}
 		e.Tasks, e.MoreTasks = named, more
@@ -99,6 +102,29 @@ func TestChangeItemsOfACommit(t *testing.T) {
 			if it.Task != "" && !strings.Contains(it.Href, "task="+it.Task) || it.Task == "" && it.Href != "/tasks" {
 				t.Errorf("%s: %+v, want the task's link, or /tasks", c.what, it)
 			}
+		}
+	}
+}
+
+// Of two spaces' tasks of one id a commit's row links the copy it names, by its
+// space; to who sees one alone by the bare id, saying nothing of the other.
+func TestChangeItemsLinkTheCopyTheyName(t *testing.T) {
+	t.Parallel()
+	const id = "0a1b2c3d-0000-4000-8000-0000000000f1"
+	cn := testContent(t, nil)
+	accesstest.Users(t, cn.Access, "alice", "bob")
+	for owner, title := range map[access.Owner]string{taskmodel.SharedOwner(): "Main's", taskmodel.UserOwner("alice"): "Alice's"} {
+		rel, err := filepath.Rel(cn.Cfg.Data, cn.TaskFiles.OpenPath(owner))
+		if err != nil {
+			t.Fatal(err)
+		}
+		accesstest.PutFile(t, cn.Access, filepath.ToSlash(rel), []byte(`[{"id":"`+id+`","title":"`+title+`","created_by":"alice","created_at":"2026-01-01T00:00:00Z"}]`))
+	}
+	entry := history.LogEntry{Files: []string{layouttest.TasksFile(layouttest.Main)}, Tasks: []string{id}}
+	for who, named := range map[string]map[string]string{"alice": {"Main's": id + "@main", "Alice's": id + "@~/alice/home"}, "bob": {"Main's": id}} {
+		items := cn.ChangeItems(entry, cn.TasksOfChanges(access.AsUser(who), []history.LogEntry{entry}, false))
+		if len(items) != 1 || named[items[0].Label] == "" || !strings.Contains(items[0].Href, "task="+url.QueryEscape(named[items[0].Label])+"&") {
+			t.Errorf("%s: %+v, want the link of the copy named of %v", who, items, named)
 		}
 	}
 }

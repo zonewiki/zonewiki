@@ -112,7 +112,9 @@ func (tk *Tasks) MinePlaces(user access.Asker) []string {
 	return tasksyntax.MinePlaces(tk.mineRegistry(user), tk.TaskFiles.Open(user))
 }
 
-// TaskLinkNamed: TaskLink to the copy names calls t.
+// TaskLinkNamed: TaskHref for a task as it is now, by what names calls it:
+// open on Open, done on Closed (in its year's archive for an earlier year).
+// None links by the bare id where its reader sees two of it.
 func (tk *Tasks) TaskLinkNamed(names TaskNames, t *access.Task, list string) string {
 	if t.IsOpen() {
 		return tasksyntax.TaskHref(names.Of(t), "open", list, "")

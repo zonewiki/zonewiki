@@ -40,7 +40,7 @@ func (sv *Server) doSearch(rq *shared.Req, raw string, links map[string]int, lim
 		}
 	}
 	sections := sv.wk.Search.BestSections(rq, q, slugs)
-	names := sv.wk.Tasks.TaskListsFor(rq)
+	lists, names := sv.wk.Tasks.TaskListsFor(rq), sv.wk.Tasks.TaskNames(rq.Who())
 	var by func(string, time.Time) string
 	if len(slugs) > 0 {
 		by = sv.wk.Pages.WhoChanged(rq)
@@ -52,12 +52,12 @@ func (sv *Server) doSearch(rq *shared.Req, raw string, links map[string]int, lim
 		}
 		var r M
 		if d.IsTask() {
-			r = sv.taskResult(d, body, text, names)
+			r = sv.taskResult(d, body, text, lists, names)
 		} else {
 			r = sv.pageResult(d, sections[d.Slug], body, text)
 		}
 		r["slug"], r["title"] = d.Slug, d.Title
-		r["meta"], r["sign"] = sv.wk.Search.ResultMeta(rq.Who(), d, names, by)
+		r["meta"], r["sign"] = sv.wk.Search.ResultMeta(rq.Who(), d, lists, by)
 		results = append(results, r)
 	}
 	return results
@@ -81,16 +81,16 @@ func (sv *Server) docsToFind(rq *shared.Req, links map[string]int, quicknote boo
 
 // taskResult: what doSearch's result for the task d says that a page's
 // doesn't, its text body's excerpt around the words of text, and the link
-// that opens it in its tab, its list (of names, the lists the asker sees)
-// and, one of an earlier year, its year.
-func (sv *Server) taskResult(d *search.SearchDoc, body, text string, names map[string]wiki.ListInfo) M {
+// that opens it, by what the asker calls it (names), in its tab, its list (of
+// lists, those the asker sees) and, one of an earlier year, its year.
+func (sv *Server) taskResult(d *search.SearchDoc, body, text string, lists map[string]wiki.ListInfo, names wiki.TaskNames) M {
 	t := d.Task()
-	tab, list, year := "open", tasksyntax.TaskListRef(&t, names), d.TaskYear(sv.wk.Search)
+	tab, list, year := "open", tasksyntax.TaskListRef(&t, lists), d.TaskYear(sv.wk.Search)
 	if d.TaskStatus() == "done" {
 		tab = "closed"
 	}
 	r := M{"excerpt": htmlOf(textsearch.Excerpt(body, text)), "type": "task", "task_id": d.TaskID(), "status": d.TaskStatus(),
-		"href": tasksyntax.TaskHref(d.TaskID(), tab, list, year)}
+		"href": tasksyntax.TaskHref(names.Of(&t), tab, list, year)}
 	if list != "" {
 		r["list"] = list
 	}
