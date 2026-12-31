@@ -38,7 +38,7 @@ func (pg *Pages) MovePage(ph shared.PagesHeld, user access.Asker, oldPath, newPa
 		return nil, err
 	}
 	moves := map[string]string{slug: newSlug}
-	changed, linkErr, err := pg.MoveWithLinks(ph, user, [][2]string{{oldPath, newPath}}, moves, map[string]string{newSlug: newPath}, message, newSlug, yes, first, across)
+	changed, linkErr, err := pg.MoveWithLinks(ph, user, [][2]string{{oldPath, newPath}}, moves, map[string]string{newSlug: newPath}, [2]string{}, message, newSlug, yes, first, across)
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return nil, err
 	}
@@ -134,7 +134,7 @@ func (pg *Pages) moveFolder(ph shared.PagesHeld, user access.Asker, folder, newF
 		moved[p.Slug], paths[newSlug] = newSlug, newPath
 	}
 	// Nothing moved when one can't be, as the refusals promise.
-	changed, linkErr, err := pg.MoveWithLinks(ph, user, pairs, moved, paths, message, newFolder+"/", yes, first, across)
+	changed, linkErr, err := pg.MoveWithLinks(ph, user, pairs, moved, paths, [2]string{folder, newFolder}, message, newFolder+"/", yes, first, across)
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return nil, nil, err
 	}

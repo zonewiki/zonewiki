@@ -963,7 +963,7 @@ func TestAMoveOfNoPageOnlyRepointsTheLinks(t *testing.T) {
 	cn, files := gitMoveWiki(t, "~alice", "dev", "")
 	ph := sharedtest.HoldPages(t, cn)
 	to := filepath.Join(cn.Cfg.Data, "main", "x2.md")
-	changed, linkErr, err := cn.MoveWithLinks(ph, access.AsUser("alice"), nil, map[string]string{"main/x": "main/x2"}, map[string]string{"main/x2": to}, "Rename x to x2", "main/x2", "", nil, nil)
+	changed, linkErr, err := cn.MoveWithLinks(ph, access.AsUser("alice"), nil, map[string]string{"main/x": "main/x2"}, map[string]string{"main/x2": to}, [2]string{}, "Rename x to x2", "main/x2", "", nil, nil)
 	if err != nil || linkErr != nil {
 		t.Fatalf("the move of no page: %v, %v", err, linkErr)
 	}

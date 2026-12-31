@@ -351,7 +351,7 @@ func TestEveryUsersFiles(t *testing.T) {
 	from, to := filepath.Join(wk.Cfg.Data, "main/old.md"), filepath.Join(wk.Cfg.Data, "main/new.md")
 	var linkErr, err error
 	wk.Content.WithPagesLocked(func(ph shared.PagesHeld) {
-		_, linkErr, err = wk.MoveWithLinks(ph, access.AsUser(""), [][2]string{{from, to}}, map[string]string{"main/old": "main/new"}, map[string]string{"main/new": to}, "Move", "main/new", "", nil, nil)
+		_, linkErr, err = wk.MoveWithLinks(ph, access.AsUser(""), [][2]string{{from, to}}, map[string]string{"main/old": "main/new"}, map[string]string{"main/new": to}, [2]string{}, "Move", "main/new", "", nil, nil)
 	})
 	if err != nil || linkErr != nil || !strings.Contains(searchFileText(t, wk.TaskFiles.PathIn(taskmodel.UserOwner("alice"), "own", "tasks.json")), "[[/main/new]]") {
 		t.Errorf("rename: %v %v", linkErr, err)

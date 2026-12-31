@@ -27,7 +27,8 @@ import (
 )
 
 // MoveWithLinks moves the pages of pairs (their files, from, to; moves:
-// old → new slug; paths: new slug → its file) in one landing of user's
+// old → new slug; paths: new slug → its file; folder: the folder they are
+// the pages of and its new name, where a folder moves) in one landing of user's
 // with message (all or none): each page that keeps its text moved as it
 // is (storage.Write.From), one whose text changes (its links re-based,
 // its lists kept, its links at the copies of the uploads it takes along:
@@ -63,7 +64,7 @@ import (
 // names (inBoth), after which nothing else follows it either; or
 // (pagefiles.WrittenAnyway) moved and not committed,
 // the other places then left as they were, linkErr as above beside it.
-func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][2]string, moves, paths map[string]string, message commitwords.Subject, repointTo, yes string, first func() error, across *movedAcross) (changed []string, linkErr, err error) {
+func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][2]string, moves, paths map[string]string, folder [2]string, message commitwords.Subject, repointTo, yes string, first func() error, across *movedAcross) (changed []string, linkErr, err error) {
 	if err := pg.CheckHeld(ph, "MoveWithLinks"); err != nil {
 		return nil, nil, err
 	}
@@ -92,7 +93,7 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 	links = append(links, pg.TaskFilesRewritten(into, rewrite)...)
 	var unasked []string
 	others, firstErr := pg.othersFirst(ph, user, first, own, links, &unasked), error(nil)
-	mine, failed, err := pg.landMove(ph, user, m, plan, to, rewrite, message, func() error { firstErr = others(); return firstErr }, pg.moveSequence(pairs, across), across)
+	mine, failed, err := pg.landMove(ph, user, m, plan, to, folder, rewrite, message, func() error { firstErr = others(); return firstErr }, pg.moveSequence(pairs, across), across)
 	errs = append(errs, failed)
 	if err != nil {
 		if pagefiles.WrittenAnyway(err) {
@@ -342,13 +343,13 @@ func (pg *Pages) movedFiles(user access.Asker, pairs [][2]string, moves, paths m
 // failed: the MayFail texts that failed and the task files that
 // couldn't be planned (their links left). Where it stopped between its
 // stores, err is its answer in across's words (inBoth).
-func (pg *Pages) landMove(ph shared.PagesHeld, user access.Asker, m moveFiles, plan UploadPlan, to []place.Place, rewrite func(access.Owner, string) string, message commitwords.Subject, first func() error, seq *store.Sequence, across *movedAcross) (mine []string, failed, err error) {
+func (pg *Pages) landMove(ph shared.PagesHeld, user access.Asker, m moveFiles, plan UploadPlan, to []place.Place, folder [2]string, rewrite func(access.Owner, string) string, message commitwords.Subject, first func() error, seq *store.Sequence, across *movedAcross) (mine []string, failed, err error) {
 	files, expect, there := pg.moveLands(m, plan, seq != nil)
 	l := store.Landing{User: user.Name, Message: message, Expect: expect, Also: there}
 	pg.TaskFiles.Lock()
 	defer pg.TaskFiles.Unlock()
 	tasks, taskErr := pg.moverTasks(user, to, rewrite)
-	written, landed, err := pg.LandFiles(ph, files, shared.FileWrites{First: first, Tasks: tasks, Sequence: seq}, l)
+	written, landed, err := pg.LandFiles(ph, files, shared.FileWrites{First: first, Tasks: tasks, Sequence: seq, Folder: folder}, l)
 	if landed.Err != nil {
 		err = landed.Err // not ErrTasksMadeInPart, which hides what is in place and a part not committed
 	}

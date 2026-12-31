@@ -50,7 +50,7 @@ func TestRelinkingReportsWhatFailed(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	accesstest.ByHand(t, cn.Access, "main/"+taskfiles.DirName+"/tasks.json", storeText("{not json"))
 	from, to := filepath.Join(cn.Cfg.Data, "main", "old-page.md"), filepath.Join(cn.Cfg.Data, "main", "new-page.md")
-	got, linkErr, err := cn.MoveWithLinks(ph, access.AsUser(""), [][2]string{{from, to}}, map[string]string{"main/old-page": "main/new-page"}, map[string]string{"main/new-page": to}, "Move", "main/new-page", "", nil, nil)
+	got, linkErr, err := cn.MoveWithLinks(ph, access.AsUser(""), [][2]string{{from, to}}, map[string]string{"main/old-page": "main/new-page"}, map[string]string{"main/new-page": to}, [2]string{}, "Move", "main/new-page", "", nil, nil)
 	if err != nil || len(got) != 1 || accesstest.File(t, cn.Access, to) == "" {
 		t.Errorf("the move and the page's link: %q, %v", got, err)
 	}
