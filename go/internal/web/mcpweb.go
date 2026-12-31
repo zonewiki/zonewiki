@@ -350,6 +350,10 @@ func (sv *Server) runMCPTool(r *http.Request, name string, writes bool, content 
 		if err := sv.toolMayWrite(userOf(r)); err != nil {
 			return nil, err
 		}
+		// After it: who changes nothing hears that, not which name was wrong.
+		if err := mcp.UnknownArgs(name, args); err != nil {
+			return nil, err
+		}
 	}
 	// Which connection the call came through goes with the arguments, for
 	// the commit's message (mcpMark); whatever a client sent under that

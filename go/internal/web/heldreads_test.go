@@ -269,37 +269,52 @@ func heldCallsText(d *atOnceWiki, slug string) string {
 
 // Each call of a batch is asked under the settings as it starts: a token
 // replaced on the host, which only the settings file tells until a request
-// looks at it, writes no more; a viewer made an editor writes from then on.
+// looks at it, writes no more; a viewer made an editor writes from then on,
+// but not with an argument the tool doesn't have, whose name who changes
+// nothing isn't told.
 func TestABatchsNextCallIsAskedUnderTheSettingsOfThen(t *testing.T) {
 	t.Parallel()
+	const rightly, misspelt = `{"slug": "dev/p", "content": "Added."}`, `{"slug": "dev/p", "content": "Added.", "headng": "Nowhere"}`
 	for name, c := range map[string]struct {
 		role   string // bob's, as the batch begins
+		args   string // the later call's
 		change func(d *atOnceWiki)
 		writes bool
 		said   string
 	}{
-		"a token replaced on the host": {"editor", func(d *atOnceWiki) {
-			text, err := os.ReadFile(d.path)
-			if err != nil {
-				d.t.Error(err)
-			}
-			wikitest.Rewrite(d.t, d.path, strings.Replace(string(text), people.HashToken("bobs"), people.HashToken("another one"), 1))
-		}, false, "ended or replaced meanwhile"},
-		"a viewer left alone":     {"viewer", func(*atOnceWiki) {}, false, "viewer"},
-		"a viewer made an editor": {"viewer", func(d *atOnceWiki) { heldReadsSet(d, "role", "editor") }, true, ""},
+		"a token replaced on the host":      {"editor", rightly, heldCallsOnHost, false, "ended or replaced meanwhile"},
+		"a viewer left alone":               {"viewer", rightly, func(*atOnceWiki) {}, false, "viewer"},
+		"a viewer made an editor":           {"viewer", rightly, func(d *atOnceWiki) { heldReadsSet(d, "role", "editor") }, true, ""},
+		"a viewer left alone, misspelt":     {"viewer", misspelt, func(*atOnceWiki) {}, false, "viewer"},
+		"a viewer made an editor, misspelt": {"viewer", misspelt, func(d *atOnceWiki) { heldReadsSet(d, "role", "editor") }, false, "append_to_page has no argument headng"},
+		"an editor made a viewer, misspelt": {"editor", misspelt, func(d *atOnceWiki) { heldReadsSet(d, "role", "viewer") }, false, "viewer"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := newAtOnceWiki(t)
 			heldReadsSet(d, "mcp-token", people.HashToken("bobs"))
 			heldReadsSet(d, "role", c.role)
 			before := heldCallsText(d, "dev/p")
-			body := "[" + heldCallsTool("grep_wiki", `{"pattern": "zebrafinch"}`) + ", " + heldCallsTool("append_to_page", `{"slug": "dev/p", "content": "Added."}`) + "]"
+			body := "[" + heldCallsTool("grep_wiki", `{"pattern": "zebrafinch"}`) + ", " + heldCallsTool("append_to_page", c.args) + "]"
 			w := heldCallsSearching(d, heldReadsToken("/mcp", "bobs", "application/json", strings.NewReader(body)), func() { c.change(d) })
 			if wrote := heldCallsText(d, "dev/p") != before; w.Code != http.StatusOK || wrote != c.writes || !strings.Contains(w.Body.String(), c.said) {
 				t.Errorf("%d, written: %v, want %v and %q: %s", w.Code, wrote, c.writes, c.said, w.Body)
 			}
+			if told := strings.Contains(w.Body.String(), "headng"); told != strings.Contains(c.said, "headng") {
+				t.Errorf("told of the argument: %v: %s", told, w.Body)
+			}
 		})
 	}
+}
+
+// heldCallsOnHost: bob's token replaced in the settings file, as by a command
+// on the host: not in effect until a request looks.
+func heldCallsOnHost(d *atOnceWiki) {
+	d.t.Helper()
+	text, err := os.ReadFile(d.path)
+	if err != nil {
+		d.t.Error(err)
+	}
+	wikitest.Rewrite(d.t, d.path, strings.Replace(string(text), people.HashToken("bobs"), people.HashToken("another one"), 1))
 }
 
 // An upload whose token was replaced, or whose ticket's token or connection

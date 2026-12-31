@@ -109,8 +109,9 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 		"internal/web/importsweb.go Server.importForm":        1, // Import pages' form, on which the place is chosen
 		"internal/web/importsweb.go Server.importUpload":      1, // before the upload is read, which says the place
 		"internal/mcp/mcpguides.go Tools.toolList":            1, // which tools a connection is given: a tool is of no place
-		"internal/mcp/mcp.go Tools.HandleMCP":                 1, // whether a wrong argument is named: no write, and who changes nothing is refused the tool by runMCPTool
-		"internal/web/mcpweb.go Server.toolMayWrite":          1, // a writing tool, refused before it reads what it is to write, and again under the lock
+		"internal/web/mcpweb.go Server.toolMayWrite":          1, // for the two below, which alone may ask it: its callers are counted too
+		"internal/web/mcpweb.go Server.runMCPTool":            1, // a writing tool, refused before it reads what it is to write
+		"internal/web/mcpweb.go Server.lookThenWrite":         1, // the same again under the lock, after a search without it
 		"internal/content/tagrename.go RenameTagOp":           1, // a tag is in no one list: its rename writes every place's tasks
 		"internal/web/pagemenuweb.go Server.apiPagesList":     1, // is Import pages listed: its place is chosen on the form
 		"internal/web/taskspageweb.go Server.tasksPageViewOf": 2, // the Tasks page's menu: pins, New list…, Rename tag…, of no one place
@@ -123,8 +124,8 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 		"internal/web/views.go Server.mayDiscuss":             1, // is Discuss… offered: the task's list is chosen in its dialog
 	}
 	s := readSource(t)
-	found := s.outside(accessFile, func(n ast.Node) bool { return s.named(n, "ChangesNothing", "MayWriteTasks") })
-	holdTo(t, accessFile, found, today, "ChangesNothing or MayWriteTasks, which ask only whether the user may write at all",
+	found := s.outside(accessFile, func(n ast.Node) bool { return s.named(n, "ChangesNothing", "MayWriteTasks", "toolMayWrite") })
+	holdTo(t, accessFile, found, today, "ChangesNothing, MayWriteTasks or toolMayWrite, which ask only whether the user may write at all",
 		"Ask CanWrite(user, slug) for a page or CanWriteList(user, l) for a list, which ask who sees its place too, "+
 			"or Writes(place, user) / MayWriteTasksAt(user, place) with the place the write goes to; "+
 			"what is offered on a page is asked the same way, of the page, list or place it is offered for.")

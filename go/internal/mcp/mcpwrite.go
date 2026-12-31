@@ -351,7 +351,7 @@ func editArg(o jsonobj.Obj, which string) (textEdit, error) {
 func inEdit(which string, err error) error { return ToolErr(which + err.Error()) }
 
 // editsArg: the edits a call of edit_page asks for: its own, or those of
-// edits (several), each with no name but editNames, as unknownArgs has it
+// edits (several), each with no name but editNames, as UnknownArgs has it
 // for a tool's arguments: a new_string misspelled is not a deletion.
 func editsArg(args jsonobj.Obj) (edits []textEdit, several bool, err error) {
 	if args.Null("edits") {

@@ -197,20 +197,10 @@ func Answers(method string) bool {
 	return false
 }
 
-// calledKnown: callTool of the tool name with args, unless they hold one it
-// doesn't have (unknownArgs: refused, the tool not run). Who changes nothing
-// (reads: a viewer, a connection that only reads) isn't asked: callTool
-// refuses them the tool, whatever the arguments are called.
-func calledKnown(reads bool, name string, args jsonobj.Obj, callTool func(name string, args jsonobj.Obj) ([]ToolContent, error)) ([]ToolContent, error) {
-	if err := unknownArgs(name, args); err != nil && !reads {
-		return nil, err
-	}
-	return callTool(name, args)
-}
-
 // HandleMCP answers one JSON-RPC message. Notifications and responses (no
 // id, or no method) get nil: the transport answers those with 202 and no
-// body. callTool runs a tool, its error a toolError for the model, or a
+// body. callTool runs a tool (whose arguments it holds to those the tool has:
+// UnknownArgs), its error a toolError for the model, or a
 // WriteError, whose Said the model is told (the whole error logged); any
 // other error (a failed write) is returned, for a 500.
 //
@@ -264,7 +254,7 @@ func (tl *Tools) HandleMCP(message json.RawMessage, user asker.Asker, callTool f
 		}
 		tl.wk.Store.CountUsage(func(d *store.UsageDay) { d.MCPCalls++ })
 		tl.wk.Store.UsageActive(user.Name)
-		content, err := calledKnown(tl.wk.Access.ChangesNothing(user), name, args, callTool)
+		content, err := callTool(name, args)
 		isError := false
 		if err != nil {
 			var te *toolError

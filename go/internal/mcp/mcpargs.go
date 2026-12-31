@@ -37,14 +37,15 @@ import (
 
 // ── Arguments ───────────────────────────────────────────────────────────────
 
-// unknownArgs: a tool that writes refuses, before it runs, an argument its
+// UnknownArgs: a tool that writes refuses, before it runs, an argument its
 // definition (mcp_tools.json) doesn't have: dropped without a word, what it
 // was to say (whose task a file is for) would be lost and the write made
 // elsewhere. The first such by name. Nil for a tool that only reads, and
 // for an argument that is null (as not given) or a client's own, which
 // begins with "_" (_meta), or one of askedOfEveryWrite; ViaArg is no
-// client's.
-func unknownArgs(tool string, args jsonobj.Obj) error {
+// client's. Asked by the door (web's runMCPTool), once it knows that whom the
+// call runs as writes at all: who changes nothing is told that alone.
+func UnknownArgs(tool string, args jsonobj.Obj) error {
 	if ToolTable[tool].Writes == ToolWritesNothing {
 		return nil
 	}
