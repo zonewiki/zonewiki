@@ -429,9 +429,9 @@ async function bulkTag(chosen, add, remove, taken) {
     res = await sendJson('/api/tasks/batch-tag', { ids, add, remove });
   } catch (_) { showNotice('Could not change the tags'); return; }
   if (!res.ok) { await noticeFromResponse(res, 'Could not change the tags'); return; }
-  taken();
   const updated = await answeredOf(res, chosen);
   if (!updated) return;
+  taken();
   const changed = updated.filter(u => u.undo);
   const gone = [];
   for (const u of updated) {

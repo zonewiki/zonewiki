@@ -147,6 +147,13 @@ def test_the_tag_dialog_takes_nothing_while_its_save_is_out(page, wiki):
     held[0].fulfill(status=409, json={"error": "Not now"})
     expect(field).to_be_focused()
     settle(page)
+    # A 200 that isn't the tasks (a proxy's page): said, and still there too.
+    apply.click()
+    wait_until(page, lambda: len(held) == 2, settled=False)
+    held[1].fulfill(status=200, content_type="text/html", body="<p>Hello</p>")
+    expect(dlg.get_by_text("Not saved: no answer from Zonewiki")).to_be_visible()
+    expect(dlg.get_by_role("button", name="Remove #garden")).to_be_enabled()
+    settle(page)
     page.unroute("**/api/tasks/batch-tag")
     field.press_sequentially("shed")
     apply.click()

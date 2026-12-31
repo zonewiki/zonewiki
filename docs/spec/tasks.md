@@ -1512,7 +1512,7 @@ A click or tap cycles all → none → some, back to some only where the tag sta
 The field below adds tags as chips (`chipField`; completion from every tag in use, one every selected task has only when typed whole; a comma makes a chip).
 Opened with T, the field has no chips: it completes to the selection's own tags and turns the completed one off.
 Enter or Apply sends only the changed rows plus the typed tags (`TasksCore.bulkTagChange`) in one `batch-tag` request, a half-typed tag included; nothing changed sends nothing.
-The dialog closes once the server took them: refused, or without an answer, it stays with what was typed, the reason in a notice.
+The dialog closes once the server took them: refused, or without an answer (a 200 that isn't the tasks, a proxy's page, is none), it stays with what was typed, the reason in a notice.
 Until then it takes nothing but Cancel and Esc.
 The toast names the change ("#work added to 3 tasks", "#old removed from 2 tasks", else "Tags changed on N tasks"; counting only tasks whose tags changed), or where tasks went if the change took them out of the view; its Undo takes back on each task what the change did there (`undoMany`) in one `batch-update`, so a tag someone else added or removed since stays so; a tag put back comes last.
 On touch the field is not focused while there are rows to tick, so the keyboard waits until it is tapped.
