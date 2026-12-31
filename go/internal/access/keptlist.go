@@ -1,6 +1,7 @@
 // A list kept whole as JSON in one file of Zonewiki's own folder: how it is
 // read, checked, changed and written. What an entry is and who may change
-// it is its owner's (the connections: grants.go).
+// it is its owner's (the connections: grants.go; the share links:
+// sharelinks.go).
 
 package access
 
@@ -12,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -29,6 +31,9 @@ type keptList[T any] struct {
 	// live: the entry still counts; one that doesn't is never read, and goes
 	// from the file at the next change.
 	live func(e T) bool
+	// nullIsDamage: a file that holds null, which JSON reads as no list, can't
+	// be read; else it is an empty one.
+	nullIsDamage bool
 }
 
 // keptCache: a list as the file at path had it when it was last read
@@ -65,6 +70,9 @@ func (l keptList[T]) read() ([]T, error) {
 		var all []T
 		if err := json.Unmarshal(b, &all); err != nil {
 			return nil, fmt.Errorf("%s: %w", filepath.Base(filepath.Dir(l.path))+"/"+filepath.Base(l.path), err)
+		}
+		if all == nil && l.nullIsDamage {
+			return nil, fmt.Errorf("%s holds null, not a list", filepath.Base(filepath.Dir(l.path))+"/"+filepath.Base(l.path))
 		}
 		l.cache.path, l.cache.stamp, l.cache.all = l.path, stamp, all
 	}
@@ -108,4 +116,20 @@ func (l keptList[T]) change(edit func(list []T) ([]T, error)) error {
 	l.cache.stamp = "" // read again: the file is new
 	l.cache.Unlock()
 	return err
+}
+
+// remove takes the file away, whatever it holds, synced: a crash of the host
+// doesn't bring it back. Under the list's locks, as a change.
+func (l keptList[T]) remove() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	unlock, err := store.LockFile(l.path + ".lock")
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := atomicfile.Remove(l.path); err != nil {
+		return err
+	}
+	return atomicfile.SyncDirs(filepath.Dir(l.path), l.path)
 }

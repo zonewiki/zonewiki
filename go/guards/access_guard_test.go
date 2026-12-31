@@ -2373,6 +2373,7 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		"internal/store/spool.go Store.SpoolMail":               1, // a mail into the spool: no page
 		"internal/store/makestore.go Store.moveIn":              1, // a store's new repository put in place: a new folder, never over an entry there, no page
 		"internal/store/droppedsequences.go Store.dropSequence": 1, // a record of 0.10 set aside within .zone, never over one there: no page
+		"internal/access/keptlist.go keptList.remove":           1, // the share links' file in .zone taken away, which ends every link: no page
 		"internal/store/spaceerase.go Store.eraseFolder":        1, // a space deleted for good: its folder renamed with its .git into its intent's folder in .zone, never over an entry there, under the move's locks
 		"internal/store/initfolder.go initMoveOne":              1, // --init before the start, under the folder's lock: a folder at the top moved into main/, never over an entry there (P3 b)
 		"internal/store/renamenew_linux.go renameNew":           1, // a folder moved to a name nothing holds (RENAME_NOREPLACE); its callers are counted as renameNew's
