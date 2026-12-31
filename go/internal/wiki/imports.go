@@ -170,14 +170,12 @@ func (wk *Wiki) SweepImports() {
 	}
 }
 
-// DropImportsOf removes the user's waiting imports but keep: one waits
-// per user, the last uploaded.
-func (wk *Wiki) DropImportsOf(user access.Asker, keep string) {
-	wk.ImportsMu.Lock()
-	defer wk.ImportsMu.Unlock()
+// dropImportsOf removes the user's waiting imports: one waits per user, the
+// last uploaded. ImportsMu is held.
+func (wk *Wiki) dropImportsOf(user access.Asker) {
 	entries, _ := os.ReadDir(wk.importsDir())
 	for _, e := range entries {
-		if wi, ok, _ := wk.readWaiting(e.Name()); ok && wi.ID != keep && !wk.ImportsMu.Busy[wi.ID] && access.UploadedBy(user, wi.User) {
+		if wi, ok, _ := wk.readWaiting(e.Name()); ok && !wk.ImportsMu.Busy[wi.ID] && access.UploadedBy(user, wi.User) {
 			_ = os.RemoveAll(wi.Dir(wk))
 		}
 	}

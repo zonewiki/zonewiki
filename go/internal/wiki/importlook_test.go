@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/wikiarchive"
 )
 
 func importZip(t *testing.T, names ...string) (file string, size int64) {
@@ -45,6 +46,25 @@ func many(n int, format string) (names []string) {
 		names = append(names, fmt.Sprintf(format, i))
 	}
 	return names
+}
+
+// A zip whose list of names alone is over importMaxList is refused as that,
+// not read into memory.
+func TestAnImportsListOfNamesIsBounded(t *testing.T) {
+	var b bytes.Buffer
+	zw := zip.NewWriter(&b)
+	for i := range importMaxList/65535 + 8 {
+		if _, err := zw.CreateHeader(&zip.FileHeader{Name: fmt.Sprintf("n/%d.md", i), Comment: strings.Repeat("x", 65535)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_, err := lookIntoImport(wikiarchive.Zip(bytes.NewReader(b.Bytes()), int64(b.Len()), importMaxList))
+	if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedTooLarge || !strings.Contains(pe.Text(), "too many files to look through") {
+		t.Errorf("%v; want refused as too many files to look through", err)
+	}
 }
 
 // What an import unpacks of a zip: a DokuWiki's pages and media alone, and
@@ -131,6 +151,19 @@ func TestImportWork(t *testing.T) {
 	}
 	if !wk.CancelImportWork(alice, wi.ID) || job.Wait() == nil || !gone(wi) {
 		t.Error("alice's Cancel didn't end the work with its folder gone")
+	}
+	// Cancelled as its work was just done: its report isn't kept either.
+	late, lateWi := start(alice, "f", link)
+	if !wk.CancelImportWork(alice, lateWi.ID) || late.Wait() == nil {
+		t.Error("the late Cancel didn't end the work")
+	}
+	if err := os.MkdirAll(lateWi.Dir(wk), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	late.ended = make(chan struct{})
+	wk.endImport(late, ImportUpload{Waiting: lateWi}, []byte("{}"), nil)
+	if late.Wait() == nil || !gone(lateWi) {
+		t.Error("an import cancelled as its work was done waits all the same")
 	}
 	replaced, first := start(alice, "b", link)
 	next, second := start(alice, "c", link)

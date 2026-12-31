@@ -450,10 +450,12 @@ func (sv *Server) countRequests(next http.Handler) http.Handler {
 // Nor while the store's upkeep runs (StoreBusy: the repository is
 // packed): a join of its packs stopped halfway is its work lost, and done
 // again from the start the next time. Nor while the morning's mails go out (news's digest.go): a Zonewiki started for them
-// sends them all first.
+// sends them all first. Nor while an upload to import is worked on, whose
+// uploader may have closed the page (ImportsBusy).
 func (sv *Server) idleLongEnough(after time.Duration) bool {
 	return idle.busy.Load() == 0 && sv.wk.Store.Now().Sub(time.Unix(0, idle.last.Load())) >= after &&
-		!sv.loginThrottle.Remembers(sv.wk.Store) && !sv.mcpThrottle.Remembers(sv.wk.Store) && !sv.wk.StoreBusy() && !sv.wk.News.DigestsRunning.Load()
+		!sv.loginThrottle.Remembers(sv.wk.Store) && !sv.mcpThrottle.Remembers(sv.wk.Store) && !sv.wk.StoreBusy() &&
+		!sv.wk.News.DigestsRunning.Load() && !sv.wk.ImportsBusy()
 }
 
 // exitWhenIdle ends Zonewiki, with exit code 0, once idleLongEnough: requests

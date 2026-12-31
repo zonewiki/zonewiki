@@ -82,7 +82,7 @@ def test_an_upload_answered_late_leaves_the_open_dialog_alone(page, wiki, taken)
         held[0].continue_()
     else:
         held[0].fulfill(status=302, headers={"Location": "/help"})
-    said = "The zip is taken in: the form links to its report." if taken else "The zip wasn’t taken in: you are signed out."
+    said = "The zip is taken in: the page links to its report." if taken else "The zip wasn’t taken in: you are signed out."
     expect(page.locator(".raw-toast")).to_contain_text(said)
     expect(title).to_have_value("Pears")
     page.locator("#new-note-cancel").click()
@@ -127,6 +127,47 @@ def test_the_servers_work_shows_how_far_it_is_and_cancels(page, wiki):
     expect(page.get_by_label("Folder")).to_have_value("from/home")
     expect(page).to_have_url(re.compile(r"/import$"))
     wait_until(page, lambda: not list((wiki.root / ".zone/imports").glob("*")))
+
+
+def test_an_uploads_page_reloaded_follows_it_to_its_report(page, wiki):
+    """Signed out while the zip is worked on, the form says so and the page
+    keeps the upload's address for the reload; reloaded, the page shows the
+    count, waits with the report while a dialog is open, and links to it."""
+    page.goto("/import")
+    page.get_by_label("Zip file").set_input_files({"name": "Vault.zip", "mimeType": "application/zip", "buffer": notes_zip(NOTES)})
+    said = [None]   # what the server says of its work: a sign-in page, a step, or its own answer
+    page.route("**/import/progress?*", lambda route: route.fallback() if said[0] == "its own" else route.fulfill(json=said[0])
+               if said[0] else route.fulfill(status=302, headers={"Location": "/help"}))
+    page.get_by_role("button", name="Upload").click()
+    expect(page.locator("#import-error")).to_contain_text("You are signed out")
+    expect(page).to_have_url(re.compile(r"/import\?id=[0-9a-f]{32}$"))
+
+    # This small zip's work is over by now, so the page is put together as
+    # import.html shows it while it runs (TestAnImportsWorkKeepsZonewikiUp
+    # holds the server to these attributes).
+    address = page.url
+    id = address.split("=")[1]
+    form = page.request.get("/import").text()
+    bar = re.search(r'<div class="import-progress".*?</div>', form, re.S)[0]
+    working = f'''{bar}<form method="post" action="/import/cancel" id="import-working" data-progress="/import/progress?id={id}">
+        <button type="submit" class="btn">Cancel</button></form>'''
+    form = re.sub(r'<form class="new-page-form import-form".*?</form>', lambda _: working, form, flags=re.S)
+    assert "import-working" in form
+    said[0] = {"step": "Checking the pages", "done": 1, "total": 4, "unit": "pages"}
+    shown = lambda route: route.fulfill(body=form, content_type="text/html")
+    page.route(address, shown)
+    page.reload()
+    expect(page.locator("#import-progress-text")).to_have_text("Checking the pages: 1 of 4 pages")
+    page.keyboard.press("c")
+    page.keyboard.press("n")
+    page.locator("#new-note-title").fill("Pears")
+    page.unroute(address, shown)
+    said[0] = "its own"
+    expect(page.locator(".raw-toast")).to_contain_text("The zip is taken in: the page links to its report.")
+    expect(page.locator("#new-note-title")).to_have_value("Pears")
+    page.locator("#new-note-cancel").click()
+    page.get_by_role("link", name="Open its report").click()
+    expect(page.get_by_role("heading", name="Import “My Vault”")).to_be_visible()
 
 
 def test_a_form_come_back_with_no_space_chosen_asks_for_one(page, wiki):

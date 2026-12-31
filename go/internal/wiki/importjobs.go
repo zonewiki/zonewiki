@@ -100,28 +100,36 @@ func (wk *Wiki) StartImport(user access.Asker, up ImportUpload) *ImportJob {
 	}
 	wk.ImportsMu.jobs[j.id] = j
 	wk.ImportsMu.working.Add(1)
+	wk.dropImportsOf(user) // in the same hold: none that a newer upload finished meanwhile
 	wk.ImportsMu.Unlock()
-	wk.DropImportsOf(user, j.id)
 	go func() {
 		defer wk.ImportsMu.working.Done()
-		wk.endImport(j, up, wk.workImport(j, up))
+		report, err := wk.workImport(j, up)
+		wk.endImport(j, up, report, err)
 	}()
 	return j
 }
 
-// endImport ends j with err, its work's: nil, and import.json is there, or
-// its folder goes. A failed job stays to be asked why (ImportWork), for an
-// hour at most (SweepImports) and until its user's next upload; a cancelled
-// one goes at once.
-func (wk *Wiki) endImport(j *ImportJob, up ImportUpload, err error) {
+// endImport ends j with its work's report, kept as import.json, or err, and
+// its folder goes. Under one hold of the lock a Cancel takes: cancelled
+// before, it never waits; after, Cancel finds it waiting. A failed job stays
+// to be asked why (ImportWork), for an hour at most (SweepImports) and until
+// its user's next upload; a cancelled one goes at once.
+func (wk *Wiki) endImport(j *ImportJob, up ImportUpload, report []byte, err error) {
+	wk.ImportsMu.Lock()
+	defer wk.ImportsMu.Unlock()
+	if j.ctx.Err() != nil {
+		err = refusal.Refuse(MsgImportGone)
+	}
+	if err == nil {
+		err = os.WriteFile(filepath.Join(up.Waiting.Dir(wk), "import.json"), report, 0o600)
+	}
 	if err != nil {
 		_ = os.RemoveAll(up.Waiting.Dir(wk))
 		if _, ok := refusal.RefusalOf(err); !ok {
 			oplog.Logf("an import's zip couldn't be unpacked and checked: %v", err)
 		}
 	}
-	wk.ImportsMu.Lock()
-	defer wk.ImportsMu.Unlock()
 	j.mu.Lock()
 	j.state.Err, j.at = err, wk.Store.Now()
 	j.mu.Unlock()
@@ -132,15 +140,13 @@ func (wk *Wiki) endImport(j *ImportJob, up ImportUpload, err error) {
 	close(j.ended)
 }
 
-// workImport: the work of j, in its turn: a panic in it (a converter's bug)
-// is its error, as it would be a request's, never the server's end.
-func (wk *Wiki) workImport(j *ImportJob, up ImportUpload) (err error) {
+// workImport: the work of j, in its turn, and what import.json is to hold: a
+// panic in it (a converter's bug) is its error, as it would be a request's,
+// never the server's end.
+func (wk *Wiki) workImport(j *ImportJob, up ImportUpload) (report []byte, err error) {
 	defer func() {
 		if p := recover(); p != nil {
 			err = fmt.Errorf("the import's work panicked: %v", p)
-		}
-		if j.ctx.Err() != nil {
-			err = refusal.Refuse(MsgImportGone)
 		}
 	}()
 	j.say(ImportState{Step: "Waiting for another import"})
@@ -148,7 +154,7 @@ func (wk *Wiki) workImport(j *ImportJob, up ImportUpload) (err error) {
 	case wk.importTurn <- struct{}{}:
 		defer func() { <-wk.importTurn }()
 	case <-j.ctx.Done():
-		return j.ctx.Err()
+		return nil, j.ctx.Err()
 	}
 	wi := up.Waiting
 	j.say(ImportState{Step: "Unpacking"})
@@ -160,7 +166,7 @@ func (wk *Wiki) workImport(j *ImportJob, up ImportUpload) (err error) {
 		err = rmErr
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	j.say(ImportState{Step: "Checking the pages"})
 	opts := up.Options
@@ -170,25 +176,27 @@ func (wk *Wiki) workImport(j *ImportJob, up ImportUpload) (err error) {
 	}
 	plan, err := wk.ConvertImport(wi, opts)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := wk.Store.CheckRoom(PlanSize(plan, os.DirFS(wi.Notes(wk)))); err != nil {
-		return err
+		return nil, err
 	}
 	wi.At = wk.Store.Now()
 	wi.KeepReport(plan)
-	b, err := json.Marshal(wi)
-	if err != nil {
-		return err
-	}
-	// Under the lock a Cancel takes: cancelled before, it never waits;
-	// after, Cancel finds it waiting.
+	return json.Marshal(wi)
+}
+
+// ImportsBusy: an upload is being unpacked and converted, or waits its turn,
+// so the process doesn't exit when idle (web's idleLongEnough).
+func (wk *Wiki) ImportsBusy() bool {
 	wk.ImportsMu.Lock()
 	defer wk.ImportsMu.Unlock()
-	if err := j.ctx.Err(); err != nil {
-		return err
+	for _, j := range wk.ImportsMu.jobs {
+		if j.running() {
+			return true
+		}
 	}
-	return os.WriteFile(filepath.Join(wi.Dir(wk), "import.json"), b, 0o600)
+	return false
 }
 
 // ImportWork: how far the work on user's upload id is, or why it failed;

@@ -63,20 +63,22 @@ const EVERY = 700; // ms between two questions how far the server is
 // follow asks path how far the server's work is, and shows it, until its
 // report is there (report(address)) or it failed (refused(why)). A question
 // that gets no answer (the connection, a proxy's error, a restart) is asked
-// again. The function it returns ends the asking.
+// again. Signed out, it is refused(why, true): the work goes on, and the
+// page's address stays the upload's, for the reload. The function it returns
+// ends the asking.
 function follow(path, { report, refused }) {
   let timer, over = false;
   const ask = async () => {
     let answer = null, away = false;
     try {
-      const res = await fetch(path, { headers: { Accept: 'application/json' }, cache: 'no-store' });
-      away = res.redirected; // a sign-in page it was sent to
+      const res = await fetch(path, { headers: { Accept: 'application/json' }, cache: 'no-store', redirect: 'manual' });
+      away = res.type === 'opaqueredirect'; // sent to a sign-in page
       if ((res.headers.get('Content-Type') || '').startsWith('application/json')) answer = await res.json();
     } catch {
       // asked again below
     }
     if (over) return;
-    if (away) return refused('You are signed out, so the page can’t follow the import. Sign in in another tab, then reload this page.');
+    if (away) return refused('You are signed out, so the page can’t follow the import. Sign in in another tab, then reload this page.', true);
     if (answer?.report) return report(answer.report);
     if (answer?.error) return refused(answer.error);
     if (!answer?.step) show('Waiting for the wiki’s answer …', '');
@@ -91,13 +93,27 @@ function follow(path, { report, refused }) {
   return () => { over = true; clearTimeout(timer); };
 }
 
+// arrived goes to an upload's report by go(), or links to it where a dialog
+// is open, the page first tidied (instead).
+function arrived(to, go, instead) {
+  // One a newer upload in another tab dropped meanwhile says so there (404).
+  if (moveOn(null, 'The zip is taken in: the page links to its report.', go)) return;
+  instead();
+  const link = document.createElement('a');
+  link.href = to;
+  link.textContent = 'Open its report';
+  box.hidden = false;
+  show('The zip is taken in.', '', 100);
+  amount.replaceChildren(link);
+}
+
 // An upload's own page, its work still going on (reloaded, or come back to).
 const working = document.getElementById('import-working');
 if (working) {
   box.hidden = false;
   show('Unpacking and checking …', '');
   follow(working.dataset.progress, {
-    report: to => location.replace(to),
+    report: to => arrived(to, () => location.replace(to), () => { working.hidden = true; }),
     refused: why => {
       box.hidden = true;
       failed.textContent = why;
@@ -110,19 +126,22 @@ if (working) {
   });
 }
 
+const formAt = location.href; // the form's address, the page's again after an upload's
+let following = false; // the server's work on this page's upload is followed
+
 // upload sends form with its progress (see above).
 function upload(form) {
   const submit = form.querySelector('button[type=submit]');
   const cancel = document.getElementById('import-upload-cancel');
   const xhr = new window.XMLHttpRequest();
-  const at = location.href;
-  const done = msg => {
+  const done = (msg, keepAddress) => {
+    following = false;
     box.hidden = cancel.hidden = true;
     submit.disabled = false;
     cancel.onclick = null;
     failed.textContent = msg;
     failed.hidden = !msg;
-    history.replaceState(history.state, '', at);
+    if (!keepAddress) history.replaceState(history.state, '', formAt);
   };
   const progress = (sent, whole) => {
     const pct = Math.floor(sent / whole * 100);
@@ -135,17 +154,9 @@ function upload(form) {
     show('Unpacking and checking …', '');
     cancel.hidden = true; // until the server's work has an id to cancel
   });
-  // The report is there: gone to, or linked where a dialog is open.
   const report = to => {
-    // One a newer upload in another tab dropped meanwhile says so there (404).
-    if (moveOn(null, 'The zip is taken in: the form links to its report.', () => location.assign(to))) return;
-    done('');
-    const link = document.createElement('a');
-    link.href = to;
-    link.textContent = 'Open its report';
-    box.hidden = false;
-    show('The zip is taken in.', '', 100);
-    amount.replaceChildren(link);
+    following = false;
+    arrived(to, () => location.assign(to), () => done(''));
   };
   xhr.addEventListener('load', () => {
     let answer = {};
@@ -161,6 +172,7 @@ function upload(form) {
       history.replaceState(history.state, '', `/import?id=${id}`);
       const go = () => follow(answer.progress, { report, refused: done });
       let stop = go();
+      following = true;
       cancel.hidden = false;
       cancel.onclick = async () => {
         stop(); // or it would say the cancelled import is gone
@@ -221,14 +233,15 @@ for (const btn of document.querySelectorAll('.import-actions button[data-busy]')
     btn.textContent = btn.dataset.busy;
   });
 }
-// Back to a page the browser kept: its buttons as they were.
+// Back to a page the browser kept: its buttons as they were, but where it
+// still follows an upload, which goes on.
 window.addEventListener('pageshow', e => {
   if (!e.persisted) return;
   for (const b of document.querySelectorAll('.import-actions button[data-busy]')) {
     b.disabled = false;
     if (b.dataset.label) b.textContent = b.dataset.label;
   }
-  if (!field) return;
+  if (!field || following) return;
   field.form.querySelector('button[type=submit]').disabled = false;
   document.getElementById('import-progress').hidden = true;
   document.getElementById('import-upload-cancel').hidden = true;

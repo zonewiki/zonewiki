@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -527,5 +528,58 @@ func TestAMissingFilesPathIsOnOneLine(t *testing.T) {
 	plan := dokuConvert(t, true, map[string]string{"pages/a\nb/p.txt": "{{x.png}}\n"})
 	if len(plan.Pages) != 1 || !strings.HasSuffix(plan.Pages[0].Text, "(missing file: `a b/x.png`)\n") {
 		t.Errorf("got %q", plan.Pages)
+	}
+}
+
+// What an import reads of a DokuWiki is told by its paths alone: its pages/
+// and media/, in the data/ folder of a whole install too; of notes all.
+func TestWhatIsReadOfAFolderIsToldByItsPaths(t *testing.T) {
+	for name, c := range map[string]struct {
+		files, reads, not []string
+		attic             bool
+	}{
+		"its data folder": {[]string{"pages/a.txt", "attic/a.1.txt.gz"}, []string{"pages", "pages/a.txt", "media/p.png"}, []string{"cache/x", "pagesold/a.txt", "attic/a.1.txt.gz"}, true},
+		"an install":      {[]string{"data/pages/a.txt", "lib/README.md"}, []string{"data/media/p.png"}, []string{"lib/README.md", "pages/a.txt"}, false},
+		"notes":           {[]string{"pages/a.txt", "b.md"}, []string{"cache/x", "b.md"}, nil, false},
+	} {
+		l := LookAt(slices.Values(c.files))
+		if l.Attic != c.attic {
+			t.Errorf("%s: attic %v", name, l.Attic)
+		}
+		for _, p := range c.reads {
+			if !l.Reads(p) {
+				t.Errorf("%s: %s isn't read", name, p)
+			}
+		}
+		for _, p := range c.not {
+			if l.Reads(p) {
+				t.Errorf("%s: %s is read", name, p)
+			}
+		}
+	}
+}
+
+// The progress goes up from none to all but the last page, and its error
+// ends the conversion, in either of its two runs over the pages.
+func TestConvertTellsItsProgressAndEndsOnItsError(t *testing.T) {
+	fsys := fstest.MapFS{"a.md": {Data: []byte("a")}, "b.md": {Data: []byte("b")}}
+	var told []int
+	stop, stopAt := errors.New("cancelled"), -1
+	o := options()
+	o.Progress = func(done, total int) error {
+		if len(told) == stopAt {
+			return stop
+		}
+		told = append(told, done, total)
+		return nil
+	}
+	if _, err := Convert(fsys, o); err != nil || !reflect.DeepEqual(told, []int{0, 2, 0, 2, 1, 2, 1, 2}) {
+		t.Errorf("%v, %v", told, err)
+	}
+	for _, stopAt = range []int{0, 6} { // in the first run, in the second
+		told = nil
+		if _, err := Convert(fsys, o); !errors.Is(err, stop) {
+			t.Errorf("stopped at %d: %v", stopAt, err)
+		}
 	}
 }

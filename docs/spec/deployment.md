@@ -679,7 +679,8 @@ Zonewiki stays up:
 - while a request runs;
 - while a throttle remembers a wrong password or token (for a day after a client's last wrong try, until its right one): an exit would forget the count and give a guesser five new tries each time;
 - while it packs the repository (Packing the repository, below): a join of the packs stopped halfway is done again from the start;
-- while the morning's mails go out (below).
+- while the morning's mails go out (below);
+- while an uploaded zip is unpacked and checked, or waits its turn (`ImportsBusy`, Importing pages in `docs/spec/editor.md`): its uploader may have closed the page.
 
 **A Zonewiki that nobody asked sleeps again after a minute**, not after `ZONE_IDLE_EXIT`: one that no request reached since its start was started for its own work, by a health check or for the morning's mail, and that isn't someone using the wiki (`idleAfter`, `unaskedIdle` in `go/internal/web/server.go`).
 The minute counts from its start, and anew from when the morning's mails are out; what keeps a Zonewiki up, above, still does.
