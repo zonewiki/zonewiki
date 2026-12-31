@@ -126,30 +126,39 @@ func TestBorrowsFrom(t *testing.T) {
 
 // Borrowed another way than by its own alternates: a worktree of the
 // lender or a link to its .git keeps the whole history there, an objects
-// folder linked elsewhere says its relative path from there, and an
+// folder linked elsewhere says its relative path from there, a link among
+// the objects leads there, and an
 // alternate has alternates of its own, which may lead round in a ring.
 func TestBorrowsFromByAnotherWay(t *testing.T) {
 	for name, c := range map[string]struct {
 		links, files map[string]string
-		lent         bool
+		lent, loses  bool // borrows from dev; a prune of dev could take what it needs
 	}{
-		"worktree":      {nil, map[string]string{"main/.git": "gitdir: TOP/dev/.git/worktrees/main\n"}, true},
-		"relative file": {nil, map[string]string{"main/.git": "gitdir: ../dev/.git/worktrees/main\n"}, true},
-		"linked .git":   {map[string]string{"main/.git": "../dev/.git"}, nil, true},
+		"worktree":      {nil, map[string]string{"main/.git": "gitdir: TOP/dev/.git/worktrees/main\n"}, true, false},
+		"relative file": {nil, map[string]string{"main/.git": "gitdir: ../dev/.git/worktrees/main\n"}, true, false},
+		"linked .git":   {map[string]string{"main/.git": "../dev/.git"}, nil, true, false},
 		"worktree of a borrower": {nil, map[string]string{"main/.git": "gitdir: TOP/away/.git/worktrees/main\n",
-			"away/.git/worktrees/main/commondir": "../..\n", "away/.git/objects/info/alternates": "TOP/dev/.git/objects\n"}, true},
+			"away/.git/worktrees/main/commondir": "../..\n", "away/.git/objects/info/alternates": "TOP/dev/.git/objects\n"}, true, true},
+		"worktree git knows": {nil, map[string]string{"main/.git": "gitdir: TOP/dev/.git/worktrees/main\n",
+			"dev/.git/worktrees/main/commondir": "../..\n", "dev/.git/worktrees/main/gitdir": "TOP/main/.git\n"}, true, false},
+		"worktree git passes over": {nil, map[string]string{"main/.git": "gitdir: TOP/dev/.git/worktrees/main\n",
+			"dev/.git/worktrees/main/commondir": "../..\n"}, true, true},
+		"commondir": {nil, map[string]string{"main/.git/commondir": "TOP/dev/.git\n"}, true, true},
+		"submodule": {nil, map[string]string{"main/.git": "gitdir: ../dev/.git/modules/main\n", "dev/.git/modules/main/objects/ab/x": ""}, true, false},
 		"linked objects": {map[string]string{"main/.git/objects": "TOP/away/objects"},
-			map[string]string{"away/objects/info/alternates": "../../dev/.git/objects\n"}, true},
+			map[string]string{"away/objects/info/alternates": "../../dev/.git/objects\n"}, true, true},
 		"chain": {nil, map[string]string{"main/.git/objects/info/alternates": "TOP/away/objects\n",
-			"away/objects/info/alternates": "TOP/dev/.git/objects\n"}, true},
+			"away/objects/info/alternates": "TOP/dev/.git/objects\n"}, true, true},
+		"linked packs":        {map[string]string{"main/.git/objects/pack": "TOP/dev/.git/objects/pack"}, nil, true, true},
+		"linked loose folder": {map[string]string{"main/.git/objects/ab": "TOP/dev/.git/objects/pack"}, nil, true, true},
 		"ring": {nil, map[string]string{"main/.git/objects/info/alternates": "TOP/away/objects\n",
-			"away/objects/info/alternates": "TOP/main/.git/objects\n"}, false},
-		"kept elsewhere": {nil, map[string]string{"main/.git": "gitdir: TOP/away/.git\n", "away/.git/HEAD": "x"}, false},
+			"away/objects/info/alternates": "TOP/main/.git/objects\n"}, false, false},
+		"kept elsewhere": {nil, map[string]string{"main/.git": "gitdir: TOP/away/.git\n", "away/.git/HEAD": "x"}, false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			top := t.TempDir()
 			err := errors.Join(os.MkdirAll(filepath.Join(top, "dev", ".git", "worktrees", "main"), 0o700),
-				os.MkdirAll(filepath.Join(top, "dev", ".git", "objects"), 0o700))
+				os.MkdirAll(filepath.Join(top, "dev", ".git", "objects", "pack"), 0o700))
 			for at, text := range c.files {
 				at = filepath.Join(top, at)
 				err = errors.Join(err, os.MkdirAll(filepath.Dir(at), 0o700),
@@ -164,6 +173,13 @@ func TestBorrowsFromByAnotherWay(t *testing.T) {
 			}
 			if lent, err := BorrowsFrom(filepath.Join(top, "main"), filepath.Join(top, "dev")); lent != c.lent || err != nil {
 				t.Errorf("%v, %v; want %v", lent, err, c.lent)
+			}
+			r, err := ReadsOf(filepath.Join(top, "main"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if loses, err := r.LosesBy(filepath.Join(top, "dev")); loses != c.loses || err != nil {
+				t.Errorf("a prune of it: %v, %v; want %v", loses, err, c.loses)
 			}
 		})
 	}

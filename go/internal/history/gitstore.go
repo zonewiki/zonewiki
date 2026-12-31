@@ -108,45 +108,143 @@ func GitElsewhere(dir string) (string, error) {
 	return at, nil
 }
 
-// BorrowsFrom: whether the repository in dir keeps its history in the
-// folder lender or borrows objects there: its git folder (GitElsewhere, a
-// worktree's too), its objects, or its alternates and theirs in turn, as
-// git reads them. None, or one that leads nowhere, borrows nothing. An
-// error where that can't be told. Links among its objects aren't looked at.
-func BorrowsFrom(dir, lender string) (bool, error) {
+// Reads: where a repository's git reads its history from (ReadsOf), in real
+// paths; "" for a folder that isn't there.
+type Reads struct {
+	own     string   // the .git in its folder
+	git     string   // its git folder: own, or the one that names (GitElsewhere)
+	common  string   // the one that has its refs and objects: git, or its commondir's
+	objects []string // its objects' folder, the alternates in turn, and the links in each
+}
+
+// ReadsOf: where the repository in dir reads its history from, as git finds
+// it: its git folder (GitElsewhere, a worktree's too), its objects, and its
+// alternates and theirs in turn, with what a link in one of them leads to
+// (pack, a loose folder). What isn't there, or leads nowhere, is left out. An
+// error where that can't be told.
+func ReadsOf(dir string) (r Reads, err error) {
 	git := filepath.Join(dir, ".git")
+	if r.own, err = realOrNone(git); err != nil {
+		return r, err
+	}
 	at, err := GitElsewhere(dir)
 	if err != nil {
-		return false, err
+		return r, err
 	} else if at != "" {
 		git = pathFrom(dir, at)
 	}
-	ask := []string{git}
+	if r.git, err = realOrNone(git); err != nil {
+		return r, err
+	}
 	common, err := readOrNone(filepath.Join(git, "commondir"))
 	if err != nil {
-		return false, err
+		return r, err
 	} else if common != "" {
 		git = pathFrom(git, strings.TrimSpace(common))
 	}
-	ask = append(ask, filepath.Join(git, "objects"))
-	for seen := map[string]bool{}; len(ask) > 0; ask = ask[1:] {
-		at, err := filepath.EvalSymlinks(ask[0])
-		if errors.Is(err, os.ErrNotExist) || err == nil && seen[at] {
+	if r.common, err = realOrNone(git); err != nil {
+		return r, err
+	}
+	for ask := []string{filepath.Join(git, "objects")}; len(ask) > 0; ask = ask[1:] {
+		at, err := realOrNone(ask[0])
+		if err != nil {
+			return r, err
+		} else if at == "" || slices.Contains(r.objects, at) {
 			continue
-		} else if err != nil {
-			return false, err
 		}
-		seen[at] = true
+		r.objects = append(r.objects, at)
+		more, err := alternatesOf(at)
+		if err != nil {
+			return r, err
+		}
+		links, err := linksIn(at)
+		if err != nil {
+			return r, err
+		}
+		r.objects, ask = append(r.objects, links...), append(ask, more...)
+	}
+	return r, nil
+}
+
+// BorrowsFrom: whether the repository in dir keeps its history in the
+// folder lender or borrows objects there (ReadsOf). An error where that can't
+// be told.
+func BorrowsFrom(dir, lender string) (bool, error) {
+	r, err := ReadsOf(dir)
+	if err != nil {
+		return false, err
+	}
+	for _, at := range append([]string{r.git}, r.objects...) {
+		if at == "" {
+			continue
+		}
 		if in, err := folderIn(at, lender); in || err != nil {
 			return in, err
 		}
-		more, err := alternatesOf(at)
-		if err != nil {
-			return false, err
-		}
-		ask = append(ask, more...)
 	}
 	return false, nil
+}
+
+// LosesBy: whether a prune of the repository in the folder lender may take
+// objects this one needs: it has some among the lender's own, and the
+// lender's git doesn't know of it. It does of a worktree linked there, whose
+// HEAD and index it reads itself. An error where that can't be told.
+func (r Reads) LosesBy(lender string) (bool, error) {
+	away := slices.DeleteFunc(slices.Clone(r.objects), func(at string) bool { return at == filepath.Join(r.own, "objects") })
+	if len(away) == 0 { // most: no file is asked for each two repositories
+		return false, nil
+	}
+	git, err := realOrNone(filepath.Join(lender, ".git"))
+	if err != nil || git == "" {
+		return false, err
+	}
+	if r.common == git {
+		if r.git == git {
+			return false, nil
+		}
+		_, err := os.Stat(filepath.Join(r.git, "gitdir")) // without it git passes over the worktree
+		if filepath.Dir(r.git) == filepath.Join(git, "worktrees") && err == nil {
+			return false, nil
+		}
+	}
+	objects, err := realOrNone(filepath.Join(git, "objects"))
+	if errors.Is(err, syscall.ENOTDIR) || err == nil && objects == "" {
+		return false, nil // its .git a file: no objects of its own, and never pruned
+	} else if err != nil {
+		return false, err
+	}
+	for _, at := range away {
+		if in, err := folderIn(at, objects); in || err != nil {
+			return in, err
+		}
+	}
+	return false, nil
+}
+
+// realOrNone: the real path of the folder at, "" where none is there.
+func realOrNone(at string) (string, error) {
+	real, err := filepath.EvalSymlinks(at)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	return real, err
+}
+
+// linksIn: where the links in the folder objects lead, in real paths.
+func linksIn(objects string) (at []string, err error) {
+	entries, err := os.ReadDir(objects)
+	for _, e := range entries {
+		if e.Type()&os.ModeSymlink == 0 {
+			continue
+		}
+		to, err := realOrNone(filepath.Join(objects, e.Name()))
+		if err != nil {
+			return nil, err
+		} else if to != "" {
+			at = append(at, to)
+		}
+	}
+	return at, err
 }
 
 // alternatesOf: the folders the alternates of the folder objects (its real

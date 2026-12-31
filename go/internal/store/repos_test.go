@@ -7,6 +7,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -297,10 +298,11 @@ func perRepoHas(r *repo, id string) bool { return r.RunGit("cat-file", "-e", id)
 // a repository with no .git has nothing to prune and cuts nothing; a
 // pass cut after the first (the second's .git can't be looked at, or a
 // pass not over all of them) writes none, so the next start prunes all
-// again.
-func TestPerRepoPrunePassOneMark(t *testing.T) {
-	t.Parallel()
-	for _, cut := range []string{"", "gone", "unreadable", "not whole"} {
+// again. A repository whose objects another one needs is left as it is, said
+// once, and holds up nothing: but for a worktree of it, whose HEAD git reads
+// itself. Where what one reads can't be told, none is pruned.
+func TestPerRepoPrunePassOneMark(t *testing.T) { // not in parallel: it reads the log
+	for _, cut := range []string{"", "gone", "unreadable", "not whole", "linked objects", "alternates", "worktree", "untold"} {
 		t.Run(cut, func(t *testing.T) {
 			st, main, dev := perRepoStore(t, true)
 			if err := st.TakeFolderLock(); err != nil {
@@ -308,8 +310,24 @@ func TestPerRepoPrunePassOneMark(t *testing.T) {
 			}
 			t.Cleanup(func() { st.folderLock.Close() })
 			oldMain, oldDev := perRepoOldBlob(t, st, main), perRepoOldBlob(t, st, dev)
-			devGit := filepath.Join(dev.dir(), ".git")
+			devGit, objects := filepath.Join(dev.dir(), ".git"), filepath.Join(main.dir(), ".git", "objects")
+			alternates := func(text string) error {
+				return os.WriteFile(filepath.Join(devGit, "objects", "info", "alternates"), []byte(text+"\n"), 0o600)
+			}
+			var err error
 			switch cut {
+			case "linked objects":
+				err = errors.Join(os.RemoveAll(filepath.Join(devGit, "objects")), os.Symlink(objects, filepath.Join(devGit, "objects")))
+			case "alternates":
+				err = alternates(objects)
+			case "untold":
+				err = alternates(`"` + objects + `"`)
+			case "worktree":
+				side := filepath.Join(t.TempDir(), "side")
+				if res := main.RunGit("worktree", "add", "-q", "--detach", side); res.Code != 0 {
+					t.Fatal(res.Stderr)
+				}
+				err = errors.Join(os.RemoveAll(devGit), os.Rename(filepath.Join(side, ".git"), devGit))
 			case "gone":
 				if err := os.Rename(devGit, devGit+"-away"); err != nil {
 					t.Fatal(err)
@@ -322,17 +340,25 @@ func TestPerRepoPrunePassOneMark(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			st.pruneAtStart(takeFolderAllRepos(t, st), cut != "not whole")
+			if err != nil {
+				t.Fatal(err)
+			}
+			said := finishStderr(t, func() { st.pruneAtStart(takeFolderAllRepos(t, st), cut != "not whole") })
 			_, markErr := os.Stat(filepath.Join(st.Cfg.Data, people.StateDirName, prunedFileName))
-			if perRepoHas(main, oldMain) {
-				t.Error("main's old blob not pruned")
+			lent := cut == "linked objects" || cut == "alternates"
+			if kept := lent || cut == "untold"; perRepoHas(main, oldMain) != kept || kept != (strings.Count(said, `the space "dev"`) == 1) {
+				t.Errorf("main's old blob there %v, want %v; said %s", !kept, kept, said)
+			}
+			if cut == "untold" && !perRepoHas(dev, oldDev) {
+				t.Error("dev's old blob pruned")
 			}
 			if cut == "" || cut == "not whole" {
 				if perRepoHas(dev, oldDev) {
-					t.Error("dev's old blob not pruned")
+					t.Errorf("dev's old blob not pruned: %s", said)
 				}
 			}
-			if want := cut == "" || cut == "gone"; (markErr == nil) != want {
+			// "alternates": dev's own prune is refused, as most git lists there is main's.
+			if want := cut == "" || cut == "gone" || cut == "worktree" || cut == "linked objects"; (markErr == nil) != want {
 				t.Errorf("mark written %v, want %v", markErr == nil, want)
 			}
 		})
