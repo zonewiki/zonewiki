@@ -271,15 +271,16 @@ func synced(o *Options, root string, l storage.Landing, rels []string) (*savedNo
 // l wrote, or Keeps for a write over them, a person's commit may have taken
 // them in then, so it is synced next (syncNext; an unchanged save too, as
 // nothing tells the two apart), but where git ignores them all. Not of a
-// landing of Also alone without Keep, as an unchanged Done is one. Of a commit git refused a second look (toCommit)
-// says what is left: fewer files, a person's commit took the others in after
-// the first look, as they lie, and what is left is committed (git refuses a
-// path it no longer has, as a move's old name). Where no fewer are (a hook
-// refused) or the look fails, the refusal stands; of files put back meanwhile
-// commitWaiting says so. A commit made is one of l's
-// only where it holds each file as staged (holds), asked of git where the files
-// no longer lie as l left them (still), so a landing nobody disturbed asks nothing;
-// one that isn't is handed back with errMadeWithout, for the saved note.
+// landing of Also alone without Keep, as an unchanged Done is one. Of a
+// commit git refused a second look (toCommit) says what is left: fewer
+// files, a person's commit took the others in after the first look, as they
+// lie, and what is left is committed (git refuses a path it no longer has,
+// as a move's old name). Where no fewer are (a hook refused) or the look
+// fails, the refusal stands; of files put back meanwhile commitWaiting says
+// so. A commit made is one of l's only where it holds each file as staged
+// (holds), asked of git where the files no longer lie as l left them
+// (still), so a landing nobody disturbed asks nothing; one that isn't is
+// handed back with errMadeWithout, for the saved note.
 func commitRels(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, still func() error) (storage.Landed, error) {
 	staged, err := toCommit(o.Git, rules, root, l.Message, rels, still)
 	if err != nil {

@@ -455,9 +455,9 @@ func (sh *Shared) CatchUpTaskFiles(tasks taskfiles.TaskLanding) error {
 // which are pending or who wrote them: the write's own commit would take
 // their text as its author's. Only the spaces paths lie in are asked
 // (partsOf): another that can't be read stops nothing, nor does a folder
-// that can't be opened and holds none of paths (unversionedAmong). A commit lands in its store alone, so one
-// that fails leaves another store's drafts as they were, or committed
-// whole.
+// that can't be opened and holds none of paths (unversionedAmong). A commit
+// lands in its store alone, so one that fails leaves another store's drafts
+// as they were, or committed whole.
 func (sh *Shared) KeepPendingPages(ph PagesHeld, paths []string, what string) (int, error) {
 	if err := sh.CheckHeld(ph, "KeepPendingPages"); err != nil {
 		return 0, err
