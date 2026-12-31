@@ -233,6 +233,26 @@ def test_the_copied_link_of_an_inbox_task_opens_that_copy(alice, wiki):  # noqa:
     expect(alice.get_by_text("Link copied")).to_be_visible()
     assert alice.evaluate("navigator.clipboard.readText()") == link
 
+    def names_no_space(space):
+        alice.goto("/tasks?view=open&group=none")
+        alice.locator(f'.task-item[data-id="{TWICE}@{space}"] .task-menu-btn').click()
+        alice.locator(".task-menu").get_by_role("menuitem", name="Copy link").click()
+        expect(alice.get_by_text("Link copied")).to_be_visible()
+        assert alice.evaluate("navigator.clipboard.readText()").endswith(f"/tasks?task={TWICE}&view=open"), space
+    # A shared list called inbox leaves the Inbox no address: no list to say, and still no space.
+    lists = wiki.root / layout.lists_file("main")
+    lists.write_text(json.dumps({"lists": [{"name": "inbox"}]}))
+    names_no_space("~/alice/home")
+    # Nor for a task in a list its space's lists.json doesn't tell of, private or shared.
+    lists.unlink()
+    for space in ("main", "~/alice/home"):
+        inbox, listed = (wiki.root / layout.tasks_file(space, name) for name in (None, "garden"))
+        listed.parent.mkdir(parents=True, exist_ok=True)
+        listed.write_text(json.dumps([{**json.loads(inbox.read_text())[0], "list": "garden"}]))
+        inbox.write_text("[]")
+    names_no_space("~/alice/home")
+    names_no_space("main")
+
 
 @pytest.mark.parametrize("on", ["a card's notes", "a page's chip"])
 def test_a_ticks_undo_goes_to_its_own_copy(alice, wiki, dev_task, on):  # noqa: F811

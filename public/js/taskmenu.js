@@ -211,10 +211,12 @@ function runTaskAction(task, action, anchor) {
 // in its list when it has one.
 function taskHref(task) {
   // By the bare id, which says nothing of a space to who gets the link; by the
-  // name only where the link's own list (All tasks without one) has two of it.
+  // name only where the link's own list (All tasks without one) has two of it,
+  // never for a private task or one in a list the page doesn't know.
   const listOf = t => app.taskList(t) || (t.private && !t.list && !app.listSet.has('inbox') ? 'inbox' : '');
   const bare = bareTaskId(task.id), list = listOf(task);
-  const two = st.tasks.some(t => t.id !== task.id && bareTaskId(t.id) === bare && (!list || listOf(t) === list));
+  const two = !task.private && (list || !task.list)
+    && st.tasks.some(t => t.id !== task.id && bareTaskId(t.id) === bare && (!list || listOf(t) === list));
   const params = new URLSearchParams({ task: two ? task.id : bare, view: task.closed_at ? 'closed' : 'open' });
   if (list) params.set('list', list);
   if (task.closed_at && st.closedYear) params.set('year', st.closedYear);
