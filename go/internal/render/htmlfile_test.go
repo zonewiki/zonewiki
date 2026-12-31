@@ -25,6 +25,7 @@ func TestAnHTMLFileAloneIsInAFrame(t *testing.T) {
 	html = render(t, "![a \"b' <i onclick=x>&lt;b&gt;](</uploads/main/a'\"b.html>)\n", Env{FileView: fileViews})
 	expectNot(t, html, "<i ", "<b>", `a'`, `"b.html`, `b'`)
 	html = render(t, "![](/uploads/main/a%20b.html)\n", Env{FileView: fileViews})
+	expectNot(t, render(t, "![r](/uploads/main/r.html)\n", Env{FileView: func(string) (string, bool) { return "", true }}), "Open", `href=""`)
 	expectIn(t, html, `title="a b.html"`, `<span class="html-file-name">a b.html</span>`)
 }
 

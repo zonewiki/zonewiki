@@ -102,9 +102,13 @@ func (r *zoneRenderer) htmlFrame(w util.BufWriter, _ []byte, node ast.Node, ente
 	if n.width != "" {
 		width = ` data-width="` + n.width + `"`
 	}
+	open := ""
+	if n.view != "" {
+		open = `<a href="` + href(n.view) + `" title="By itself, its scripts running">Open</a>`
+	}
 	_, _ = w.WriteString(`<figure class="html-file"` + width + `><div class="html-file-box"><iframe src="` + src + `" title="` + label +
 		`" sandbox referrerpolicy="no-referrer"></iframe></div>` +
 		`<figcaption><span class="html-file-name">` + label + `</span>` +
-		`<a href="` + href(n.view) + `" title="By itself, its scripts running">Open</a><a href="` + src + `" download>Download</a></figcaption></figure>` + "\n")
+		open + `<a href="` + src + `" download>Download</a></figcaption></figure>` + "\n")
 	return ast.WalkSkipChildren, nil
 }

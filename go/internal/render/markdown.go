@@ -70,7 +70,8 @@ type Env struct {
 	// FileView: the address of the view that shows the uploaded HTML file at
 	// an image's target by itself (the web's /view); ok false: no upload.
 	// ![label](report.html) alone in its paragraph is then the file in a
-	// frame (htmlFrame). nil: a link to it, as anywhere in a text.
+	// frame (htmlFrame), without its Open where view is "" (strangers have
+	// no such view). nil: a link to it, as anywhere in a text.
 	FileView func(href string) (view string, ok bool)
 	// Refuses: whether a link's href, one Uploads left as written, is one
 	// the browser reads as a page's that the text may not name (a
@@ -98,6 +99,9 @@ type Env struct {
 	// ticked the box only where that was someone else (taskDates). "": no
 	// one signed in, so every name shows.
 	Reader string
+	// NoDates: a tick's comment stays one, unseen, and becomes no date chip,
+	// which names who ticked the box (taskDates): for strangers.
+	NoDates bool
 	// escaped: the source is HTML-escaped text (a wikilink's label,
 	// renderLabel), so a code span shows its text unescaped once: as
 	// typed, not its entities (codeSpan).
@@ -147,7 +151,10 @@ func Markdown(src string, env *Env, inline bool) string {
 	}
 	m.renderer.env, m.transformer.env = nil, nil
 	// Escaped text never holds a "<!--", so only raw HTML's comments match.
-	out := taskDates(buf.String(), env.Reader)
+	out := buf.String()
+	if !env.NoDates {
+		out = taskDates(out, env.Reader)
+	}
 	if inline {
 		out = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(out), "<p>"), "</p>")
 	}
