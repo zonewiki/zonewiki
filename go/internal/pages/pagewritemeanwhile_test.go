@@ -119,7 +119,8 @@ func TestAChangeIsMadeAgainOfAPageChangedMeanwhile(t *testing.T) {
 // A page changed by hand once a change of it was placed, before its commit:
 // put back as it was, the change is made again; edited, the hand's text may
 // hold the change, so it isn't made a second time, and the answer says to
-// check the page, never that nothing was written.
+// check the page, never that nothing was written; nor where it is gone (an
+// editor may be making it anew) or can't be read.
 func TestAChangeEditedBeforeItsCommitIsNotMadeTwice(t *testing.T) {
 	storeOnDiskOnly(t, "a page's file placed before its commit")
 	t.Parallel()
@@ -130,21 +131,33 @@ func TestAChangeEditedBeforeItsCommitIsNotMadeTwice(t *testing.T) {
 		calls int
 		check bool // said to be checked
 		first bool // changed at the commit of what the page held uncommitted, the change not placed yet
+		shut  bool // can't be read then
 	}{
-		"edited":                  {[]string{three + "Added.\nBy hand.\n"}, three + "Added.\nBy hand.\n", 1, true, false},
-		"put back":                {[]string{three}, three + "Added.\n", 2, false, false},
-		"put back, then edited":   {[]string{three, three + "Added.\nBy hand.\n"}, three + "Added.\nBy hand.\n", 2, true, false},
-		"put back, and once more": {[]string{three, three}, three, 2, false, false},
-		"edited before it":        {[]string{meanwhileHand}, meanwhileHand + "Added.\n", 2, false, true},
+		"edited":                  {[]string{three + "Added.\nBy hand.\n"}, three + "Added.\nBy hand.\n", 1, true, false, false},
+		"put back":                {[]string{three}, three + "Added.\n", 2, false, false, false},
+		"put back, then edited":   {[]string{three, three + "Added.\nBy hand.\n"}, three + "Added.\nBy hand.\n", 2, true, false, false},
+		"put back, and once more": {[]string{three, three}, three, 2, false, false, false},
+		"edited before it":        {[]string{meanwhileHand}, meanwhileHand + "Added.\n", 2, false, true, false},
+		"deleted":                 {[]string{""}, "", 1, true, false, false},
+		"edited, unreadable":      {[]string{three + "Added.\nBy hand.\n"}, three + "Added.\nBy hand.\n", 1, true, false, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			cn, _ := meanwhileContent(t)
 			ph := sharedtest.HoldPages(t, cn)
-			hands := c.hands
+			hands, file := c.hands, filepath.Join(cn.Cfg.Data, "main", "notes.md")
 			cn.Steps = func(step store.Step, l store.Landing) error {
 				if step == store.StepCommit && (len(l.Writes) == 0) == c.first && len(hands) > 0 {
-					landFilesWrite(t, cn, "main/notes.md", hands[0])
+					if landFilesWrite(t, cn, "main/notes.md", hands[0]); hands[0] == "" {
+						if err := os.Remove(file); err != nil {
+							t.Error(err)
+						}
+					}
+					if c.shut {
+						if err := os.Chmod(file, 0); err != nil {
+							t.Error(err)
+						}
+					}
 					hands = hands[1:]
 				}
 				return nil
@@ -154,6 +167,11 @@ func TestAChangeEditedBeforeItsCommitIsNotMadeTwice(t *testing.T) {
 				calls++
 				return old + "Added.\n", nil
 			})
+			if c.shut {
+				if err := os.Chmod(file, 0o644); err != nil {
+					t.Error(err)
+				}
+			}
 			if got, _ := accesstest.DataFile(t, cn.Access, "main/notes.md"); got != c.want || calls != c.calls {
 				t.Errorf("notes.md holds %q after %d calls, want %q after %d", got, calls, c.want, c.calls)
 			}
