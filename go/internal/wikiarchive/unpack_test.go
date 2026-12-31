@@ -4,11 +4,13 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"hash/crc32"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,6 +23,7 @@ type zipEntry struct {
 	mode       fs.FileMode // 0: a file (a name ending in / is a folder)
 	says       int         // the size its header says, when it lies (0: the truth)
 	unix       uint32      // the Unix mode its header says, raw (0: mode's)
+	at         int64       // where the list says it lies, when it lies (0: the truth)
 }
 
 func zipArchive(t *testing.T, entries ...zipEntry) []byte {
@@ -48,6 +51,9 @@ func zipArchive(t *testing.T, entries ...zipEntry) []byte {
 			}
 			continue
 		}
+		if e.at != 0 {
+			h.Extra = binary.LittleEndian.AppendUint64([]byte{1, 0, 8, 0}, uint64(e.at)) // zip64's
+		}
 		w, err := zw.CreateHeader(h)
 		if err != nil {
 			t.Fatal(err)
@@ -59,7 +65,16 @@ func zipArchive(t *testing.T, entries ...zipEntry) []byte {
 	if err := zw.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return buf.Bytes()
+	b := buf.Bytes()
+	list := 0
+	for _, e := range entries {
+		list += bytes.Index(b[list:], []byte("PK\x01\x02"))
+		if e.at != 0 {
+			copy(b[list+42:], "\xff\xff\xff\xff") // its place: zip64's
+		}
+		list += 4
+	}
+	return b
 }
 
 // hostile: an archive a source refuses, as one of tar's entries and one of
@@ -155,6 +170,12 @@ func hostiles() map[string]hostile {
 		"a size its header understates": {
 			zip:  []zipEntry{{name: "a", body: big, says: 10}},
 			want: "can't be unpacked"},
+		"a place before the archive": {
+			zip:  []zipEntry{{name: "a", body: "x", at: -5}},
+			want: "can't be unpacked"},
+		"a place past the archive": {
+			zip:  []zipEntry{{name: "a", body: "x", at: math.MaxInt64}},
+			want: "can't be unpacked"},
 		"a name that isn't UTF-8": {
 			zip:  []zipEntry{{name: "caf\xe9.md", body: "x"}},
 			want: "isn't UTF-8"},
@@ -172,7 +193,16 @@ func TestUnpackRefuses(t *testing.T) {
 				src = Tar(bytes.NewReader(archive(t, h.tar...)))
 			case source == "zip" && h.zip != nil:
 				b := zipArchive(t, h.zip...)
-				src = Zip(bytes.NewReader(b), int64(len(b)), 0)
+				path := filepath.Join(t.TempDir(), "a.zip") // a file, whose errors have its path
+				if err := os.WriteFile(path, b, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				f, err := os.Open(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer f.Close()
+				src = Zip(f, int64(len(b)), 0)
 			default:
 				continue
 			}

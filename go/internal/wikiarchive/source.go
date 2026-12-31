@@ -87,9 +87,12 @@ type ZipSource struct {
 // Rewind: the next entry is the first again, the list not read again.
 func (s *ZipSource) Rewind() { s.next = 0 }
 
-// listReader reads r, at most left bytes while a zip's list is read (list).
+// listReader reads r, size bytes long, at most left bytes while a zip's list
+// is read (list). A place outside r, which only the zip can name, is its end,
+// not asked of r: a file's error there would read as the disk's fault.
 type listReader struct {
 	r    io.ReaderAt
+	size int64
 	list bool
 	left int64
 }
@@ -101,6 +104,9 @@ func (l *listReader) ReadAt(p []byte, off int64) (int, error) {
 		}
 		l.left -= int64(len(p))
 	}
+	if off < 0 || off >= l.size {
+		return 0, io.EOF
+	}
 	return l.r.ReadAt(p, off)
 }
 
@@ -110,7 +116,7 @@ const listSlack = 128 << 10
 
 func (s *ZipSource) Next() (Entry, error) {
 	if !s.open {
-		r := &listReader{r: s.r, list: s.maxList > 0, left: s.maxList + listSlack}
+		r := &listReader{r: s.r, size: s.size, list: s.maxList > 0, left: s.maxList + listSlack}
 		zr, err := zip.NewReader(r, s.size)
 		r.list = false // from here on it reads the files
 		if errors.Is(err, ErrListTooLong) {
