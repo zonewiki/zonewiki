@@ -837,7 +837,7 @@ git clone https://wiki.example.org/git/dev
 Let git ask for the token: one written into the address stays in the clone's `.git/config`.
 `git pull` in the clone fetches what is new; nothing can be pushed.
 
-At most two packs are sent at once in the whole wiki, and one to a user (`gitSlots` in `go/internal/web/gitweb.go`); one more is refused with 429, to be tried again after 30 seconds (`Retry-After`).
+At most two packs are sent at once in the whole wiki, and one to a user (`gitSlots` in `go/internal/web/gitweb.go`, of `go/internal/slots`); one more is refused with 429, to be tried again after 30 seconds (`Retry-After`).
 
 ### Off by default
 
@@ -1337,6 +1337,11 @@ Where Go's regexp matches (`replace_in_pages`, and `grep_wiki` without `git grep
 So a pattern over 10,000 bytes, or over 10,000 characters and operators with its repeats written out (`x{1000}` is 1000), or with over 100 ranges that end past ASCII (`[a-ÿ]`: Go looks up each of their characters while it parses `(?i)`), is refused before it is compiled, and the matching stops after the same 10 s (`clientregex.Timeout`) or when the request ends, within a long line too.
 A text to find as it stands (`clientregex.Literal`) has no such limit, but stops the same way.
 A search stopped is an error, never the matches found so far.
+
+At most half as many such searches run at once as the server has cores, at least two, and one user's take at most half of these (`Wiki.RegexSlot`, of `go/internal/slots`), so no one user keeps the others out.
+One more waits, for as long as a search may take and without holding any lock, or until its caller goes away; then it is refused, to be tried again.
+What a write by `replace_in_pages` looks at again under the page lock takes none, as the lock lets one at a time do so.
+The text it puts in place of the matches comes to at most 16 MB in one call, and no page grows past 16 MB (`pagefiles.TextMax`, the most a request may hold); more is refused, nothing written.
 
 Nor can it read what its asker may not see.
 Whether a regex matches, fails or takes long tells what it read, so `grep_wiki`'s engine is handed only the folders its asker sees (`SeenFolders`), never the whole wiki with the hits filtered after.

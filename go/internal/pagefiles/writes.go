@@ -11,6 +11,10 @@ import (
 	"zonewiki/internal/storage"
 )
 
+// TextMax: the longest text of a page a door takes, as the most a request's
+// body may be, and what a replacement may make of one.
+const TextMax = 16 << 20
+
 // FileWrite: a file an operation writes (content's landings): the text it is to
 // hold, nil to take it away; mayFail: a link re-pointed on the way, whose
 // failure doesn't stop the rest.

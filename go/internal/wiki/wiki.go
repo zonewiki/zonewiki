@@ -27,11 +27,14 @@
 package wiki
 
 import (
+	"context"
 	"errors"
+	"runtime"
 	"sync"
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/clientregex"
 	"zonewiki/internal/content"
 	"zonewiki/internal/news"
 	"zonewiki/internal/oplog"
@@ -39,6 +42,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/search"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/slots"
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasks"
@@ -209,6 +213,9 @@ type Wiki struct {
 	ImportEnded func()
 	// importTurn is held by the one upload unpacked and converted now.
 	importTurn chan struct{}
+	// regexSlots: the searches for a client's pattern running now
+	// (grep_wiki, replace_in_pages), each up to clientregex.Timeout of a core.
+	regexSlots *slots.Slots
 
 	// idleSaves: the loop that saves drafts left idle (StartIdleSaves,
 	// idlesaves.go): its stop (closed to end it) and done (closed once it
@@ -233,11 +240,21 @@ func NewWiki() *Wiki {
 	return wk
 }
 
+// RegexSlot: a slot for a search of user's for a client's pattern, waited for
+// as long as a search may take, and the function that gives it back; an
+// error, and none, where that or ctx ends first. Asked for with no lock held.
+func (wk *Wiki) RegexSlot(ctx context.Context, user string) (free func(), err error) {
+	ctx, cancel := context.WithTimeout(ctx, clientregex.Timeout)
+	defer cancel()
+	return wk.regexSlots.Wait(ctx, user)
+}
+
 // assemble: wk's layers made around st, the one store every layer holds
 // (TestEveryLayerHoldsTheOneStore); NewWiki's and NewWikiIn's.
 func (wk *Wiki) assemble(st *store.Store) {
 	wk.Store = st
 	wk.importTurn = make(chan struct{}, 1)
+	wk.regexSlots = slots.New(runtime.NumCPU() / 2)
 	wk.Content = content.New(st, tasks.Hooks{TaskWritten: wk.taskWritten})
 	wk.Shared = wk.Content.Shared
 	wk.Access = wk.Shared.Access

@@ -8,9 +8,12 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/clientregex"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -90,6 +93,93 @@ func TestReplaceInPagesStoppedWritesNothing(t *testing.T) {
 	run("the request ended", tl)
 	wikitest.Set(t, &clientregex.Timeout, time.Nanosecond)
 	run("past the time limit", toolsFor(wk))
+}
+
+// A text put in place of the matches past what a page may hold, in one page
+// or over several, is refused before it is made, and so is a page made too
+// long; as much as a page holds is written, as is a page too long made
+// shorter. Not parallel: a loaded machine may take long.
+func TestReplaceInPagesRefusesTooLongAText(t *testing.T) {
+	wikitest.Set(t, &clientregex.Timeout, 5*time.Minute)
+	const quarter = pagefiles.TextMax / 4
+	long, line := strings.Repeat("x", quarter), "ab\n"
+	over := strings.Repeat("y", pagefiles.TextMax) + "\ncut here\n"
+	for name, c := range map[string]struct {
+		pages         map[string]string
+		find, replace string
+		regex         bool
+		refused       string
+	}{
+		"in one page":          {map[string]string{"main/a": strings.Repeat(line, 5)}, "ab", long, false, "comes to more than 16 MB"},
+		"over the pages":       {map[string]string{"main/a": strings.Repeat(line, 3), "main/b": strings.Repeat(line, 2)}, "ab", long, false, "comes to more than 16 MB"},
+		"by a group":           {map[string]string{"main/a": long + "\n"}, "(x+)", `\1\1\g<0>\1$1`, true, "comes to more than 16 MB"},
+		"beside what is there": {map[string]string{"main/a": over}, "here", "here now", false, "main/a would be longer than a page may be (16 MB)"},
+		"all a page holds":     {map[string]string{"main/a": strings.Repeat("ab", 4)}, "(a)(c)?b", strings.Repeat("$", quarter-2) + `\1\1\2`, true, ""},
+		"made shorter":         {map[string]string{"main/a": over}, "cut here", "cut", false, ""},
+	} {
+		wk := wikitest.New(t, c.pages)
+		args := replaceStopsArgs(c.find, c.regex)
+		args["replace"], _ = json.Marshal(c.replace)
+		_, err := replaceNow(toolsFor(wk), args, "", asker.Asker{})
+		if te := (*toolError)(nil); c.refused == "" && err != nil || c.refused != "" && (!errors.As(err, &te) || !strings.Contains(err.Error(), "Nothing was replaced: ") || !strings.Contains(err.Error(), c.refused)) {
+			t.Errorf("%s: %.200v; want refused with %q", name, err, c.refused)
+		}
+		if now := replaceStopsText(t, wk, "main/a"); (now == c.pages["main/a"]) != (c.refused != "") {
+			t.Errorf("%s: the page is now %d bytes, was %d", name, len(now), len(c.pages["main/a"]))
+		}
+	}
+}
+
+// While a user's searches hold all the slots they may, one more of theirs
+// waits, the page lock free meanwhile, and is refused in the end, or stops
+// as its caller goes away; another user's search runs, and each gives its
+// slot back. Not parallel: it sets clientregex.Timeout.
+func TestSearchesWaitForASlot(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{"main/a": "old\n"})
+	wikitest.Set(t, &clientregex.Timeout, time.Hour)
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
+	dry := replaceStopsArgs("old", false)
+	dry["dry_run"] = json.RawMessage("true")
+	calls := map[string]func(tl *Tools, who asker.Asker) (string, error){
+		"searched": func(tl *Tools, who asker.Asker) (string, error) {
+			return tl.grepWiki(storeReadsArgs("pattern", "old"), "", who)
+		},
+		"replaced": func(tl *Tools, who asker.Asker) (string, error) { return replaceNow(tl, dry, "", who) },
+	}
+	for not, call := range calls {
+		var held []func()
+		for clientregex.Timeout = time.Millisecond; ; {
+			free, err := wk.RegexSlot(t.Context(), "alice")
+			if err != nil {
+				break
+			}
+			held = append(held, free)
+		}
+		clientregex.Timeout = time.Hour
+		if text, err := call(toolsFor(wk), bob); err != nil || !strings.Contains(text, "main/a") {
+			t.Errorf("not %s: another user's search: %q, %v", not, text, err)
+		}
+		refused := func(tl *Tools) {
+			t.Helper()
+			if text, err := call(tl, alice); text != "" || err == nil || !strings.HasPrefix(err.Error(), "Nothing was "+not+": too many searches are running") {
+				t.Errorf("not %s, no slot free: %q, %v", not, text, err)
+			}
+		}
+		tl := toolsFor(wk)
+		ctx, away := context.WithCancel(t.Context())
+		tl.Ctx = ctx
+		time.AfterFunc(20*time.Millisecond, func() { wk.Shared.WithPagesLocked(func(shared.PagesHeld) { away() }) })
+		refused(tl)
+		clientregex.Timeout = time.Millisecond
+		refused(toolsFor(wk))
+		clientregex.Timeout = time.Hour
+		for _, free := range held {
+			free()
+		}
+		if text, err := call(toolsFor(wk), alice); err != nil || !strings.Contains(text, "main/a") {
+			t.Errorf("not %s, the slot free again: %q, %v", not, text, err)
+		}
+	}
 }
 
 // Stopped in the second page, the first done: neither is written. Its one

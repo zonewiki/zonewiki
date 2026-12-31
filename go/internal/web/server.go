@@ -30,9 +30,11 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/slots"
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
@@ -111,12 +113,12 @@ type Server struct {
 	reportThrottle *store.Throttle
 	// gitSlots: the packs the /git/ door sends now (gitweb.go); its own
 	// lock.
-	gitSlots gitSlots
+	gitSlots *slots.Slots
 }
 
 // newServer: a server of wk, with what it keeps made.
 func newServer(wk *wiki.Wiki) *Server {
-	sv := &Server{wk: wk}
+	sv := &Server{wk: wk, gitSlots: slots.New(gitSlotsAll)}
 	sv.views = sv.viewsOf(wk.Pages.Kinds)
 	sv.pageChanges.pages = map[string]wiki.ChangeFacts{}
 	sv.forwarders.seen = map[netip.Addr]bool{}
@@ -911,7 +913,7 @@ func (sv *Server) sessionRequest(w http.ResponseWriter, r *http.Request) (*http.
 // upload-max and its form (ImportFormMax): a bigger one
 // gets 413 before it is read, or, sent without a length, a read error at
 // the limit (tooLarge).
-const bodyMax = 16 << 20
+const bodyMax = pagefiles.TextMax
 
 // tooLarge: err is a body read past its limit.
 func tooLarge(err error) bool {

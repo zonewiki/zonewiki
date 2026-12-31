@@ -313,6 +313,29 @@ func cutLine(line string) string {
 	return tasksyntax.CutRunes(strings.TrimSpace(line), grepLineChars, " …")
 }
 
+// searchSlot: a slot for a search of user's for a pattern (Wiki.RegexSlot) and
+// the function that gives it back, or an error, not (what wasn't done) said
+// first.
+func (tl *Tools) searchSlot(user asker.Asker, not string) (free func(), err error) {
+	if free, err = tl.wk.RegexSlot(tl.Ctx, user.Name); err != nil {
+		return nil, ToolErr(not + ": too many searches are running, and none ended in time. Try again in a moment.")
+	}
+	return free, nil
+}
+
+// grepPages: GrepPages in a searchSlot, and what the answer ends with
+// (grepUnread).
+func (tl *Tools) grepPages(user asker.Asker, pattern string, ignoreCase bool) (found []wiki.GrepHit, unread string, err error) {
+	free, err := tl.searchSlot(user, "Nothing was searched")
+	if err != nil {
+		return nil, "", err
+	}
+	defer free()
+	found, err = tl.wk.Pages.GrepPages(tl.Ctx, user, pattern, ignoreCase)
+	unread, err = grepUnread(err)
+	return found, unread, err
+}
+
 func (tl *Tools) grepWiki(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	pattern, ok := jsonobj.As[string](args["pattern"])
 	if !ok || strings.TrimSpace(pattern) == "" {
@@ -330,8 +353,7 @@ func (tl *Tools) grepWiki(args jsonobj.Obj, base string, user asker.Asker) (stri
 	if err != nil {
 		return "", err
 	}
-	found, err := tl.wk.Pages.GrepPages(tl.Ctx, user, pattern, ignoreCase)
-	unread, err := grepUnread(err)
+	found, unread, err := tl.grepPages(user, pattern, ignoreCase)
 	if err != nil {
 		return "", err
 	}

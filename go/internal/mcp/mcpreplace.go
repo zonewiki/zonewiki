@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
@@ -153,9 +154,12 @@ type replaceSpec struct {
 	dryRun               bool // the default: nothing written
 	under                string
 	maxPages, limit      int
+	put                  int // the bytes a search put in place of matches so far
 	re                   *clientregex.Regex
 	template             string // replace as goTemplate gives it, for a regex
 	badTemplate          error  // what goTemplate refuses in it
+	literal              int    // the bytes of template that are its own
+	groups               []int  // how often it names each group
 }
 
 // replaceArgs reads replace_in_pages' arguments, or says what is wrong
@@ -232,6 +236,19 @@ func (spec *replaceSpec) readTemplate() {
 		bad = ToolErr("replace: " + bad.Error() + ` (groups are \1 or \g<name>, the whole match \g<0>; a literal backslash is \\)`)
 	}
 	spec.template, spec.badTemplate = template, bad
+	// Its "$$" are a "$" each, its "${n}" the groups (goTemplate).
+	rest := strings.ReplaceAll(template, "$$", "")
+	spec.literal, spec.groups = len(rest)+(len(template)-len(rest))/2, make([]int, spec.re.Std().NumSubexp()+1)
+	for more := true; more; {
+		var name string
+		if _, rest, more = strings.Cut(rest, "${"); more {
+			name, rest, _ = strings.Cut(rest, "}")
+			spec.literal -= len("${}") + len(name)
+			if group, err := strconv.Atoi(name); err == nil && group >= 0 && group < len(spec.groups) {
+				spec.groups[group]++
+			}
+		}
+	}
 }
 
 // search: the pages under spec.under that user may write and the
@@ -240,6 +257,7 @@ func (spec *replaceSpec) readTemplate() {
 // save waits for it: what is written is looked at again under the lock
 // (searchAgain).
 func (spec *replaceSpec) search(ctx context.Context, wk *wiki.Wiki, user asker.Asker) ([]replaceHit, error) {
+	spec.put = 0
 	ctx, cancel := context.WithTimeout(ctx, clientregex.Timeout)
 	defer cancel()
 	listed, err := listedWhole(wk.Access.WritablePagesStrict(user, spec.under))
@@ -279,6 +297,7 @@ func (spec *replaceSpec) search(ctx context.Context, wk *wiki.Wiki, user asker.A
 // stays. A page that came, or began to match, after search read it isn't
 // among them, as one that did after the write isn't.
 func (spec *replaceSpec) searchAgain(ctx context.Context, wk *wiki.Wiki, user asker.Asker, hits []replaceHit) ([]replaceHit, error) {
+	spec.put = 0
 	ctx, cancel := context.WithTimeout(ctx, clientregex.Timeout)
 	defer cancel()
 	hits, err := spec.stillWritable(wk, user, hits)
@@ -351,16 +370,36 @@ func (spec *replaceSpec) hit(ctx context.Context, wk *wiki.Wiki, slug string, be
 	if pages.IsNoPage(err) {
 		return replaceHit{}, nil
 	}
+	if err == nil && len(h.Text) > max(pagefiles.TextMax, len(content)) {
+		return replaceHit{}, ToolErr("Nothing was replaced: " + slug + " would be longer than a page may be (" + store.FormatSize(pagefiles.TextMax) + ").")
+	}
 	return h, err
 }
 
 // replacement: what is put in place of the match m of body; the error of
-// what goTemplate refuses, so only once something matches.
+// what goTemplate refuses, so only once something matches, and of a search
+// that puts in more than a page may hold, before it is made.
 func (spec *replaceSpec) replacement(body string, m []int) (string, error) {
+	if spec.put += spec.replacedLen(m); spec.put > pagefiles.TextMax {
+		return "", ToolErr("Nothing was replaced: the text put in place of what find matches comes to more than " +
+			store.FormatSize(pagefiles.TextMax) + ". Shorten replace, or narrow find or under.")
+	}
 	if !spec.isRegex {
 		return spec.replace, nil
 	}
 	return string(spec.re.Std().ExpandString(nil, spec.template, body, m)), spec.badTemplate
+}
+
+// replacedLen: how long the text put in place of the match m is.
+func (spec *replaceSpec) replacedLen(m []int) int {
+	if !spec.isRegex {
+		return len(spec.replace)
+	}
+	n := spec.literal
+	for group, times := range spec.groups {
+		n += times * (m[2*group+1] - m[2*group]) // 0 for one that took no part: -1 both
+	}
+	return n
 }
 
 // inPagesYouMayChange: " in pages you may change" where user reads a page
@@ -451,6 +490,11 @@ func (tl *Tools) replaceInPages(args jsonobj.Obj, base string, user asker.Asker)
 	if err != nil {
 		return "", nil, err
 	}
+	free, err := tl.searchSlot(user, "Nothing was replaced")
+	if err != nil {
+		return "", nil, err
+	}
+	defer free()
 	hits, err := spec.search(tl.Ctx, tl.wk, user)
 	if err != nil {
 		return "", nil, err

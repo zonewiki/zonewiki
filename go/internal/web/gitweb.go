@@ -14,7 +14,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
@@ -36,11 +35,10 @@ const (
 )
 
 // The slots of packs being sent (design-9 section 6): at most
-// gitSlotsAll at once in the whole wiki and gitSlotsEach by user; one
+// gitSlotsAll at once in the whole wiki and half as many, one, by user; one
 // asked for while they are taken waits gitSlotsRetry (Retry-After).
 const (
 	gitSlotsAll   = 2
-	gitSlotsEach  = 1
 	gitSlotsRetry = 30 * time.Second
 )
 
@@ -51,37 +49,6 @@ const (
 // sends its wants and haves at once, a few KiB, gzipped when long; a
 // minute is plenty over a slow line. A var for the tests.
 var gitBodyWait = 60 * time.Second
-
-// gitSlots: the packs being sent now, in all and by user, counted in
-// memory only: nothing of it is stored, a start begins with none.
-type gitSlots struct {
-	sync.Mutex
-	all    int
-	byUser map[string]int
-}
-
-// take: a slot for a pack of user's, and the function that gives it back;
-// ok false: none free (no slot taken).
-func (s *gitSlots) take(user string) (free func(), ok bool) {
-	s.Lock()
-	defer s.Unlock()
-	if s.all >= gitSlotsAll || s.byUser[user] >= gitSlotsEach {
-		return nil, false
-	}
-	if s.byUser == nil {
-		s.byUser = map[string]int{}
-	}
-	s.all++
-	s.byUser[user]++
-	return func() {
-		s.Lock()
-		defer s.Unlock()
-		s.all--
-		if s.byUser[user]--; s.byUser[user] <= 0 {
-			delete(s.byUser, user)
-		}
-	}, true
-}
 
 // gitDoor: GET and POST /git/{repo...}. In order: the token (401 without
 // a right one, before anything is looked up, so a space that isn't there
@@ -116,7 +83,7 @@ func (sv *Server) gitDoor(w http.ResponseWriter, r *http.Request) {
 		if body, ok = gitBody(w, r); !ok {
 			return
 		}
-		free, ok := sv.gitSlots.take(userOf(r).Name)
+		free, ok := sv.gitSlots.Take(userOf(r).Name)
 		if !ok {
 			w.Header().Set("Retry-After", store.Itoa(int(gitSlotsRetry.Seconds())))
 			http.Error(w, "Too Many Requests: other clones are being sent", http.StatusTooManyRequests)
