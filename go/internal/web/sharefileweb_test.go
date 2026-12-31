@@ -143,7 +143,8 @@ func TestASharedFileIsServedWhereThePageShowsIt(t *testing.T) {
 		{"| a |\n|---|\n| ![x](U) |", true},
 		{"![x](U) ![x](U.png)", true},
 
-		{"![x](U.png)", false}, // its name is the start of the one shown
+		{"![x](U.png)", false},                 // its name is the start of the one shown
+		{"<embed src='U'> ![x](U.png)", false}, // … and it was given an address, left out at the end
 		{"T\n\n    ![x](U)", false},
 		{"[r]: U", false},
 		{"[^1]: ![x](U)", false},
@@ -191,8 +192,15 @@ func TestASharedFileIsServedWhereThePageShowsIt(t *testing.T) {
 		}
 	}
 	// Shown when it was opened, and only named by the time it is sent.
-	for named, status := range map[string]int{"![x](U)\n\nMore.": http.StatusOK, "T\n\n    ![x](U)": http.StatusNotFound} {
-		before, after := "![x]("+u+")\n", strings.ReplaceAll(named, "U", u)+"\n"
+	for _, c := range []struct {
+		before, after string
+		status        int
+	}{
+		{"![x](U)\n", "![x](U)\n\nMore.\n", http.StatusOK},
+		{"![x](U)\n", "T\n\n    ![x](U)\n", http.StatusNotFound},
+		{"---\nsources:\n  - '[x](U)'\n---\n# P\n", "---\nsources:\n  - '`U`'\n---\n# P\n", http.StatusNotFound},
+	} {
+		before, after := strings.ReplaceAll(c.before, "U", u), strings.ReplaceAll(c.after, "U", u)
 		wikitest.ByHand(t, wk, "dev/clients/plan.md", &before)
 		r, w := httptest.NewRequest("GET", at+"pic.png", nil), httptest.NewRecorder()
 		r.SetPathValue("token", token)
@@ -205,8 +213,8 @@ func TestASharedFileIsServedWhereThePageShowsIt(t *testing.T) {
 			wikitest.ByHand(t, wk, "dev/clients/plan.md", &after)
 			return answer, err
 		})(w, r)
-		if w.Code != status {
-			t.Errorf("the page by then %q: %d, want %d", after, w.Code, status)
+		if w.Code != c.status {
+			t.Errorf("the page by then %q: %d, want %d", after, w.Code, c.status)
 		}
 	}
 }
