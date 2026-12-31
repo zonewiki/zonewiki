@@ -46,7 +46,7 @@ func TestAChangeOfTheGroupsHoldsWhereWhatItSetIsSo(t *testing.T) {
 			func(f *settingsfile.File) { f.Set("ann", "groups", "dev") }, false},
 		"an owner": {func(f *settingsfile.File) { SetOwners(f, "dev", []string{"ben"}) }, nil, true},
 		"an owner, gone since": {func(f *settingsfile.File) { SetOwners(f, "dev", []string{"ann", "ben"}) },
-			func(f *settingsfile.File) { RemoveUserInFile(f, "ben") }, true},
+			func(f *settingsfile.File) { _ = new(Spaces).RemoveUserInFile(f, "ben") }, true},
 		"an owner, another since": {func(f *settingsfile.File) { SetOwners(f, "dev", []string{"ben"}) },
 			func(f *settingsfile.File) { SetOwners(f, "dev", []string{"ben", "root"}) }, true},
 		"what it includes": {func(f *settingsfile.File) { SetIncludes(f, "all", nil) }, nil, true},
@@ -81,7 +81,9 @@ func TestAUserRemovedFromAFileOwnsNothing(t *testing.T) {
 		if broken := settingsError(f.Text()) != nil; broken != (line != "") {
 			t.Fatalf("%q: broken %v", line, broken)
 		}
-		RemoveUserInFile(f, "ben")
+		if err := new(Spaces).RemoveUserInFile(f, "ben"); err != nil {
+			t.Errorf("with %q: %v", line, err)
+		}
 		if s := SettingsOf(f.Text()); len(s.Users) != 1 || !slices.Equal(s.Owners["dev"], []string{"ann"}) || len(s.Owners["ops"]) != 0 {
 			t.Errorf("with %q, ben removed: the owners are %v", line, s.Owners)
 		}

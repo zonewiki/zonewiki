@@ -189,36 +189,52 @@ func TestAdminRemovalFailedSaysWhatHasEnded(t *testing.T) {
 	}
 }
 
-// A removal whose save a wrong value elsewhere in the settings file refuses
-// (saved by hand, not in effect) ends nothing first: carol's connection and
-// her link stay, she isn't noted as removed, and the answer names the value.
+// A removal whose save the settings file refuses (saved by hand with an
+// error, so not in effect) ends nothing first: carol's connection and her
+// link stay, she isn't noted as removed, and the answer says why. Refused for
+// a wrong value elsewhere, and where the error goes with carol but the file
+// has no admin any more: the settings in effect still have one.
 func TestAdminRemovalRefusedByTheFileEndsNothing(t *testing.T) {
 	t.Parallel()
-	sv := removalWiki(t)
-	inviteCarol(t, sv)
-	if _, _, err := sv.wk.Access.NewGrant("carol", "C", people.HashToken("c"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
-		t.Fatal(err)
-	}
-	path := sv.wk.Store.StatePath("config")
-	text, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := settingsfile.Write(path, strings.Replace(string(text), "[user bob]\n", "[user bob]\nrole = boss\n", 1)); err != nil {
-		t.Fatal(err)
-	}
-	w := removeCarol(sv)
-	if b := w.Body.String(); w.Code != http.StatusConflict || !strings.Contains(b, "boss") || strings.Contains(b, "already ended") {
-		t.Errorf("%d, want 409 naming the wrong value, nothing ended: %.300s", w.Code, b)
-	}
-	if left, err := sv.wk.Access.ReadGrants(); err != nil || len(left) != 1 {
-		t.Errorf("connections left: %v, %v", left, err)
-	}
-	if left, err := sv.wk.Spaces.ReadLinks(); err != nil || len(left) != 1 {
-		t.Errorf("links left: %v, %v", left, err)
-	}
-	if _, err := os.Lstat(sv.wk.Store.StatePath("removed-users")); !os.IsNotExist(err) {
-		t.Errorf("carol is noted as removed: %v", err)
+	for name, c := range map[string]struct {
+		byHand []string // old, new, …
+		want   string
+	}{
+		"an error elsewhere":           {[]string{"[user bob]\n", "[user bob]\nrole = boss\n"}, "boss"},
+		"her own error, no admin left": {[]string{"[user carol]\n", "[user carol]\nrole = boss\n", "role = admin\n", ""}, "without an admin"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sv := removalWiki(t)
+			inviteCarol(t, sv)
+			if _, _, err := sv.wk.Access.NewGrant("carol", "C", people.HashToken("c"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
+				t.Fatal(err)
+			}
+			path := sv.wk.Store.StatePath("config")
+			text, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			byHand := strings.NewReplacer(c.byHand...).Replace(string(text))
+			if err := settingsfile.Write(path, byHand); err != nil {
+				t.Fatal(err)
+			}
+			w := removeCarol(sv)
+			if b := w.Body.String(); w.Code != http.StatusConflict || !strings.Contains(b, c.want) || strings.Contains(b, "already ended") {
+				t.Errorf("%d, want 409 saying %q, nothing ended: %.300s", w.Code, c.want, b)
+			}
+			if now, err := os.ReadFile(path); err != nil || string(now) != byHand {
+				t.Errorf("the file is changed: %v\n%s", err, now)
+			}
+			if left, err := sv.wk.Access.ReadGrants(); err != nil || len(left) != 1 {
+				t.Errorf("connections left: %v, %v", left, err)
+			}
+			if left, err := sv.wk.Spaces.ReadLinks(); err != nil || len(left) != 1 {
+				t.Errorf("links left: %v, %v", left, err)
+			}
+			if _, err := os.Lstat(sv.wk.Store.StatePath("removed-users")); !os.IsNotExist(err) {
+				t.Errorf("carol is noted as removed: %v", err)
+			}
+		})
 	}
 }
 

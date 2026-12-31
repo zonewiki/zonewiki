@@ -432,7 +432,7 @@ func (sv *Server) userRemoveRoute(_ shared.PagesHeld, w http.ResponseWriter, r *
 	if !sv.adminChange(w, r, refuse, func(f *settingsfile.File) (err error) {
 		// Out of the file as read first: where what is left can't be saved,
 		// nothing of theirs is ended.
-		if err := spaces.RemoveUserInFile(f, u.Name); err != nil {
+		if err := sv.wk.Spaces.RemoveUserInFile(f, u.Name); err != nil {
 			return err
 		}
 		// Noted before the save, so no stranger signs up as them; a name that

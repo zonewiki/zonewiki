@@ -171,7 +171,7 @@ func TestAUsersEntriesComeAndGoWithThem(t *testing.T) {
 		spacesEntriesUser("waiting", "disabled = yes\npending = yes\n"))
 	spacesWritePages(t, wk, layouttest.Space("s", "x"))
 	spacesWriteSpace(t, wk, "s", "members = owner:owns, member:writes, newcomer:writes, admins:writes, waiting:writes\n")
-	if err := wk.ChangeSettings("owner", func(f *settingsfile.File) error { return RemoveUserInFile(f, "member") }); err != nil {
+	if err := wk.ChangeSettings("owner", func(f *settingsfile.File) error { return wk.RemoveUserInFile(f, "member") }); err != nil {
 		t.Fatal(err)
 	}
 	if got := spacesMembersOf(t, wk, "s"); got != "owner:owns, newcomer:writes, admins:writes, waiting:writes" {

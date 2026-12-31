@@ -482,11 +482,7 @@ func (sps *Spaces) RemoveGroupOp(user access.Asker, group, id string) error {
 // (SettingsOf), and goes with it. An error where the settings that leaves
 // can't be saved (settingsMade), so whoever removes them asks before anything
 // of theirs is ended.
-// Open to the doors for the admin page and the commands, which edit the
-// file's text with it.
-//
-//zone:door
-func RemoveUserInFile(f *settingsfile.File, user string) error {
+func (sps *Spaces) RemoveUserInFile(f *settingsfile.File, user string) error {
 	f.RemoveUser(user)
 	s := SettingsOf(f.Text())
 	for _, g := range tasksyntax.SortedKeys(s.Owners) {
@@ -494,6 +490,6 @@ func RemoveUserInFile(f *settingsfile.File, user string) error {
 			SetOwners(f, g, slices.DeleteFunc(slices.Clone(owners), func(o string) bool { return o == user }))
 		}
 	}
-	_, err := settingsMade(f)
+	_, _, err := sps.settingsMade(f)
 	return err
 }

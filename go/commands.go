@@ -759,7 +759,7 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 			"add another first (zonewiki user add NAME), then remove %s.", c.name, place.SpacesFolder(), c.name)
 	}
 	// Asked by the save too, but what a refused removal has ended is gone.
-	if err := spaces.RemoveUserInFile(c.f, c.name); err != nil {
+	if err := wk.Spaces.RemoveUserInFile(c.f, c.name); err != nil {
 		return c.fail("%v", err)
 	}
 	_, unread, unheld := wk.Pages.UserFoldersHeld(context.Background()) // asked while they are a user

@@ -84,7 +84,7 @@ func (st *settingsStep) namedInBrowser() bool { return len(st.before.Users) == 0
 // id can't be one a new one (people.GiveGroupIDs), once the names the change
 // makes are known: an id adds none to them.
 func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[string]string) (*settingsStep, error) {
-	s, err := settingsMade(f)
+	before, s, err := sps.settingsMade(f)
 	if err != nil {
 		return nil, err
 	}
@@ -101,14 +101,6 @@ func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[strin
 	}
 	if now != f.Read {
 		return nil, errSettingsMoved
-	}
-	before, known := sps.settingsBefore(f.Read)
-	if !known {
-		// Which users and groups there were isn't known, so neither which
-		// names the change makes, whose entries would have to be taken out
-		// first: a user it makes would be in every space an entry of an
-		// earlier one of their name left. Mended first, the file says.
-		return nil, fmt.Errorf("not changed: %w", refusal.Refuse(msgSettingsUnknown, settingsError(f.Read)))
 	}
 	if err := keptNameCome(before, s); err != nil {
 		return nil, fmt.Errorf("not changed: %w", err)
@@ -129,23 +121,31 @@ func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[strin
 	return st, nil
 }
 
-// settingsMade: the settings the file f makes as a write leaves it
-// (tidySettings), refused where they have an error or leave the wiki without
-// an admin.
-func settingsMade(f *settingsfile.File) (*people.Settings, error) {
+// settingsMade: the settings before the change f (settingsBefore) and those
+// f makes as a write leaves it (tidySettings), refused where those have an
+// error, where the ones before aren't known, and where the wiki had an admin
+// by them and has none now.
+func (sps *Spaces) settingsMade(f *settingsfile.File) (before, made *people.Settings, err error) {
 	tidySettings(f)
 	parsed, err := people.ParseConfig(f.Text())
-	var s *people.Settings
 	if err == nil {
-		s, err = people.LoadSettings(parsed)
-	}
-	if err == nil {
-		err = people.KeepsAdmin(SettingsOf(f.Read), s)
+		made, err = people.LoadSettings(parsed)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("not changed: %w", err)
+		return nil, nil, fmt.Errorf("not changed: %w", err)
 	}
-	return s, nil
+	before, known := sps.settingsBefore(f.Read)
+	if !known {
+		// Which users and groups there were isn't known, so neither which
+		// names the change makes, whose entries would have to be taken out
+		// first: a user it makes would be in every space an entry of an
+		// earlier one of their name left. Mended first, the file says.
+		return nil, nil, fmt.Errorf("not changed: %w", refusal.Refuse(msgSettingsUnknown, settingsError(f.Read)))
+	}
+	if err := people.KeepsAdmin(before, made); err != nil {
+		return nil, nil, fmt.Errorf("not changed: %w", err)
+	}
+	return before, made, nil
 }
 
 // tidySettings: what every write of the settings file f does to it first: it
