@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -460,20 +461,27 @@ func TestSpaceEraseLeavesAFolderPutThere(t *testing.T) {
 }
 
 // A history kept elsewhere (a .git that is a link, or a file naming it)
-// would stay behind: refused, nothing written, and said where it is.
+// would stay behind: refused, nothing written, and said where it is. So where
+// it can't be told, and where the listed folder has none: it may be away.
 func TestSpaceEraseRefusesAHistoryElsewhere(t *testing.T) {
 	t.Parallel()
-	for name, put := range map[string]func(git, away string) error{
-		"link": func(git, away string) error { return os.Symlink(away, git) },
-		"file": func(git, away string) error { return os.WriteFile(git, []byte("gitdir: "+away+"\n"), 0o600) },
+	for name, c := range map[string]struct {
+		put  func(git, away string) error
+		says string // "": where it is
+	}{
+		"link":                     {func(git, away string) error { return os.Symlink(away, git) }, ""},
+		"file":                     {func(git, away string) error { return os.WriteFile(git, []byte("gitdir: "+away+"\n"), 0o600) }, ""},
+		"file that names no place": {func(git, _ string) error { return os.WriteFile(git, []byte("gitdir:\n"), 0o600) }, "names no history"},
+		"none":                     {func(_, _ string) error { return nil }, "it has none"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			st, _ := spaceEraseWiki(t)
 			git, away := filepath.Join(st.Cfg.Data, "dev", ".git"), filepath.Join(t.TempDir(), "dev.git")
 			must(0, os.Rename(git, away))
-			must(0, put(git, away))
-			if si, err := st.WriteSpaceIntent(spaceEraseOf("dev")); err == nil || !strings.Contains(err.Error(), away) {
-				t.Errorf("answers %+v, %v; want refused, naming %s", si, err, away)
+			must(0, c.put(git, away))
+			says := cmp.Or(c.says, away)
+			if si, err := st.WriteSpaceIntent(spaceEraseOf("dev")); err == nil || !strings.Contains(err.Error(), says) {
+				t.Errorf("answers %+v, %v; want refused, saying %q", si, err, says)
 			}
 			if es, _ := os.ReadDir(st.StatePath(sequencesFolder)); len(es) != 0 {
 				t.Errorf("the sequences hold %v", es)

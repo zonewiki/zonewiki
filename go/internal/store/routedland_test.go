@@ -324,3 +324,37 @@ func TestRoutedFoldersAreOne(t *testing.T) {
 		}
 	}
 }
+
+// A landing that takes away a file git was told not to look at, or restores
+// over what only the disk has there, is refused whole: its writer hears of no
+// file's name, which they may not see, the error has it as the wiki's, and
+// neither file nor history changed.
+func TestRoutedLandingOfAMarkedFileIsRefused(t *testing.T) {
+	t.Parallel()
+	for name, last := range map[string]storage.Write{
+		"taken away":    {Rel: "main/index.md"},
+		"restored over": routedText("main/index.md", "# older\n"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			st, main, _, heard := routedStore(t)
+			if r := main.RunGit("update-index", "--skip-worktree", "index.md"); r.Code != 0 {
+				t.Fatal(r.Stderr)
+			}
+			if err := os.WriteFile(filepath.Join(main.dir(), "index.md"), []byte("in no version\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			files, state := sequenceStopFiles(t, main), routedRepoState(t, main)
+			d, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Undo", Restores: true, Writes: []storage.Write{routedText("main/new.md", "# new\n"), last}})
+			if marked := (*MarkedError)(nil); !errors.As(err, &marked) || marked.Rel != "main/index.md" {
+				t.Errorf("%v; want main/index.md in it", err)
+			}
+			if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedConflict || err.Error() != msgMarked.With().String() {
+				t.Errorf("%v; want the wiki's refusal, no file named", err)
+			}
+			if len(d.Written) != 0 || d.Version != "" || len(heard()) != 0 || sequenceStopFiles(t, main) != files || routedRepoState(t, main) != state {
+				t.Errorf("%+v, commits %v; want nothing written", d, heard())
+			}
+		})
+	}
+}

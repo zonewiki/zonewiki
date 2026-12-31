@@ -336,8 +336,8 @@ func TestSequenceFolderNotWritableRefusedNothingWritten(t *testing.T) {
 			if !c.refused {
 				return
 			}
-			if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedConflict || len(s.Parts) != 0 {
-				t.Errorf("%+v, %v, want a conflict, no part landed", s, err)
+			if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedConflict || err.Error() != msgSequenceFolder.With().String() || len(s.Parts) != 0 {
+				t.Errorf("%+v, %v, want a conflict that names no folder, no part landed", s, err)
 			}
 			if open, _, err := st.OpenMoves(); err != nil || len(open) != 0 {
 				t.Errorf("notes of moves %v, %v, want none", open, err)

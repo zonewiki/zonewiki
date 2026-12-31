@@ -227,7 +227,8 @@ func TestSpaceEraseBytesNotDeletable(t *testing.T) {
 
 // A mount above a space's folder, or above Zonewiki's own, is refused by
 // its name before anything is written, never as a rename that fails; the
-// wiki's own mount, and a folder not there yet, are none.
+// wiki's own mount, and a folder not there yet, are none. Refused too where it
+// can't be told.
 func TestSpaceEraseNamesAMountAbove(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -237,6 +238,10 @@ func TestSpaceEraseNamesAMountAbove(t *testing.T) {
 	must(0, os.MkdirAll(filepath.Join(dir, "~", "alice"), 0o700))
 	if err := mountAbove(dir, filepath.Join(dir, "~", "alice"), filepath.Join(dir, ".zone", "sequences"), dir); err != nil {
 		t.Errorf("one mount: %v", err)
+	}
+	must(0, os.WriteFile(filepath.Join(dir, "file"), nil, 0o600))
+	if err := mountAbove(dir, filepath.Join(dir, "file", "below")); err == nil || !strings.Contains(err.Error(), "can't be told") {
+		t.Errorf("a folder that can't be looked at: %v; want refused", err)
 	}
 }
 

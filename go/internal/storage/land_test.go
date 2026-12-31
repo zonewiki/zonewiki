@@ -3,6 +3,7 @@ package storage
 import (
 	"errors"
 	"io"
+	"strings"
 	"testing"
 )
 
@@ -82,5 +83,15 @@ func TestWriteRemovesOnlyWithNothingToPut(t *testing.T) {
 func TestStoppedErrorIsWhatStoppedIt(t *testing.T) {
 	if err := error(&StoppedError{Why: LeftOldChanged, Err: ErrChanged}); !errors.Is(err, ErrChanged) || err.Error() != ErrChanged.Error() {
 		t.Errorf("%v isn't %v", err, ErrChanged)
+	}
+}
+
+// A MarkedError names the file and both ways its mark is taken off.
+func TestMarkedErrorSaysHowTheMarkIsTakenOff(t *testing.T) {
+	said := (&MarkedError{Rel: "main/a.md"}).Error()
+	for _, want := range []string{"main/a.md", "--no-assume-unchanged", "--no-skip-worktree"} {
+		if !strings.Contains(said, want) {
+			t.Errorf("%q, want %q in it", said, want)
+		}
 	}
 }
