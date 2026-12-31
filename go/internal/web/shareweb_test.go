@@ -276,19 +276,22 @@ func TestSharePagesTakeTurns(t *testing.T) {
 			}
 		}
 		for _, c := range []struct {
-			token  string
-			status int
-			after  time.Duration
+			token, file string
+			status      int
+			after       time.Duration
 		}{
-			{other, http.StatusServiceUnavailable, shareWait},
-			{"x", http.StatusServiceUnavailable, shareWait}, // a wrong one is told by nothing
-			{strings.Repeat("a", shareTokenMax+1), http.StatusNotFound, 0},
+			{other, "", http.StatusServiceUnavailable, 5 * time.Second},
+			{other, "a.png", http.StatusServiceUnavailable, 30 * time.Second}, // one of many a page shows
+			{"x", "", http.StatusServiceUnavailable, 5 * time.Second},         // a wrong one is told by nothing
+			{"x", "a.png", http.StatusServiceUnavailable, 30 * time.Second},
+			{strings.Repeat("a", shareTokenMax+1), "", http.StatusNotFound, 0},
 		} {
 			r, w, began := httptest.NewRequest("GET", "/share/x", nil), httptest.NewRecorder(), time.Now()
 			r.SetPathValue("token", c.token)
+			r.SetPathValue("name", c.file)
 			sv.byShare(sv.sharePage)(w, r)
 			if took := time.Since(began); w.Code != c.status || took != c.after {
-				t.Errorf("no slot free, %.10s: %d after %v, want %d after %v", c.token, w.Code, took, c.status, c.after)
+				t.Errorf("no slot free, %.10s %s: %d after %v, want %d after %v", c.token, c.file, w.Code, took, c.status, c.after)
 			}
 		}
 	})

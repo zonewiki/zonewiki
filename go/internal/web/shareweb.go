@@ -37,9 +37,12 @@ const (
 	// The pages worked out at once for whoever has a link, and by one link half
 	// as many: a folder's start reads every page of it, and a page can be
 	// written that takes seconds to render. One more waits shareWait for its
-	// turn, then is asked to come again after shareRetry seconds.
+	// turn, then is asked to come again after shareRetry seconds. A file waits
+	// shareFileWait: a browser asks for all of a page's pictures at once and
+	// for none of them again, and each renders the page once more.
 	shareSlotsAll = 4
 	shareWait     = 5 * time.Second
+	shareFileWait = 30 * time.Second
 	shareRetry    = "10"
 )
 
@@ -128,15 +131,15 @@ func (sv *Server) byShare(draw shareDraw) http.HandlerFunc {
 // (then logged here, but for a caller who has gone). The slot is given back
 // before a byte is sent, so a slow reader holds none, of a big file either.
 func (sv *Server) shareMade(r *http.Request, draw shareDraw) (shareAnswer, error) {
-	token, rest := r.PathValue("token"), ""
+	token, rest, turn := r.PathValue("token"), "", shareWait
 	asked := shareAsked{Base: sharePath + token, File: r.PathValue("name")}
 	if len(token) > shareTokenMax {
 		return shareAnswer{}, access.ErrNoShare
 	}
 	if asked.File != "" {
-		rest = r.URL.Query().Get("on") // the page that shows it (shareFileAddr)
+		rest, turn = r.URL.Query().Get("on"), shareFileWait // on: the page that shows it (shareFileAddr)
 	}
-	wait, stop := context.WithTimeout(r.Context(), shareWait)
+	wait, stop := context.WithTimeout(r.Context(), turn)
 	defer stop()
 	free, err := sv.shareSlots.Wait(wait, token)
 	if err != nil {
