@@ -322,7 +322,7 @@ In format 4 it is taken too where what lies at its place on the disk can't be to
 **So does anything at the name of its file**, `.zone/spaces/~<you>/<name>`, laid there as the space is being made too: an emptied file, a broken one, a link, a folder, one that can't be read. It is refused as taken or as a file that can't be read, and nothing is written; a shared space's file and an adopted one's are held to the same (`spaceFileUnread`, `TestANewSpacesFileIsNeverWrittenOverAnything`).
 **So does a private space of yours that you closed**: "You closed a private space journal. Reopen it under Closed, or choose another name."
 An **Only me** that stopped before its file was written is done by asking again.
-Then the file is written and the repository made, as for a made space: the home is made at the first visit (`MakePrivateSpaceOp`, in `go/internal/spaces/spaceprivate.go`, beside `MakeSpaceOp` in `spaceops.go`).
+Then the file is written and the repository made, as for a made space: the home is made at the first visit (`MakePrivateSpaceOp`, in `go/internal/spaces/spaceprivate.go`, beside `MakeSpaceOp` in `spacemake.go`).
 Not for a viewer, who has no personal space offered, or a visitor.
 
 ### Using a private space

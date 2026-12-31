@@ -99,10 +99,8 @@ web. Each imports of Zonewiki only what is below it
 - **internal/news**: News (newsstruct.go, nw), in Wiki: watch.go,
   mentions.go, tell.go, notify.go, digest.go.
 - **internal/spaces**: Spaces (spacesstruct.go, New, sps), in Wiki, on
-  content and news: spaces and groups (spaceops.go, spaceend.go,
-  spaceprivate.go, spaceview.go, spacemove.go,
-  spaceentries.go, spacemoves.go,
-  spacetransfer.go, spaceask.go, groupops.go), the settings' edits (settingsedit.go; keys
+  content and news: spaces and groups (space*.go, spaceops.go first;
+  groupops.go), the settings' edits (settingsedit.go; keys
   and users are internal/people), links.go, signup.go, forgot.go,
   naming.go; texts: messages_spaces.go.
 - **internal/storage**, **gitstore**, **router**: the storage interface,

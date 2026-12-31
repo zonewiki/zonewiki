@@ -1186,7 +1186,7 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/pages/quicknotes.go MoveQuicknote":              1, // after CheckQuicknoteMove's CheckTarget (nameRefusal) let the new name pass
 		"internal/pages/quicknotes.go appendAsked":                2, // after CanWrite of the same name
 		"internal/pages/quicknotes.go freeNoteName":               2, // after CanWrite of the same name
-		"internal/spaces/spaceops.go MakeGroupHomeOp":             1, // after CanWrite of the same name
+		"internal/spaces/spacemake.go MakeGroupHomeOp":            1, // after CanWrite of the same name
 		"internal/mcp/mcpargs.go Tools.hostFile":                  1, // a page's file shown, of a slug its caller took through the gate (mcpPageSlug or pageName: NameFor)
 		"internal/mcp/mcpargs.go Tools.deletedSlug":               3, // after NameFor of the same name
 		"internal/mcp/mcpargs.go Tools.becameSlugged":             3, // after NameFor of the same name, in the space of deletedSlug's

@@ -1,7 +1,8 @@
 // Messages of spaces: the texts its refusals and answers say, a part of
 // the catalog (go/internal/wiki/messages.go says how one is added;
 // go/guards/messages_guard_test.go holds them): the spaces' files and operations
-// (spaceops.go, spaceend.go, spaceprivate.go, spaceentries.go,
+// (spaceops.go, spacename.go, spacemake.go, spacemembers.go,
+// spacemembersask.go, spaceend.go, spaceprivate.go, spaceentries.go,
 // settingsedit.go), the pages counted (spacemoves.go), groups
 // (groupops.go) and signing up (signup.go). This file names the types
 // message and said (of internal/said).
@@ -41,8 +42,8 @@ const (
 	msgSettingsUnknown    message = "The settings file has an error (%s): mend it by hand first, then try again. Until then which users and groups a change makes can't be told, nor which entries naming them it has to take out of the spaces' member lists."
 )
 
-// Making a space and its member list (spaceops.go: MakeSpaceOp,
-// CheckSpaceEntries, SpaceMembersOp).
+// Making a space and its member list (MakeSpaceOp, spacemake.go;
+// CheckSpaceEntries and SpaceMembersOp, spacemembers.go).
 const (
 	msgSpaceNameTaken = access.MsgSpaceNameTaken
 	// Why an emptied file can't be read (MsgSpaceFileBroken), where its
