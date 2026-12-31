@@ -342,7 +342,9 @@ func TestSpaceEraseWithoutAFolder(t *testing.T) {
 
 // What can't be told is never deleted, nothing written: a folder the list
 // names that isn't there, a repository or a folder the list doesn't
-// name, a list that can't be read, a link at the key or above it.
+// name, a list that can't be read, a link at the key or above it. Nor a
+// repository whose objects its owner forbids to remove, or whose git config
+// can't say so.
 func TestSpaceEraseRefusesWhatItCantTell(t *testing.T) {
 	t.Parallel()
 	aside := func(t *testing.T, st *Store, key string) string {
@@ -350,11 +352,18 @@ func TestSpaceEraseRefusesWhatItCantTell(t *testing.T) {
 		must(0, os.Rename(filepath.Join(st.Cfg.Data, filepath.FromSlash(key)), to))
 		return to
 	}
+	config := func(text string) func(t *testing.T, st *Store) {
+		return func(t *testing.T, st *Store) {
+			must(0, os.WriteFile(filepath.Join(st.Cfg.Data, "dev", ".git", "config"), []byte(text), 0o600))
+		}
+	}
 	for name, c := range map[string]struct {
 		key  storage.StoreKey
 		bend func(t *testing.T, st *Store)
 	}{
-		"folder away": {"dev", func(t *testing.T, st *Store) { aside(t, st, "dev") }},
+		"precious objects": {"dev", config("[extensions]\n\tpreciousObjects = true\n")},
+		"config unread":    {"dev", config("[extensions\n")},
+		"folder away":      {"dev", func(t *testing.T, st *Store) { aside(t, st, "dev") }},
 		"not listed": {"dev", func(t *testing.T, st *Store) {
 			must(0, editReposList(st.Cfg.Data, func(l map[string]RepoMade) (bool, error) { delete(l, "dev"); return true, nil }))
 		}},

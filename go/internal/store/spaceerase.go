@@ -169,9 +169,9 @@ func listLacksMain(data string, list map[string]RepoMade, key storage.StoreKey) 
 
 // eraseFolderWhole: nil where the folder of key, listed, holds its
 // repository itself (gitInside, repoGoesAlong), none of whose objects
-// another space borrows (gitLent), and nothing mounted (mountBelow), nor
-// above it (mountAbove): what is deleted with it is the space's alone, and
-// all of it.
+// another space borrows (gitLent) or its owner forbids to remove
+// (gitPrecious), and nothing mounted (mountBelow), nor above it
+// (mountAbove): what is deleted with it is the space's alone, and all of it.
 func (st *Store) eraseFolderWhole(key storage.StoreKey) error {
 	dir := keyDir(st.Cfg.Data, key)
 	if err := gitInside(st.Cfg.Data, dir); err != nil {
@@ -181,6 +181,9 @@ func (st *Store) eraseFolderWhole(key storage.StoreKey) error {
 		return err
 	}
 	if err := st.gitLent(key); err != nil {
+		return err
+	}
+	if err := st.gitPrecious(key); err != nil {
 		return err
 	}
 	if err := mountBelow(dir); err != nil {
@@ -254,6 +257,24 @@ func (st *Store) gitLent(key storage.StoreKey) error {
 				"give it a whole repository of its own first (where only objects/info/alternates in its git folder leads there: "+
 				"git repack -a -d in its folder, then remove that file)", other, key, key)
 		}
+	}
+	return nil
+}
+
+// gitPrecious: nil where the repository in key's folder, if it has one, may
+// lose its objects (gitrepo's LeftAlone, whose other reason, a .git that is a
+// file or a link, gitInside has refused); refused where its owner set
+// extensions.preciousObjects, as one outside the wiki may borrow them, which
+// gitLent can't know, or where that can't be told.
+func (st *Store) gitPrecious(key storage.StoreKey) error {
+	r := st.repoOf(key).gitRepo()
+	git, err := history.HasGitDir(r.Dir)
+	if err == nil && git {
+		err = r.LeftAlone()
+	}
+	if err != nil {
+		return fmt.Errorf("the history of the space's folder %s can't be deleted (%w): the space isn't deleted, nothing written; "+
+			"where its config has extensions.preciousObjects and no other repository borrows from it, take that out first", r.Dir, err)
 	}
 	return nil
 }
