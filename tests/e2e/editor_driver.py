@@ -103,6 +103,10 @@ class MarkdownField:
     def expect_not_text(self, value, **kw):
         expect(self.locator).not_to_have_value(value, **kw)
 
+    def expect_read_only(self):
+        """Waits until the field takes no text."""
+        expect(self.locator).to_have_js_property("readOnly", True)
+
     def caret(self) -> int:
         return self.locator.evaluate("ta => ta.selectionStart")
 

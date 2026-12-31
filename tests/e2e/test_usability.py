@@ -8,7 +8,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import TOUCH_PHONE, box_of, card, filter_field, make_list, quick_touch, settle, still, today_tabs, wait_until
-from editor_driver import composed_key, is_done, page_editor
+from editor_driver import composed_key, is_done, markdown_field, page_editor
 from test_visual_editor import visual_editor_default, visual_editor_open
 from tests import layout, settings
 
@@ -186,7 +186,7 @@ def test_done_pressed_while_a_renames_save_is_out_goes_first(page, wiki):
     page.locator("#page-rename-dialog").get_by_role("button", name="Rename").click()
     wait_until(page, lambda: len(saves) == 1, settled=False)
     page.keyboard.press("Control+s")
-    expect(page.locator("#editor-textarea")).to_have_js_property("readOnly", True)
+    markdown_field(page).expect_read_only()
     saves[0].continue_()
     wait_until(page, lambda: len(saves) == 2, settled=False)
     assert is_done(saves[1].request)
@@ -220,7 +220,7 @@ def test_back_to_the_editor_after_a_rename_or_delete_loads_what_is_there(page, w
     dialog = page.locator(f"#page-{name.lower()}-dialog")
     with page.expect_response(f"**/{name.lower()}/main/notes"):
         dialog.get_by_role("button", name=name).click()
-    expect(page.locator("#editor-textarea")).to_have_js_property("readOnly", True)
+    markdown_field(page).expect_read_only()
     dialog.get_by_role("button", name="Cancel").click()
     expect(page.locator("#editor-note")).to_contain_text("reload the page")
     with page.expect_event("load"):
