@@ -26,6 +26,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
@@ -488,8 +489,8 @@ func (ac *Access) sweepShares(s *people.Settings, start bool) (int, error) {
 
 // EndAllShares ends every link by taking their file away, synced, one that
 // can't be read too, and says how many there were (-1: it couldn't be read;
-// 0 without a file). An error names the file, .zone/share-links: links may
-// be left in it.
+// 0 without a file); the number is logged, the error the caller's. An error
+// names the file, .zone/share-links: links may be left in it.
 func (ac *Access) EndAllShares() (int, error) {
 	if ac.noShares() {
 		return 0, nil
@@ -504,5 +505,10 @@ func (ac *Access) EndAllShares() (int, error) {
 		return 0, fmt.Errorf("%s/share-links can't be removed: %w", people.StateDirName, atomicfile.WithoutPath(err))
 	}
 	ac.sharesSwept(unswept...)
+	if n < 0 {
+		oplog.Logf("every share link ended; how many isn't known, as their file couldn't be read: %v", err)
+	} else {
+		oplog.Logf("every share link ended: %d", n)
+	}
 	return n, nil
 }

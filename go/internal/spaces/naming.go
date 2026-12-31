@@ -141,16 +141,18 @@ func mainUnread(s *people.Settings) string {
 
 // endAccessFromBefore: every user's connection and every admin's link
 // ended (EndGoneUsersGrants, EndFormerAdminsLinks, against settings
-// without a user), whoever they were: they are from a time the wiki had
-// users, and one kept would open for a user named the same now. Asked
-// before the first users take effect, by the naming at a reload and
-// ReadyForFirstUser. An error says that some may be left.
+// without a user), and every share link (EndAllShares), whoever they were:
+// they are from a time the wiki had users, and one kept would open for a
+// user named the same now, or on their right. Asked before the first users
+// take effect, by the naming at a reload and ReadyForFirstUser. An error
+// says that some may be left.
 func (sps *Spaces) endAccessFromBefore() error {
 	none, err := people.LoadSettings(nil) // an empty file's: no user
 	if err != nil {
 		return err
 	}
-	return errors.Join(sps.EndFormerAdminsLinks(nil, none), sps.EndGoneUsersGrants(nil, none))
+	_, sharesErr := sps.EndAllShares()
+	return errors.Join(sps.EndFormerAdminsLinks(nil, none), sps.EndGoneUsersGrants(nil, none), sharesErr)
 }
 
 // nameAtReload: a reload whose settings s bring a wiki not named yet

@@ -33,8 +33,8 @@ func userAddLostStarted(t *testing.T, dir, text string) *wiki.Wiki {
 }
 
 // userAddLostWiki: the folder of a wiki named by its start with the admin
-// alice, her connection and an invite she made in it, which then lost its
-// settings file.
+// alice, her connection, an invite and a share link she made in it, which
+// then lost its settings file.
 func userAddLostWiki(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -43,6 +43,10 @@ func userAddLostWiki(t *testing.T) string {
 		t.Fatal(err)
 	}
 	if _, err := wk.Spaces.MakeLink(wk.Store.Settings(), "invite", "carol", people.RoleEditor, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	link := `[{"id": "S", "hash": "` + people.HashToken("s") + `", "target": "main/p", "folder": false, "by": "alice", "made": "2026-05-04T12:00:00Z", "until": "2026-08-02T12:00:00Z", "moving": false}]`
+	if err := os.WriteFile(filepath.Join(dir, ".zone", "share-links"), []byte(link), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	wk.Settle()
@@ -75,13 +79,17 @@ func userAddLostText(t *testing.T, dir, rel string) string {
 }
 
 // userAddLostEnds: zonewiki user add on the named wiki in dir, which lost
-// its settings, ends the connection and the admin link from before: the
-// next start, which takes alice for the user she always was, finds
-// neither.
+// its settings, ends the connection, the admin link and the share link
+// from before: the next start, which takes alice for the user she always
+// was, finds none (the share link looked for before it, as it ends them
+// all where they are off).
 func userAddLostEnds(t *testing.T, dir string) {
 	t.Helper()
 	if code, _, errs := userAddLostAdd(t, dir, "alice"); code != 0 {
 		t.Fatalf("user add: %d %s", code, errs)
+	}
+	if got := userAddLostText(t, dir, ".zone/share-links"); got != "(none)" {
+		t.Errorf("share links left: %s", got)
 	}
 	wk := userAddLostStarted(t, dir, userAddLostText(t, dir, people.ConfigName()))
 	if wk.Store.Settings().Users["alice"] == nil {

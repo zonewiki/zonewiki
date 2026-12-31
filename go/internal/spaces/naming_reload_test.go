@@ -190,6 +190,9 @@ func TestNamingAtReloadRefused(t *testing.T) {
 			[]string{"ends every connection and admin link"}},
 		"the links can't be read": {func(t *testing.T, wk *spacesTestWiki) { namingReloadFolderAt(t, wk.linksPath()) },
 			[]string{"ends every connection and admin link"}},
+		"the share links can't be ended": {func(t *testing.T, wk *spacesTestWiki) {
+			namingReloadFolderAt(t, filepath.Join(wk.StatePath("share-links"), "in it"))
+		}, []string{"ends every connection and admin link", ".zone/share-links"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

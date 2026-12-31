@@ -3,6 +3,7 @@ package spaces
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -12,7 +13,7 @@ import (
 
 // What ends before a wiki's first users take effect: every connection and
 // every admin's link, though who made them is a user and an admin of the
-// settings in effect; the host's own link stays. A file that can't be
+// settings in effect, and every share link; the host's own link stays. A file that can't be
 // read is an error, not "none there".
 func TestNamedAccessFromBeforeEndsWhole(t *testing.T) {
 	t.Parallel()
@@ -25,7 +26,24 @@ func TestNamedAccessFromBeforeEndsWhole(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	shares := wk.StatePath("share-links")
+	link := `[{"id": "S", "hash": "` + people.HashToken("s") + `", "target": "main/p", "folder": false, "by": "alice", "made": "2026-05-04T12:00:00Z", "until": "2026-08-02T12:00:00Z", "moving": false}]`
+	if err := os.WriteFile(shares, []byte(link), 0o600); err != nil { // by hand: the main space has no list yet
+		t.Fatal(err)
+	}
 	if err := wk.endAccessFromBefore(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(shares); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the share links' file is left: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(shares, "in it"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.endAccessFromBefore(); err == nil {
+		t.Error("share links that can't be ended: no error")
+	}
+	if err := os.RemoveAll(shares); err != nil {
 		t.Fatal(err)
 	}
 	if grants, err := wk.Access.ReadGrants(); len(grants) != 0 || err != nil {
