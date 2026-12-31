@@ -94,6 +94,19 @@ func usersGit(t *testing.T, word, then string) {
 // usersGitFails: what a failing git does (usersGit).
 const usersGitFails = "echo 'fatal: failing on purpose' >&2; exit 128"
 
+// usersPacksAsked: the repository made one that names another folder for
+// its objects (a linked worktree's commondir), so that git is asked where
+// its packs are, and does then (usersGit).
+func usersPacksAsked(then string) func(t *testing.T, dir string) {
+	return func(t *testing.T, dir string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, ".git", "commondir"), []byte(".\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		usersGit(t, "--git-path", then)
+	}
+}
+
 // A user's commit is found on a branch and where no ref reaches it, one
 // of a leaf's too; a history of Zonewiki's own commits, and a folder
 // without a history, name no one.
@@ -124,7 +137,7 @@ func TestUserInHistoryRefusesWhatItCantRead(t *testing.T) {
 		return func(t *testing.T, _ string) { usersGit(t, word, then) }
 	}
 	for name, spoil := range map[string]func(t *testing.T, dir string){
-		"the objects' folder not told":    git("--git-path", usersGitFails),
+		"the objects' folder not told":    usersPacksAsked(usersGitFails),
 		"the branches not read":           git("--all", usersGitFails),
 		"the objects not listed":          git("cat-file", usersGitFails),
 		"an object passed over in a word": git("cat-file", "echo 'error: index file is too small' >&2; exit 0"),
@@ -208,8 +221,13 @@ func TestMendPackIndexRefusesWhatItCantIndex(t *testing.T) {
 	}{
 		"cut short":             {func(t *testing.T, dir string) { usersCutPack(t, usersLonePack(t, dir, false)+".pack") }, "restore the repository from a backup"},
 		"a repack's, cut":       {func(t *testing.T, dir string) { usersCutPack(t, usersLonePack(t, dir, true)+".pack") }, ""},
-		"no objects' folder":    {lone("--git-path", usersGitFails), "can't find the wiki's objects"},
-		"no packs' folder told": {lone("--git-path", "exit 0"), "can't find the wiki's objects"},
+		"no objects' folder":    {usersPacksAsked(usersGitFails), "can't find the wiki's objects"},
+		"no packs' folder told": {usersPacksAsked("exit 0"), "can't find the wiki's objects"},
+		"a .git emptied": {func(t *testing.T, dir string) {
+			if err := errors.Join(os.RemoveAll(filepath.Join(dir, ".git")), os.Mkdir(filepath.Join(dir, ".git"), 0o777)); err != nil {
+				t.Fatal(err)
+			}
+		}, "can't find the wiki's objects"},
 		"a packs' folder that is none": {func(t *testing.T, dir string) {
 			if err := errors.Join(os.RemoveAll(usersPacks(dir)), os.WriteFile(usersPacks(dir), nil, 0o666)); err != nil {
 				t.Fatal(err)

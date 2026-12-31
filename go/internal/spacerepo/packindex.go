@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -50,17 +51,9 @@ func (r Repo) MendPackIndex() error {
 // interrupted gc's tmp_pack_*, a stray file), which git calls garbage too,
 // is no error.
 func (r Repo) lostPackIndex(git []string, mend bool) error {
-	got := r.RunGit(append(git, "rev-parse", "--git-path", "objects/pack")...)
-	dir := strings.TrimSpace(got.Stdout)
-	if got.Code != 0 || dir == "" {
-		return fmt.Errorf("git can't find the wiki's objects, to see whether its history had users: %s", strings.TrimSpace(got.Stderr))
-	}
-	if !filepath.IsAbs(dir) {
-		dir = filepath.Join(r.Dir, dir)
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("the wiki's history can't be read, to see whether it had users: %v", err)
+	dir, entries, err := r.packs(git)
+	if err != nil {
+		return err
 	}
 	for _, e := range entries {
 		base, ok := strings.CutSuffix(e.Name(), ".pack")
@@ -72,6 +65,36 @@ func (r Repo) lostPackIndex(git []string, mend bool) error {
 		}
 	}
 	return nil
+}
+
+// packs: the packs' folder of the repository and what is in it. Where .git
+// is a folder and no linked worktree's (commondir) it is .git/objects/pack,
+// as git would say, so a start runs no git for it in each space's. Else, and
+// where that isn't there (an empty .git, a mount point's), git is asked,
+// whose failure is an error; a folder missing where git says it is, is empty.
+func (r Repo) packs(git []string) (dir string, entries []os.DirEntry, err error) {
+	at := gitFolderIn(r.Dir)
+	fi, err := os.Lstat(at)
+	_, linked := os.Lstat(filepath.Join(at, "commondir"))
+	if err == nil && fi.IsDir() && errors.Is(linked, fs.ErrNotExist) {
+		dir = filepath.Join(at, "objects", "pack")
+		if entries, err = os.ReadDir(dir); err == nil {
+			return dir, entries, nil
+		}
+	}
+	got := r.RunGit(append(git, "rev-parse", "--git-path", "objects/pack")...)
+	dir = strings.TrimSpace(got.Stdout)
+	if got.Code != 0 || dir == "" {
+		return "", nil, fmt.Errorf("git can't find the wiki's objects, to see whether its history had users: %s", strings.TrimSpace(got.Stderr))
+	}
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(r.Dir, dir)
+	}
+	entries, err = os.ReadDir(dir)
+	if err != nil && !os.IsNotExist(err) {
+		return "", nil, fmt.Errorf("the wiki's history can't be read, to see whether it had users: %v", err)
+	}
+	return dir, entries, nil
 }
 
 // lonePack: lostPackIndex of one pack without its index, base.pack in the
