@@ -29,9 +29,9 @@ func TestAPrivateTaskWithANameOnItStaysInItsUsersMyTasks(t *testing.T) {
 // says who writes in its space (WritersSaid), as its readers still see it.
 func TestATaskIsGivenToWhoWritesInItsSpace(t *testing.T) {
 	cn := spacesWiki(t)
-	accesstest.WriteSpace(t, cn.Access, "x", "members = frank:owns, alice:reads, bob:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "x", "title = The orchard\nmembers = frank:owns, alice:reads, bob:writes\n")
 	accesstest.WriteSpace(t, cn.Access, place.MainSpaceFile, "members = everyone:reads, alice:writes, frank:writes\n")
-	owner, label := taskmodel.SpaceOwner("x"), cn.Access.SpaceLabel(access.SpacePlace("x"))
+	owner, label := taskmodel.SpaceOwner("x"), "The orchard" // as the page calls it (MarkLabel), without its name
 	for who, gone := range map[string]bool{"alice": true, "bob": false, "frank": false, "dana": true} {
 		if got := cn.AssigneeGone(&access.Task{Owner: owner, List: "todo", Assignee: who}); got != gone {
 			t.Errorf("a task of x given to %s counts as no one's: %v, want %v", who, got, gone)

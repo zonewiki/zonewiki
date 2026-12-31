@@ -341,7 +341,8 @@ func (tk *Tasks) ApplyAssignee(user access.Asker, t *access.Task, data jsonobj.O
 // givenRefused: why user can't give the shared task t to name, nil when
 // they can: a task is given only to one who writes in its list's space
 // (WritesIn: anyone else wouldn't see it, or couldn't change it), the
-// space said by its label, as user, who sees the list, knows it. Who name
+// space said by its label, as user, who sees the list, knows it and their
+// page calls it (MarkLabel). Who name
 // is there, the label and that user sees the space are of one set of
 // settings (UnderOneSet); one who doesn't (any more) is told neither.
 func (tk *Tasks) givenRefused(user access.Asker, t *access.Task, name string) (err error) {
@@ -353,9 +354,9 @@ func (tk *Tasks) givenRefused(user access.Asker, t *access.Task, name string) (e
 		case tk.WritesIn(s, p, name):
 			err = nil
 		case len(tk.SeersAmong(s, p, []string{name})) > 0:
-			err = refusal.Refuse(MsgTaskAssigneeReads, name, tk.SpaceLabel(p), t.List)
+			err = refusal.Refuse(MsgTaskAssigneeReads, name, tk.MarkLabel(p, user), t.List)
 		default:
-			err = refusal.Refuse(MsgTaskAssigneeNotInGroup, name, tk.SpaceLabel(p), t.List)
+			err = refusal.Refuse(MsgTaskAssigneeNotInGroup, name, tk.MarkLabel(p, user), t.List)
 		}
 	})
 	return err
