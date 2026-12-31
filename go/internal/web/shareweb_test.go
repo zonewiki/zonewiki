@@ -7,8 +7,11 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/plaintest"
+	"zonewiki/internal/slots"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -164,7 +167,8 @@ func TestAShareEndedDuringItsRenderShowsNothing(t *testing.T) {
 }
 
 // Only so many pages are worked out at once, one link's at most half of them;
-// one more waits, and stops waiting once its caller has gone.
+// one more waits, and stops waiting once its caller has gone or its time is
+// up. A token too long to be one waits for nothing.
 func TestSharePagesTakeTurns(t *testing.T) {
 	t.Parallel()
 	wk, sv := shareWebWiki(t)
@@ -207,4 +211,28 @@ func TestSharePagesTakeTurns(t *testing.T) {
 			t.Fatalf("after them: %d", w.Code)
 		}
 	}
+	synctest.Test(t, func(t *testing.T) { // every slot taken, and none given back
+		sv.shareSlots = slots.New(shareSlotsAll)
+		for _, user := range []string{"a", "a", "b", "b"} {
+			if _, ok := sv.shareSlots.Take(user); !ok {
+				t.Fatal("no slot")
+			}
+		}
+		for _, c := range []struct {
+			token  string
+			status int
+			after  time.Duration
+		}{
+			{other, http.StatusServiceUnavailable, shareWait},
+			{"x", http.StatusServiceUnavailable, shareWait}, // a wrong one is told by nothing
+			{strings.Repeat("a", shareTokenMax+1), http.StatusNotFound, 0},
+		} {
+			r, w, began := httptest.NewRequest("GET", "/share/x", nil), httptest.NewRecorder(), time.Now()
+			r.SetPathValue("token", c.token)
+			sv.byShare(sv.sharePage)(w, r)
+			if took := time.Since(began); w.Code != c.status || took != c.after {
+				t.Errorf("no slot free, %.10s: %d after %v, want %d after %v", c.token, w.Code, took, c.status, c.after)
+			}
+		}
+	})
 }

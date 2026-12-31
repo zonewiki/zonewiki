@@ -20,6 +20,10 @@ const shareDoor = "internal/web/shareweb.go"
 // shareDoorAsks: all of the wiki that file asks.
 var shareDoorAsks = regexp.MustCompile(`^sv\.wk\.(Pages\.OpenShare|Store\.Settings|Store\.Cfg\.ShareLinks)\b`)
 
+// shareDoorServer: all of the server that file asks: the wiki (then
+// shareDoorAsks), and what is its own.
+var shareDoorServer = regexp.MustCompile(`^sv(\.wk\b|\.byShare\b|\.share[A-Z]| \*Server\))`)
+
 // shareDoorNever: what it doesn't name, and why.
 var shareDoorNever = map[string]string{
 	"newReq": "asks as the request's session", "userOf": "asks as the request's session", "AsUser": "asks as a user",
@@ -84,6 +88,12 @@ func shareFaults(t *testing.T, path, text string) (faults []string, routes int) 
 				faults = append(faults, path+": it asks the wiki "+line)
 			}
 		}
+		for _, at := range regexp.MustCompile(`\bsv\b`).FindAllStringIndex(code.String(), -1) {
+			if rest := code.String()[at[0]:]; !shareDoorServer.MatchString(rest) {
+				line, _, _ := strings.Cut(rest, "\n")
+				faults = append(faults, path+": it asks the server "+line)
+			}
+		}
 	}
 	return faults, routes
 }
@@ -130,7 +140,7 @@ func TestAShareLinksDoorElsewhereIsFound(t *testing.T) {
 	for _, c := range []struct {
 		path, body, fault string // "": none
 	}{
-		{shareDoor, `mux.HandleFunc("GET /share/{token}", sv.byShare(sv.x))`, ""},
+		{shareDoor, `mux.HandleFunc("GET /share/{token}", sv.byShare(sv.sharePage))`, ""},
 		{shareDoor, `mux.HandleFunc("GET /share/{token}", sv.x)`, "byShare"},
 		{shareDoor, `mux.HandleFunc("GET /pages", sv.byShare(sv.x))`, "no others"},
 		{shareDoor, `sv.wk.Pages.OpenShare(ctx, token, rest, host)`, ""},
@@ -140,6 +150,9 @@ func TestAShareLinksDoorElsewhereIsFound(t *testing.T) {
 		{shareDoor, `wk := sv.wk`, "asks the wiki"},
 		{shareDoor, `x := sv.wk.Pages`, "asks the wiki"},
 		{shareDoor, `rq := sv.newReq(r)`, "newReq"},
+		{shareDoor, `sv.pageText(w, r)`, "asks the server"},
+		{shareDoor, `s := sv`, "asks the server"},
+		{shareDoor, `free, err := sv.shareSlots.Wait(ctx, token)`, ""},
 		{shareDoor, `serverError(w, r, err)`, "logs the address"},
 		{shareDoor, `x := ac.PagesAround(p)`, "PagesAround"},
 		{other, `mux.HandleFunc("GET /share/{token}/x", sv.byShare(sv.x))`, "no others"},
