@@ -49,7 +49,9 @@ type FileWrites struct {
 	// FilesFirst: the files are written before the task files (tasksAndFiles).
 	FilesFirst bool
 	// Folder: the folder the landing moves, with its pages, and its new name
-	// ("": none), for the share links to it and to what is below (liftShares).
+	// ("": none), for the share links to it and to what is below (liftShares):
+	// a landing that moves a folder and leaves this out leaves the link to it
+	// open on the old name, for whatever page is made there next.
 	Folder [2]string
 }
 

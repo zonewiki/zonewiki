@@ -52,7 +52,7 @@ func (sh *Shared) liftShares(writes []storage.Write, folder [2]string) (sharesLi
 	}
 	links, err := sh.LiftShares(pages, folder[0])
 	if err != nil {
-		oplog.Logf("a deletion or move is refused, the share links can't be changed: %v", err)
+		oplog.Logf("a deletion or move is refused, the share links can't be changed (where .zone/share-links is damaged, taking it away ends every link and mends that): %v", err)
 		return sharesLifted{}, refusal.Refuse(msgSharesNotChanged)
 	}
 	lifted := sharesLifted{links: links, names: map[string]string{}}
