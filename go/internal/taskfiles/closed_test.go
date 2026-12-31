@@ -296,6 +296,20 @@ func TestIdleArchivesAreForgotten(t *testing.T) {
 	if got := ids(tasksRead(f.ClosedInYear(asker.User(""), "2025"))); !reflect.DeepEqual(got, []string{"c2"}) {
 		t.Errorf("read again: %v", got)
 	}
+	// A write parses no file, and forgets them too.
+	f.parsed.Lock()
+	for rel, file := range f.parsed.files {
+		file.used = file.used.Add(-archiveKept - time.Minute)
+		f.parsed.files[rel] = file
+	}
+	f.parsed.Unlock()
+	f.one(t, "", "o1", "Retitle", func(active, closed []*Task) ([]*Task, []*Task) {
+		active[0].Title = "Another"
+		return active, closed
+	})
+	if got := kept(); !reflect.DeepEqual(got, []string{"closed.json", "tasks.json"}) {
+		t.Errorf("kept after a write, the archive idle: %v", got)
+	}
 }
 
 // An archive is an earlier month's closed file, not this month's nor an

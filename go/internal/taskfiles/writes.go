@@ -986,6 +986,7 @@ func (s *Store) settleParsed(tl *taskLanding, d storage.Landed, err error) {
 		}
 		s.keep(rel, parsedFile{at: at, tasks: kept, ok: true, used: time.Now()})
 	}
+	s.forgetOldArchives(time.Now())
 }
 
 // WriteOpenLocked writes the open tasks (each into its owner's file),

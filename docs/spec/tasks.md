@@ -3285,7 +3285,7 @@ A link in the place of a list's folder is refused for the same writes of all tas
 What goes over every task file (`Files`) stops the same way, before it writes, where a lists folder or a list's own folder (its archives) can't be listed: a list's or a tag's rename; an export (`ReadAllStrict`) is refused too (Export tasks), never a file without that folder's tasks; a page's rename, done before its tasks' links, re-points those it can read and says links were left (`LinksLeft`); the search and a page's task chips go without that folder's tasks, as the views do (`TaskRecords`, logged once per change of the files).
 A write of a task outside that folder (the Inbox's file, another place's) goes on, and the views show the tasks of the files they can read, its lists' not among them; the log names the folder, once while it stays so (`saidUnlisted`).
 
-**An archive nobody read for ten minutes is no longer kept parsed** (`archiveKept`, `forgetOldArchives`); the open tasks and this month's closed ones stay.
+**An archive nobody read for ten minutes is no longer kept parsed** (`archiveKept`, `forgetOldArchives`: looked for when a file is parsed and after each write); the open tasks and this month's closed ones stay.
 The Closed link's number is counted by looking at what is parsed, without a copy of the year's tasks (`CountClosedInYear`, `lookAt`), and so are the closed tasks with news for a page's user (`RecentClosed`).
 
 **The counts are kept per user until the files change** (`KeptCountsFor`, called in `go/internal/web/tasksembed.go`, `Store.Stamp`): the Tasks links' counts, which every page view shows and every open page asks for once a minute, and the list switcher's, by place.

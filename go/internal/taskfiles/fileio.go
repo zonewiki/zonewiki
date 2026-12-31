@@ -100,7 +100,9 @@ func (s *Store) keep(rel string, f parsedFile) {
 }
 
 // forgetOldArchives drops the archives nobody read for archiveKept (with
-// s.parsed locked; when a file is parsed, which is when the cache grows).
+// s.parsed locked): when a file is parsed, which is when the cache grows, and
+// after a write, which parses none, as the files it changed are kept as
+// written: a wiki changed only through Zonewiki would keep them for good.
 func (s *Store) forgetOldArchives(now time.Time) {
 	for rel, f := range s.parsed.files {
 		if archiveNameRE.MatchString(path.Base(rel)) && now.Sub(f.used) > archiveKept {
