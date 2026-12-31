@@ -760,6 +760,47 @@ def test_back_from_the_cache_a_swap_and_merge_by_hands_hash():
                    "merged": {"text": "# B\n\nalice\nmore\n", "asked": "hm", "went": ["/page/main/p"]}}
 
 
+def test_back_from_the_cache_after_a_dialogs_post_text_is_saved_again():
+    """Rename or Delete from the page's dialog, then Back: what is typed then
+    is saved, asked about on closing and kept as a copy when the save fails.
+    Not while Done's save is still out: its answer goes on to the page."""
+    got = editsync_run("""
+      const e = copyEditor({ text: 'a\\n' });
+      e.s.leaving(true);
+      e.s.leave();
+      e.s.shown(false);
+      const out = { gone: e.s.isLeaving() };
+      e.answers.push(answer(200, { file_hash: 'h1' }));
+      e.s.shown(true);
+      await settle();
+      e.surf.type('a b\\n');
+      out.back = { ro: e.surf.ro, unconfirmed: e.s.unconfirmed() };
+      e.answers.push(answer(200, { file_hash: 'h2' }));
+      e.clock.fire(SAVE_AFTER);
+      await settle(); await settle();
+      out.saved = Object.fromEntries(e.sent.at(-1)?.save || []).content ?? null;
+      e.surf.type('a b c\\n');
+      e.answers.push('throw');
+      e.s.leave();
+      await settle(); await settle();
+      out.kept = e.copies().map(c => c.text);
+      const d = editsyncEditor();
+      const slow = later();
+      d.surf.type('done\\n');
+      d.answers.push(slow.promise);
+      const done = d.s.finish();
+      await settle();
+      d.s.shown(true);
+      out.doneOut = [d.surf.ro, d.s.isLeaving()];
+      slow.resolve(editsyncDone());
+      await done;
+      out.went = d.ui.went;
+      return out;
+    """)
+    assert got == {"gone": True, "back": {"ro": False, "unconfirmed": True}, "saved": "a b\n", "kept": ["a b c\n"],
+                   "doneOut": [True, True], "went": ["/page/main/p"]}
+
+
 def test_a_failed_request_changes_nothing():
     """R8: a save that throws or is refused (not 409) leaves the hash, the
     dot and what was saved; its retry is set (Saving fails). A poll

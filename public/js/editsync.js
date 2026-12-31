@@ -121,9 +121,6 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
   // Done's save (or a link's) out, not answered yet: leaving meanwhile
   // still saves a text not confirmed saved (leave).
   let posting = false;
-  // Done's save (or a link's) was made and the page goes: shown again from
-  // the back/forward cache, the editor is usable again (shown).
-  let doneSaved = false;
   // The conflict banner is up.
   let sectionConflict = false;
 
@@ -1025,7 +1022,6 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     if (got?.ok) {
       // Its text and hash are what the editor saves from if it is shown again.
       saved(got.body, sent);
-      doneSaved = true;
       ui.go(to);
       return;
     }
@@ -1054,11 +1050,11 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     },
     autoSave,
     poll: takeLive,
-    // Back from the back/forward cache: usable again after a saved Done,
-    // asked again.
+    // Back from the back/forward cache: usable again after a saved Done or
+    // a dialog's post (Done's save still out goes on), asked again.
     shown(persisted) {
-      if (persisted && doneSaved) {
-        doneSaved = formSubmitting = false;
+      if (persisted && !posting) {
+        formSubmitting = false;
         surface().setReadOnly(sectionConflict);
       }
       if (persisted && page.canPoll) { leftEditor = false; takeLive(); }
