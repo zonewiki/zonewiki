@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
@@ -181,6 +182,43 @@ func TestAHistoryGitCantGiveIsLogged(t *testing.T) {
 	}
 	if strings.Count(said, "failing on purpose") != 1 || strings.Contains(said, "bob") {
 		t.Errorf("logged: %q", said)
+	}
+}
+
+// A watch begun in the hour that comes twice as summer time ends: a page's
+// changes are told from its start on, by when each was made, not by the
+// clock's reading, which was the same an hour before (02:20, 02:30 and
+// 02:50 in Vienna, the last of them the first one made).
+func TestNewsInTheHourThatComesTwiceStartAtTheWatch(t *testing.T) {
+	newsOnDiskOnly(t, "commits dated by hand, which only a git repository has")
+	t.Parallel()
+	wk := testNews(t, nil)
+	newsWithUsers(t, wk, "alice", "bob")
+	vienna, err := time.LoadLocation("Europe/Vienna")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := *wk.Current.Load()
+	s.Zone = vienna
+	wk.Current.Store(&s)
+	page := filepath.Join(wk.Cfg.Data, place.MainSpaceName, "p.md")
+	for _, at := range []string{"2026-10-25T00:50:00Z", "2026-10-25T01:20:00Z", "2026-10-25T01:30:00Z"} {
+		if err := os.WriteFile(page, []byte("# P\n\n"+at+"\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		for _, args := range [][]string{{"add", "p.md"}, {"commit", "-q", "-m", at}} {
+			cmd := exec.Command("git", args...) // GitIn's takes no date
+			cmd.Dir = filepath.Dir(page)
+			cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=bob", "GIT_AUTHOR_EMAIL=bob@zone", "GIT_COMMITTER_NAME=Zonewiki",
+				"GIT_COMMITTER_EMAIL=zone@zone", "GIT_AUTHOR_DATE="+at, "GIT_COMMITTER_DATE="+at)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %v\n%s", args, err, out)
+			}
+		}
+	}
+	w := shared.Watched{Watch: map[string]int64{"main/p": time.Date(2026, 10, 25, 1, 10, 0, 0, time.UTC).Unix()}}
+	if n, by, base := changesSince(w, wk.News, access.AsUser("alice"), "main/p"); n != 2 || by != "bob" || base == "" {
+		t.Errorf("news of the page: %d by %q since %q, want 2 by bob since the one before the watch", n, by, base)
 	}
 }
 

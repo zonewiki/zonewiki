@@ -70,7 +70,7 @@ func pageVersions(ctx context.Context, h storage.History, before, rel string, ma
 func pageVersionOf(c storage.Change, rel string, zone *time.Location, ago func(time.Time) string, author func(string) string) pageVersion {
 	v := pageVersion{GitEntry: history.GitEntry{Sha: storage.VersionAt{ID: c.ID}, Date: c.AuthorAt.Format("2006-01-02"),
 		Rel: ago(c.AuthorAt), Time: c.AuthorAt.In(zone).Format("2006-01-02 15:04"),
-		Msg: history.Subject(c.Message), Author: author(c.Author), Email: c.Email,
+		Msg: history.Subject(c.Message), Author: author(c.Author), Email: c.Email, At: c.At.Unix(),
 		CommitMark: history.CommitMarkOfMessage(c.Message), Path: rel}, files: pageFiles(c)}
 	if len(c.Parents) > 1 {
 		return v

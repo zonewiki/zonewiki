@@ -467,6 +467,7 @@ type GitEntry struct {
 	Sha                          storage.VersionAt // shown bare at a page's doors (Sha.ID): the page names its store
 	Date, Rel, Time, Msg, Author string
 	Email                        string `json:"-"` // the author's address, for WrittenFor alone
+	At                           int64  `json:"-"` // when it was committed (unix seconds), as LogEntry.At
 	CommitMark                          // whether an assistant wrote it, which, and where its text is from
 	Added, Deleted               int
 	Path                         string

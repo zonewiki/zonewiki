@@ -170,10 +170,8 @@ func changesSince(w shared.Watched, nw *News, user access.Asker, slug string) (n
 		if !nw.CanSeeInHistory(user, e.Path) {
 			break
 		}
-		// The commit seen, or one from before the watch (a log's time is
-		// to the minute: a change within the watch's minute is told).
-		at, err := time.ParseInLocation("2006-01-02 15:04", e.Time, nw.Zone())
-		if (seen.Sha != "" && string(e.Sha.ID) == seen.Sha) || (err == nil && at.Unix()+59 < max(since, seen.At)) {
+		// The commit seen, or one from before it or the watch (Newer's times).
+		if (seen.Sha != "" && string(e.Sha.ID) == seen.Sha) || e.At < max(since, seen.At) {
 			base = string(e.Sha.ID)
 			break
 		}

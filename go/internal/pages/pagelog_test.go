@@ -142,7 +142,7 @@ func pageLogFileLog(t *testing.T, cn *Pages, before, rel string, n int) []histor
 		args = append(args, "-n", strconv.Itoa(n))
 	}
 	args = append(args, "-z", "--raw", "--numstat", "--date=format-local:%Y-%m-%d %H:%M",
-		"--format=\x1e%H\x1f%as\x1f%ar\x1f%ad\x1f%an\x1f%ae\x1f"+history.MarkFormat+"\x1f%s", from, "--", strings.TrimPrefix(rel, layouttest.Main+"/"))
+		"--format=\x1e%H\x1f%as\x1f%ar\x1f%ad\x1f%an\x1f%ae\x1f"+history.MarkFormat+"\x1f%ct\x1f%s", from, "--", strings.TrimPrefix(rel, layouttest.Main+"/"))
 	cmd := exec.Command("git", args...)
 	cmd.Dir, cmd.Env = filepath.Join(cn.Cfg.Data, layouttest.Main), append(os.Environ(), "TZ="+cn.Settings().Timezone)
 	out, err := cmd.Output()
@@ -151,12 +151,16 @@ func pageLogFileLog(t *testing.T, cn *Pages, before, rel string, n int) []histor
 	}
 	var entries []history.GitEntry
 	for _, record := range history.LogRecords(string(out)) {
-		parts := strings.SplitN(record.Head, "\x1f", 12)
-		if len(parts) != 12 {
+		parts := strings.SplitN(record.Head, "\x1f", 13)
+		if len(parts) != 13 {
 			continue
 		}
-		e := history.GitEntry{Sha: storage.VersionAt{Store: layouttest.Main, ID: storage.Version(parts[0])}, Date: parts[1], Rel: parts[2], Time: parts[3], Author: cn.CommitAuthor(parts[4]), Email: parts[5],
-			Msg: parts[11], CommitMark: history.CommitMarkOf(parts[6], parts[7], parts[8], parts[9], parts[10]), Path: rel}
+		at, err := strconv.ParseInt(parts[11], 10, 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e := history.GitEntry{Sha: storage.VersionAt{Store: layouttest.Main, ID: storage.Version(parts[0])}, Date: parts[1], Rel: parts[2], Time: parts[3], Author: cn.CommitAuthor(parts[4]), Email: parts[5], At: at,
+			Msg: parts[12], CommitMark: history.CommitMarkOf(parts[6], parts[7], parts[8], parts[9], parts[10]), Path: rel}
 		// --raw: ":100644 100644 <sha> <sha> M" and the name, a field each
 		// (A: the commit made the file, D: took it away); --numstat: "added\tdeleted\tname".
 		for i := 0; i < len(record.Fields); i++ {
