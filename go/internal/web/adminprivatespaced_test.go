@@ -9,7 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -184,6 +186,39 @@ func TestAdminRemovalFailedSaysWhatHasEnded(t *testing.T) {
 	}
 	if sv.wk.Store.Settings().Users["carol"] == nil {
 		t.Error("carol is removed")
+	}
+}
+
+// A removal whose save a wrong value elsewhere in the settings file refuses
+// (saved by hand, not in effect) ends nothing first: carol's connection and
+// her link stay, she isn't noted as removed, and the answer names the value.
+func TestAdminRemovalRefusedByTheFileEndsNothing(t *testing.T) {
+	t.Parallel()
+	sv := removalWiki(t)
+	inviteCarol(t, sv)
+	if _, _, err := sv.wk.Access.NewGrant("carol", "C", people.HashToken("c"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	path := sv.wk.Store.StatePath("config")
+	text, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := settingsfile.Write(path, strings.Replace(string(text), "[user bob]\n", "[user bob]\nrole = boss\n", 1)); err != nil {
+		t.Fatal(err)
+	}
+	w := removeCarol(sv)
+	if b := w.Body.String(); w.Code != http.StatusConflict || !strings.Contains(b, "boss") || strings.Contains(b, "already ended") {
+		t.Errorf("%d, want 409 naming the wrong value, nothing ended: %.300s", w.Code, b)
+	}
+	if left, err := sv.wk.Access.ReadGrants(); err != nil || len(left) != 1 {
+		t.Errorf("connections left: %v, %v", left, err)
+	}
+	if left, err := sv.wk.Spaces.ReadLinks(); err != nil || len(left) != 1 {
+		t.Errorf("links left: %v, %v", left, err)
+	}
+	if _, err := os.Lstat(sv.wk.Store.StatePath("removed-users")); !os.IsNotExist(err) {
+		t.Errorf("carol is noted as removed: %v", err)
 	}
 }
 

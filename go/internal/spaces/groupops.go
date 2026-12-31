@@ -479,12 +479,14 @@ func (sps *Spaces) RemoveGroupOp(user access.Asker, group, id string) error {
 // their name off the owners of every group, as a user who is removed owns
 // nothing, and whoever is added by that name later doesn't either. The
 // owners are read once the section is gone: an error in it would hide them
-// (SettingsOf), and goes with it.
+// (SettingsOf), and goes with it. An error where the settings that leaves
+// can't be saved (settingsMade), so whoever removes them asks before anything
+// of theirs is ended.
 // Open to the doors for the admin page and the commands, which edit the
 // file's text with it.
 //
 //zone:door
-func RemoveUserInFile(f *settingsfile.File, user string) {
+func RemoveUserInFile(f *settingsfile.File, user string) error {
 	f.RemoveUser(user)
 	s := SettingsOf(f.Text())
 	for _, g := range tasksyntax.SortedKeys(s.Owners) {
@@ -492,4 +494,6 @@ func RemoveUserInFile(f *settingsfile.File, user string) {
 			SetOwners(f, g, slices.DeleteFunc(slices.Clone(owners), func(o string) bool { return o == user }))
 		}
 	}
+	_, err := settingsMade(f)
+	return err
 }

@@ -383,7 +383,7 @@ Once the wiki has an admin (not disabled),
 a change that would leave it without one is refused,
 whether it removes,
 demotes or disables the last ("that leaves the wiki without an admin. Make another user admin first": `KeepsAdmin`, in `SaveConfig`, so every command keeps to it).
-`user remove` asks it first, so a removal refused for this ends nothing of the user's: their open link and their assistants' connections stay, and their name isn't noted as a removed user's.
+`user remove` and the Users tab's Remove ask it, and whether the file has an error left elsewhere, first (`RemoveUserInFile`), so a removal refused for either ends nothing of the user's: their open link and their assistants' connections stay, and their name isn't noted as a removed user's.
 One that goes on ends the link and the connections before the file is written, so that none outlives the user, and one that can't end them is refused (`BeginRemoval`): where the write then fails (the file changed meanwhile: "Run it again"), they are ended, which the answer says ("already ended: their open link"; an admin can make them a reset link), and the name stays noted as a removed user's, which means nothing while the user is still there.
 An edit by hand isn't checked: it stays the way out.
 

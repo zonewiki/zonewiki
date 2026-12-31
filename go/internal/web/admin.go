@@ -430,13 +430,17 @@ func (sv *Server) userRemoveRoute(_ shared.PagesHeld, w http.ResponseWriter, r *
 		sv.refuseChange(w, r, fmt.Errorf("%w%s", err, ended))
 	}
 	if !sv.adminChange(w, r, refuse, func(f *settingsfile.File) (err error) {
-		// Noted first, so no stranger signs up as them; a name that can't be
-		// noted isn't removed, nor one whose connections or open link can't
-		// be ended.
+		// Out of the file as read first: where what is left can't be saved,
+		// nothing of theirs is ended.
+		if err := spaces.RemoveUserInFile(f, u.Name); err != nil {
+			return err
+		}
+		// Noted before the save, so no stranger signs up as them; a name that
+		// can't be noted isn't removed, nor one whose connections or open link
+		// can't be ended.
 		if ended, err = sv.wk.BeginRemoval(u.Name); err != nil {
 			return err
 		}
-		spaces.RemoveUserInFile(f, u.Name)
 		return nil
 	}) {
 		return

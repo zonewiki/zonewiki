@@ -84,17 +84,9 @@ func (st *settingsStep) namedInBrowser() bool { return len(st.before.Users) == 0
 // id can't be one a new one (people.GiveGroupIDs), once the names the change
 // makes are known: an id adds none to them.
 func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[string]string) (*settingsStep, error) {
-	tidySettings(f)
-	parsed, err := people.ParseConfig(f.Text())
-	var s *people.Settings
-	if err == nil {
-		s, err = people.LoadSettings(parsed)
-	}
-	if err == nil {
-		err = people.KeepsAdmin(SettingsOf(f.Read), s)
-	}
+	s, err := settingsMade(f)
 	if err != nil {
-		return nil, fmt.Errorf("not changed: %w", err)
+		return nil, err
 	}
 	// One command at a time, and only onto the file it read: another's
 	// change in between (a command, an editor) isn't overwritten.
@@ -135,6 +127,25 @@ func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[strin
 		sps.logPeopleMoved(st)
 	}
 	return st, nil
+}
+
+// settingsMade: the settings the file f makes as a write leaves it
+// (tidySettings), refused where they have an error or leave the wiki without
+// an admin.
+func settingsMade(f *settingsfile.File) (*people.Settings, error) {
+	tidySettings(f)
+	parsed, err := people.ParseConfig(f.Text())
+	var s *people.Settings
+	if err == nil {
+		s, err = people.LoadSettings(parsed)
+	}
+	if err == nil {
+		err = people.KeepsAdmin(SettingsOf(f.Read), s)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("not changed: %w", err)
+	}
+	return s, nil
 }
 
 // tidySettings: what every write of the settings file f does to it first: it
