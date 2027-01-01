@@ -8,6 +8,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -61,8 +62,14 @@ var (
 	wikiPathRE  = regexp.MustCompile(`(?i)` + wikiPath)
 	unlistedRE  = regexp.MustCompile(`(?i)` + unlisted)
 	localHostRE = regexp.MustCompile(`(?i)^(?:` + localHost + `|` + bareHost + `)$`)
-	// hostEndedRE: what a pattern matched goes on past the host.
-	hostEndedRE = regexp.MustCompile(`(?i)(?:[/\\?#]|%(?:25)*(?:2f|3f|23))$`)
+	// hostEndedRE: what a pattern matched goes on past the host, or ends it
+	// for certain: with its port, an IPv6 address's "]", or a "。", which ends
+	// a sentence too.
+	hostEndedRE = regexp.MustCompile(`(?i)(?:[/\\?#\]。．｡]|%(?:25)*(?:2f|3f|23|5d)|` + colon + `[0-9]*)$`)
+	hostDotRE   = regexp.MustCompile(`(?i)` + hostDot + `$`)
+	// hostOpenedRE: a host's start that no name goes on to: a "//", and an
+	// IPv6 address's "[".
+	hostOpenedRE = regexp.MustCompile(`(?i)^(?://|\\\\|\[|%(?:25)*(?:2f|5b))`)
 )
 
 // fileExt: a file's extension, not a version's number ("v1.2 offer.pdf").
@@ -76,31 +83,34 @@ var (
 	fileExtRE    = regexp.MustCompile(fileExt + `(?:[?#].*)?$`)
 )
 
-// maxHost: no host's name is longer, in bytes, however it is written (DNS
-// allows 253 characters). A request's Host may be a megabyte: slow to decode,
-// and more than a pattern can hold.
-const maxHost = 1000
+// maxHost: no host's name is longer as a browser sends it (DNS). A request's
+// Host may be a megabyte: slow to decode, and more than a pattern can hold.
+const maxHost = 253
 
 // AddressesOf: the finder for a wiki that answers at hosts, each as a
 // request or a setting has it ("wiki:5080", "https://wiki/"): its port and
 // scheme don't count, so any of them is the wiki's. An empty one is left
 // out, and one longer than maxHost. An international one is told in both its
 // spellings, whichever is given: as a browser sends it ("xn--…") and as it
-// is typed; each is found however a text writes it (hostSpelled). A host nobody has to list (localHost, bareHost) is the wiki's too,
-// with a path of the wiki's. Where none is left, any host may be the
-// wiki's: an address on any with such a path is taken for one.
+// is typed; each is found however a text writes it (hostText, hostSpelled).
+// A host nobody has to list (localHost, bareHost) is the wiki's too, with a
+// path of the wiki's. Where none is left, any host may be the wiki's: an
+// address on any with such a path is taken for one.
 func AddressesOf(hosts []string) *WikiAddresses {
 	var names []string
 	known := map[string]bool{}
 	for _, h := range hosts {
-		if h = hostName(h); h == "" || len(h) > maxHost {
+		if h = hostName(h); h == "" || len(h) > maxHost*utf8.UTFMax { // too long for any spelling
 			continue
 		}
 		sent := sentHost(h)
+		if len(sent) > maxHost || asHostText(h).text == "" { // "": of what nobody sees alone
+			continue
+		}
 		for _, h := range []string{h, typedHost(h), sent, typedHost(sent)} {
 			if !known[h] {
 				known[h] = true
-				names = append(names, h)
+				names = append(names, asHostText(h).text)
 			}
 		}
 	}
@@ -111,54 +121,141 @@ func AddressesOf(hosts []string) *WikiAddresses {
 	for i, name := range names {
 		names[i] = hostSpelled(name)
 	}
-	host := `(?:` + strings.Join(names, "|") + `)\.?(?::[0-9]*)?`
+	host := `(?:` + strings.Join(slices.Compact(names), "|") + `)` + hostDot + `?` + hostPort
 	return &WikiAddresses{hosts: known, hosted: regexp.MustCompile(`(?i)(?:[a-z][a-z0-9+.-]{0,30}` + colon + `(?:\\|` + slash + `)*|[/\\]{2}|` + slash + `{2})` + hostUser + host +
 		`|` + host + `(?:[\\?#]|` + slash + `)`)}
 }
 
-// hostDots: what a browser takes for a host's "." (IDNA, RFC 3490 3.1).
-const hostDots = ".。．｡"
+// hostDot: what a browser takes for a host's "." (IDNA, RFC 3490 3.1), in a
+// hostText.
+const hostDot = `(?:[.。．｡]|%(?:25)*2e)`
 
-// hostSpelled: a pattern for the host name as any text may write it that a
-// browser reads as name: a character of it percent-encoded, a letter's mark
-// as a character of its own ("u\u0308" for "ü"), a dot one of hostDots. For
-// use with (?i).
+// hostSpelled: a pattern for the host name as a hostText may have it: an
+// ASCII character as it is or percent-encoded, once or more often, a
+// letter's mark as a character of its own ("u\u0308" for "ü"), a dot any
+// hostDot. For use with (?i).
 func hostSpelled(name string) string {
 	var b strings.Builder
 	for _, r := range name {
+		plain := regexp.QuoteMeta(string(r))
 		if r == '.' {
-			b.WriteString(anyOf(hostDots))
-			continue
+			b.WriteString(hostDot)
+		} else if r < utf8.RuneSelf {
+			fmt.Fprintf(&b, `(?:%s|%%(?:25)*(?:%02x|%02x))`, plain, r, unicode.ToUpper(r))
+		} else if apart := norm.NFD.String(string(r)); apart != string(r) {
+			b.WriteString(`(?:` + plain + `|` + hostSpelled(apart) + `)`)
+		} else {
+			b.WriteString(plain)
 		}
-		b.WriteString(`(?:` + anyOf(string(r)))
-		if apart := norm.NFD.String(string(r)); apart != string(r) {
-			b.WriteString(`|`)
-			for _, r := range apart {
-				b.WriteString(anyOf(string(r)))
-			}
-		}
-		b.WriteString(`)`)
 	}
 	return b.String()
 }
 
-// anyOf: a pattern for one of chars, as it is or percent-encoded, once or
-// more often, a small letter or a capital one.
-func anyOf(chars string) string {
-	var ways []string
-	for _, r := range chars {
-		ways = append(ways, regexp.QuoteMeta(string(r)))
-	}
-	for _, r := range chars {
-		for _, r := range slices.Compact([]rune{r, unicode.ToUpper(r)}) {
-			code := ""
-			for _, c := range []byte(string(r)) {
-				code += fmt.Sprintf("%%(?:25)*%02x", c)
+// hostText: a text as a browser reads a host in it, for the patterns of
+// hosts: a percent-encoded character that isn't ASCII as itself, another form
+// of a letter as that letter ("ｗ" as "w"), and what nobody sees in a name
+// (a soft hyphen, a zero-width space) left out. from and to: where in the
+// text what each of its bytes stands for starts and ends; nil: the two are
+// the same.
+type hostText struct {
+	text     string
+	from, to []int32
+}
+
+// asHostText: text as a hostText.
+func asHostText(text string) hostText {
+	var out []byte
+	var from, to []int32
+	changed := false
+	for at := 0; at < len(text); {
+		r, n := utf8.DecodeRuneInString(text[at:])
+		if r == '%' {
+			if coded, size := encodedRune(text[at:]); size > 0 {
+				r, n = coded, size
 			}
-			ways = append(ways, code)
+		}
+		as := text[at : at+n]
+		if r >= utf8.RuneSelf && (r != utf8.RuneError || n > 1) { // no byte that is no UTF-8
+			as = inHost(r)
+		}
+		if !changed && as != text[at:at+n] {
+			changed = true
+			out = append(make([]byte, 0, len(text)), text[:at]...)
+			for i := range at {
+				from, to = append(from, int32(i)), append(to, int32(i+1))
+			}
+		}
+		if changed {
+			out = append(out, as...)
+			for range len(as) {
+				from, to = append(from, int32(at)), append(to, int32(at+n))
+			}
+		}
+		at += n
+	}
+	if !changed {
+		return hostText{text: text}
+	}
+	return hostText{string(out), from, to}
+}
+
+// find: the first match of re that starts at or after at, a place in the
+// text h is of, as places there.
+func (h hostText) find(re *regexp.Regexp, at int) []int {
+	if h.from != nil {
+		at, _ = slices.BinarySearch(h.from, int32(at))
+	}
+	m := re.FindStringIndex(h.text[at:])
+	if m == nil {
+		return nil
+	}
+	m[0], m[1] = m[0]+at, m[1]+at
+	if h.from != nil {
+		m[0], m[1] = int(h.from[m[0]]), int(h.to[m[1]-1])
+	}
+	return m
+}
+
+// inHost: what a browser makes of r, no ASCII character, in a host (the URL
+// standard's mapping, UTS 46): nothing of one nobody sees, and another form
+// of a letter as that letter; any other stays. More are left out here than
+// there, where some make the host none: a name with one is better hidden.
+func inHost(r rune) string {
+	if unicode.In(r, unicode.Cf, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point) {
+		return ""
+	}
+	as := norm.NFKC.String(string(r))
+	if strings.ContainsFunc(as, func(r rune) bool { return r != '-' && !unicode.In(r, unicode.L, unicode.M, unicode.N) }) {
+		return string(r) // a mark or a blank may end an address
+	}
+	return as
+}
+
+// encodedRune: the character, none of ASCII, that text starts with
+// percent-encoded, once or more often, and its length there; 0: none.
+func encodedRune(text string) (r rune, size int) {
+	var coded []byte
+	for len(coded) < utf8.UTFMax && strings.HasPrefix(text[size:], "%") {
+		at := size + 1
+		for strings.HasPrefix(text[at:], "25") {
+			at += 2
+		}
+		if len(text) < at+2 {
+			break
+		}
+		c, err := strconv.ParseUint(text[at:at+2], 16, 8)
+		if err != nil || c < utf8.RuneSelf {
+			break
+		}
+		coded, size = append(coded, byte(c)), at+2
+		if utf8.FullRune(coded) {
+			if r, n := utf8.DecodeRune(coded); n == len(coded) && r != utf8.RuneError {
+				return r, size
+			}
+			break
 		}
 	}
-	return `(?:` + strings.Join(ways, "|") + `)`
+	return 0, 0
 }
 
 // hostName: host without scheme, path, trailing dot and port, lowercased.
@@ -331,12 +428,13 @@ func fromPunycode(code string) (string, bool) {
 // to nowhere.
 func (a *WikiAddresses) Find(text string) [][2]int {
 	var found [][2]int
-	path := &headWalk{re: wikiPathRE}
-	hosts := []*headWalk{{re: a.hosted}, {re: unlistedRE, done: a.hosted == nil}}
+	read := asHostText(text)
+	path := &headWalk{re: wikiPathRE, text: hostText{text: text}}
+	hosts := []*headWalk{{re: a.hosted, text: read}, {re: unlistedRE, text: read, done: a.hosted == nil}}
 	for at, past := 0, 0; ; { // past: the end of the last one found
-		m, host := path.from(text, at), false
+		m, host := path.from(at), false
 		for _, w := range hosts {
-			if h := w.from(text, at); h != nil && (m == nil || h[0] <= m[0]) {
+			if h := w.from(at); h != nil && (m == nil || h[0] <= m[0]) {
 				m, host = h, true
 			}
 		}
@@ -369,21 +467,18 @@ func inOthersPath(text string, from, start int) bool {
 // the last one is kept, so the text is read once.
 type headWalk struct {
 	re   *regexp.Regexp // nil: none
+	text hostText
 	last []int
 	done bool
 }
 
 // from: the first match at or after at; nil: none.
-func (w *headWalk) from(text string, at int) []int {
+func (w *headWalk) from(at int) []int {
 	if w.re == nil || w.done || w.last != nil && w.last[0] >= at {
 		return w.last
 	}
-	w.last = w.re.FindStringIndex(text[at:])
-	if w.last == nil {
-		w.done = true
-		return nil
-	}
-	w.last[0], w.last[1] = w.last[0]+at, w.last[1]+at
+	w.last = w.text.find(w.re, at)
+	w.done = w.last == nil
 	return w.last
 }
 
@@ -422,32 +517,26 @@ func (a *WikiAddresses) Path(target string) (path string, ok bool) {
 // ("mywiki.example"), or a name in another site's path. A scheme's or a
 // "//"'s start is none: its host decides.
 func hostBefore(text string, start int) bool {
-	if strings.HasPrefix(text[start:], "//") || strings.HasPrefix(text[start:], `\\`) || text[start] == '%' {
+	if hostOpenedRE.MatchString(text[start:]) {
 		return false
 	}
 	before := text[:start]
-	if escaped := strings.ToLower(before[max(0, start-3):]); escaped == "%2f" || escaped == "%40" {
-		return false
-	}
 	if path, ok := strings.CutSuffix(before, "/"); ok {
-		return nameEndsAt(path, len(path))
+		return text[start] != '%' && nameEndsAt(path, len(path)) // an encoded start tells no path from "and/or": hidden
 	}
-	return nameEndsAt(before, start) || before != "" && strings.IndexByte("-._", before[start-1]) >= 0
+	name := strings.TrimRight(before, "-._") // "my-wiki.example"; "_wiki.example/page/x_" goes on from none
+	return nameEndsAt(name, len(name))
 }
 
 // hostAfter: the host at text[start:end] is the start of another's ("wiki"
-// in "wiki.example"). One a path follows has its end before it.
+// in "wiki.example"). One a path or a port follows has its end before it.
 func hostAfter(text string, start, end int) bool {
-	last := text[end-1]
-	if strings.IndexByte("]:", last) >= 0 || hostEndedRE.MatchString(text[start:end]) {
+	host, rest := asHostText(text[start:end]).text, text[end:]
+	if hostEndedRE.MatchString(host) {
 		return false
 	}
-	rest := text[end:]
-	if last != '.' {
-		if strings.HasPrefix(rest, "-") {
-			return true
-		}
-		rest = strings.TrimPrefix(rest, ".")
+	if strings.HasPrefix(rest, "-") {
+		return !hostDotRE.MatchString(host)
 	}
 	r, _ := utf8.DecodeRuneInString(rest)
 	return unicode.IsLetter(r) || unicode.IsDigit(r)
@@ -456,17 +545,27 @@ func hostAfter(text string, start, end int) bool {
 // nameEndsAt: a name's letter or digit, an ASCII one, is before at: what
 // starts there goes on from it. Any other character ends a name: Chinese and
 // Japanese put no blank between a word and an address. So does a mark's
-// percent-encoding ("next%3D").
+// percent-encoding, once or more often ("next%3D", "next%253D").
 func nameEndsAt(text string, at int) bool {
-	if at == 0 || at >= 3 && markEscapeRE.MatchString(text[at-3:at]) {
+	if at == 0 {
 		return false
+	}
+	if at >= 3 && markCodeRE.MatchString(text[at-2:at]) {
+		code := at - 2
+		for strings.HasSuffix(text[:code], "25") {
+			code -= 2
+		}
+		if strings.HasSuffix(text[:code], "%") {
+			return false
+		}
 	}
 	c := text[at-1]
 	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
 
-// markEscapeRE: a percent-encoded character but a letter or digit.
-var markEscapeRE = regexp.MustCompile(`(?i)^%(?:[0189a-f][0-9a-f]|2[0-9a-f]|3[a-f]|[46]0|[57][b-f])$`)
+// markCodeRE: the code after the "%" of a percent-encoded character but a
+// letter or digit.
+var markCodeRE = regexp.MustCompile(`(?i)^(?:[0189a-f][0-9a-f]|2[0-9a-f]|3[a-f]|[46]0|[57][b-f])$`)
 
 // addressStop: the end of the address whose start is text[start:end]: past
 // what follows without a blank, and the rest of a file's name with spaces

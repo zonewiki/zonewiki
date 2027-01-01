@@ -43,6 +43,17 @@ func TestWikiAddressesAreHidden(t *testing.T) {
 		// Percent-encoded.
 		{"%2Fpage%2Facme https://t.example/?next=%2Fpage%2Facme https://t.example/?u=https%253A%252F%252Fwiki.example%252Fpage%252Facme", x + " " + x + " " + x},
 		{"wiki.example%2Fpage%2Facme https://t.example/?q=next%3D%2Fpage%2Facme", x + " " + x},
+		{"wiki.example%3A5080%2Fpage%2Facme wiki.example%253A5080%252Fpage%252Facme", x + " " + x},
+		{"https://wiki.example:80a/page/acme https%3A%2F%2Fwiki.example%3A80a/page/acme https%3A%2F%2Fwiki.example%3Aa", x + " " + x + " " + x}, // no port, and no other host
+		{"https://t.example/?q=next%253Dwiki.example%252Fpage%252Facme next%253D%77iki.example/page/acme x%252F%77iki.example/page/acme", x + " next%253D" + x + " x%252F" + x},
+		{"_wiki.example/page/acme_ _%77iki.example/page/acme_", "_" + x + "_ _" + x + "_"},
+		{"see%5B::1%5D%3A5080%2Fpage%2Facme", "see" + x},
+		// As a browser reads a host: full-width letters and the like, and what it drops.
+		{"ｗｉｋｉ.example/page/acme https://ＷＩＫＩ．ｅｘａｍｐｌｅ/page/acme %EF%BD%97iki.example%2Fpage%2Facme 𝐰iki.example/page/acme", x + " " + x + " " + x + " " + x},
+		{"wi\u00adki.example/page/acme https://wi\u200bki.example/page/acme wi%C2%ADki.example%2Fpage%2Facme wi%25C2%25ADki.example/page/acme", x + " " + x + " " + x + " " + x},
+		{"https://\u2060wiki.example https://wiki\ufe0f.example\u00ad:5080/page/acme https://anna@\u00adwiki.example/a wiki.example\u00ad/page/acme", x + " " + x + " " + x + " " + x},
+		{"http://bo\u00adx.local/page/acme wiki.example。/page/acme", x + " " + x},
+		{"see\u200bwiki.example/page/acme, https://wiki.example\u200band https://wiki.example。中 https://wiki.example%E3%80%82so and/%77iki.example/page/acme", "see\u200b" + x + ", " + x + " " + x + " " + x + " and/" + x},
 		// On a host the settings needn't list.
 		{"http://10.0.0.2:5080/page/acme 10.0.0.2/uploads/main/a.pdf 10.0.0.2:5080/page/acme", x + " " + x + " " + x},
 		{"http://[fe80::1]:5080/page/acme [fe80::1]/page/acme", x + " " + x},
@@ -71,6 +82,9 @@ func TestWikiAddressesAreHidden(t *testing.T) {
 		{"anna@wiki.example wrote", ""},
 		{"wiki.example is up", ""},
 		{"https://my-wiki.example/a https://wiki.example-x.org/a https://wiki.examplé/a old.wiki.example/a", ""},
+		{"https://my%77iki.example/page/acme https://my-%77iki.example/page/acme https://old.%77iki.example/page/acme", ""},
+		{"https://wiki.example%2Ecom/page/acme https://wiki.example%252Ecom/page/acme", ""},
+		{"https://wi\u00adkis.example/page/acme ｗｉｋｉｓ.example/page/acme a\u00adb %C2 %C2%AD %", ""},
 		{"a homepage/x, müller/page/x", ""},
 	} {
 		want := c[1]
@@ -86,7 +100,7 @@ func TestWikiAddressesAreHidden(t *testing.T) {
 		t.Errorf("a host that starts another: %q", got)
 	}
 	// No host is known: any with a path of the wiki's may be it.
-	for _, hosts := range [][]string{nil, {"", ":5080"}} {
+	for _, hosts := range [][]string{nil, {"", ":5080"}, {"\u00ad"}} {
 		const text = "/page/a https://wiki.example/page/a https://o.example/a wiki.example/page/a"
 		if got, want := AddressesOf(hosts).Hide(text), x+" "+x+" https://o.example/a wiki.example"+x; got != want {
 			t.Errorf("without a host: %q, want %q", got, want)
@@ -203,6 +217,16 @@ func TestWikiAddressesOfAnInternationalHost(t *testing.T) {
 	} {
 		if got := AddressesOf([]string{host}).Find(text); len(got) != 1 || got[0] != [2]int{0, len(text)} {
 			t.Errorf("the host %q: %s is found at %v", host, text, got)
+		}
+	}
+	if got := AddressesOf([]string{"österreich.example"}).Hide("https://neu%C3%B6sterreich.example/page/acme %C3%B6sterreich.example/page/acme"); got != "https://neu%C3%B6sterreich.example/page/acme "+AnotherPage {
+		t.Errorf("a host that starts encoded, in another's and alone: %s", got)
+	}
+	label := strings.Repeat("ü", 57) // 63 letters in punycode, a name's longest part
+	longest := strings.Repeat(label+".", 3) + strings.Repeat("ü", 55)
+	for host, n := range map[string]int{longest: 2, longest + "ü": 0, strings.Repeat("a", 253): 1, strings.Repeat("a", 254): 0} { // as many as DNS allows, and one more
+		if own := AddressesOf([]string{host}); len(own.hosts) != n {
+			t.Errorf("a host of %d bytes, %d as sent, is known by %d names, want %d", len(host), len(sentHost(host)), len(own.hosts), n)
 		}
 	}
 	for _, long := range []string{"xn--" + strings.Repeat("ba", 450000), strings.Repeat("xn--"+strings.Repeat("ba", 28)+".", 14500)} { // a caller's Host may be a megabyte
