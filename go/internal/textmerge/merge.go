@@ -2,8 +2,9 @@
 // (Merge3), as git merge-file merges them but for lines both only added
 // at one place, which it keeps both, for every wiki, with git or without:
 // the editor's and the assistants' saves onto a page changed meanwhile;
-// and two texts of no common base marked as one (Mark2). A leaf: it
-// imports of Zonewiki only textdiff, whose edit script it walks, and is
+// and two texts of no common base marked as one (Mark2); and the diff of
+// two texts with every line of both (DiffLines). A leaf: it imports of
+// Zonewiki only textdiff, whose edit script it walks, and its merges are
 // held to git merge-file by its tests.
 //
 // How it merges, as git's xdiff merge (xmerge.c) does at the level

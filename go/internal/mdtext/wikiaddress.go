@@ -221,7 +221,7 @@ func (h hostText) find(re *regexp.Regexp, at int) []int {
 // of a letter as that letter; any other stays. More are left out here than
 // there, where some make the host none: a name with one is better hidden.
 func inHost(r rune) string {
-	if unicode.In(r, unicode.Cf, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point) {
+	if Ignorable(r) {
 		return ""
 	}
 	as := norm.NFKC.String(string(r))

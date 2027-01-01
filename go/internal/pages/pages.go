@@ -236,7 +236,7 @@ func noshareTagged(tags map[string]bool, text string) bool {
 // the text is as it was.
 func strangersFrontmatter(text string) (mdtext.Frontmatter, string) {
 	from := strings.TrimLeftFunc(text, func(r rune) bool { // unseen as people.NoshareTag has it
-		return unicode.IsSpace(r) || unicode.In(r, unicode.Cc, unicode.Cf, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
+		return unicode.IsSpace(r) || unicode.IsControl(r) || mdtext.Ignorable(r)
 	})
 	meta, body := mdtext.ParseFrontmatter(from)
 	if len(body) == len(from) {
