@@ -462,6 +462,10 @@ func TestAShareThatCannotBeToldIsNoMissingOne(t *testing.T) {
 	if again := logged(long); again != "" {
 		t.Errorf("asked again, it logs again: %.700q", again)
 	}
+	logged("") // its list leaves the unreadable folder out: that is no answer
+	if again := logged(long); again != "" {
+		t.Errorf("asked after the folder's start, it logs again: %.700q", again)
+	}
 	accesstest.LockFolder(t, cn.Access, "main/plans/sub", 0o777)
 	logged("") // the whole folder is read
 	accesstest.LockFolder(t, cn.Access, "main/plans/sub", 0)

@@ -196,6 +196,22 @@ func TestASharedFileThatCannotBeOpened(t *testing.T) {
 			t.Errorf("%s: logged %q", name, logged)
 		}
 	}
+	// Opened in between, it is logged again when it can't be once more.
+	if err := os.Remove(a); err != nil {
+		t.Fatal(err)
+	}
+	shareFilesPut(t, cn, "main/_assets/a.png")
+	if f, err := o.OpenFile("a.png", shareFilesAll); err != nil {
+		t.Errorf("a.png, mended: %v", err)
+	} else {
+		_ = f.Close()
+	}
+	if err := errors.Join(os.Remove(a), os.Symlink("b.png", a)); err != nil {
+		t.Fatal(err)
+	}
+	if logged := plaintest.StderrOf(t, func() { _, _ = o.OpenFile("a.png", shareFilesAll) }); !strings.Contains(logged, "a.png") {
+		t.Errorf("a.png, broken again: logged %q", logged)
+	}
 	// Said once while it lasts, a.png above already, and cut short.
 	token := shareOpenLink(t, cn, "main/plans/next", false)
 	shareOpenSay(t, cn, "![x](/_assets/a.png) ![x](/_assets/"+strings.Repeat("b", 3000)+".png)\n")
