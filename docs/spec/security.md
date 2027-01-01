@@ -840,10 +840,19 @@ An HTML file is sealed without its scripts in its frame, and a download when it 
 |---|---|
 | 200 (206, 304, 416 for a file) | the page, the folder's start, the file |
 | 404 "This link doesn't work" | byte for byte the same for a link that is wrong, past its end, revoked or ended, and for a page or file that is hidden, missing or not the link's |
-| 503 "This link can't be opened just now", with `Retry-After` | it can't be told (A look at a share link that failed, below), or no turn came free |
+| 503 "This link can't be opened just now", with `Retry-After` | it can't be told (A look at a share link that failed, below), no turn came free, or too many wait for one already |
 
 Pages take turns, four at once and two of one link, and wait 5 seconds for one; files have as many turns of their own and wait 30 (`go/internal/web/shareweb.go`).
-So whoever has a link can't have the server draw pages without end, nor one link keep the others waiting.
+Who waits holds one of the 100 connections the wiki serves at once (`limitListener`), so only so many wait, and one more is refused at once (`slots.NewQueued`):
+
+| For | Wait at most | Of one link |
+|---|---|---|
+| a page | 15 | 10 |
+| a file | 60, so that a page with many pictures gets them all from a proxy that asks for them at once | 50 |
+
+So whoever has a link can't have the server draw pages without end, and share links' waiting requests and those at work, 83 at most, leave connections for everyone else.
+A busy link can still keep another's visitors waiting, or have them refused, where two links or more fill the lines; members' requests don't wait in them.
+What a slow reader holds while a file is being sent isn't counted, as for any other address (Slow clients, below).
 
 Every answer of these routes, a 404 and a file too, says:
 

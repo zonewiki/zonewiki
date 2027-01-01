@@ -124,7 +124,8 @@ type Server struct {
 
 // newServer: a server of wk, with what it keeps made.
 func newServer(wk *wiki.Wiki) *Server {
-	sv := &Server{wk: wk, gitSlots: slots.New(gitSlotsAll), shareSlots: slots.New(shareSlotsAll), shareFileSlots: slots.New(shareSlotsAll)}
+	sharePages, shareFiles := shareTurns()
+	sv := &Server{wk: wk, gitSlots: slots.New(gitSlotsAll), shareSlots: sharePages, shareFileSlots: shareFiles}
 	sv.views = sv.viewsOf(wk.Pages.Kinds)
 	sv.pageChanges.pages = map[string]wiki.ChangeFacts{}
 	sv.forwarders.seen = map[netip.Addr]bool{}

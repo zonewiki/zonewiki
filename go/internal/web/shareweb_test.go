@@ -351,6 +351,53 @@ func TestAShareEndedDuringItsRenderShowsNothing(t *testing.T) {
 	}
 }
 
+// Only so many wait for a page or a file, of one link and in all: one more is
+// told at once to come again, as each holds a connection of the wiki's.
+func TestSharesWaitInABoundedLine(t *testing.T) {
+	t.Parallel()
+	_, sv := shareWebWiki(t)
+	for _, c := range []struct {
+		file      string
+		each, all int
+		waits     time.Duration
+	}{{"", 10, 15, 5 * time.Second}, {"a.png", 50, 60, 30 * time.Second}} {
+		synctest.Test(t, func(t *testing.T) {
+			sv.shareSlots, sv.shareFileSlots = shareTurns()
+			for _, turns := range []*slots.Slots{sv.shareSlots, sv.shareFileSlots} {
+				for _, user := range []string{"a", "a", "b", "b"} {
+					turns.Take(user)
+				}
+			}
+			ask := func(token string) (*httptest.ResponseRecorder, time.Duration) {
+				r, w, began := httptest.NewRequest("GET", "/share/x", nil), httptest.NewRecorder(), time.Now()
+				r.SetPathValue("token", token)
+				r.SetPathValue("name", c.file)
+				sv.byShare(sv.sharePage)(w, r)
+				return w, time.Since(began)
+			}
+			refused := func(token string, after time.Duration) {
+				t.Helper()
+				if w, took := ask(token); w.Code != http.StatusServiceUnavailable || w.Header().Get("Retry-After") == "" || took != after {
+					t.Errorf("file %q, link %s: %d, Retry-After %q, after %v, want 503 after %v", c.file, token, w.Code, w.Header().Get("Retry-After"), took, after)
+				}
+			}
+			for range c.each {
+				go ask("one")
+			}
+			synctest.Wait()
+			refused("one", 0)
+			for range c.all - c.each {
+				go ask("two")
+			}
+			synctest.Wait()
+			refused("three", 0)
+			time.Sleep(c.waits) // all of them gave up
+			synctest.Wait()
+			refused("one", c.waits)
+		})
+	}
+}
+
 // Only so many pages are worked out at once, one link's at most half of them;
 // one more waits, and stops waiting once its caller has gone or its time is
 // up. A token too long to be one waits for nothing.
@@ -364,7 +411,7 @@ func TestSharePagesTakeTurns(t *testing.T) {
 		time.Sleep(time.Until(made)) // the bubble's clock starts before the link was made
 		pagesTurns, filesTurns := sv.shareSlots, sv.shareFileSlots
 		defer func() { sv.shareSlots, sv.shareFileSlots = pagesTurns, filesTurns }()
-		sv.shareSlots, sv.shareFileSlots = slots.New(shareSlotsAll), slots.New(shareSlotsAll) // the bubble's own, to wait on
+		sv.shareSlots, sv.shareFileSlots = shareTurns() // the bubble's own, to wait on
 		ask, sent := make(chan struct{}), make(chan int)
 		file := sv.byShare(func(*pages.OpenedShare, shareAsked) (shareAnswer, error) {
 			<-ask
@@ -429,7 +476,7 @@ func TestSharePagesTakeTurns(t *testing.T) {
 		}
 	}
 	synctest.Test(t, func(t *testing.T) { // every slot taken, and none given back
-		sv.shareSlots, sv.shareFileSlots = slots.New(shareSlotsAll), slots.New(shareSlotsAll)
+		sv.shareSlots, sv.shareFileSlots = shareTurns()
 		for _, turns := range []*slots.Slots{sv.shareSlots, sv.shareFileSlots} {
 			for _, user := range []string{"a", "a", "b", "b"} {
 				if _, ok := turns.Take(user); !ok {

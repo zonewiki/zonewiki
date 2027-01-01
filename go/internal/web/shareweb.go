@@ -31,6 +31,7 @@ import (
 	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 	"zonewiki/internal/render"
+	"zonewiki/internal/slots"
 )
 
 const (
@@ -50,7 +51,19 @@ const (
 	shareWait     = 5 * time.Second
 	shareFileWait = 30 * time.Second
 	shareRetry    = "10"
+	// The most that wait for a page and for a file, in all and of one link,
+	// and one more is refused at once: each holds one of the connections the
+	// wiki serves (limitListener), members' too. For files it is enough for a
+	// page with many pictures behind a proxy that asks for all at once.
+	sharePagesWait, shareLinkPagesWait = 15, 10
+	shareFilesWait, shareLinkFilesWait = 60, 50
 )
+
+// shareTurns: the turns of the pages and of the files share links show, none
+// taken.
+func shareTurns() (pages, files *slots.Slots) {
+	return slots.NewQueued(shareSlotsAll, shareLinkPagesWait, sharePagesWait), slots.NewQueued(shareSlotsAll, shareLinkFilesWait, shareFilesWait)
+}
 
 // shareCSP: the policy of all that answers at a share link's address: what
 // pageCSP allows from Zonewiki itself, without external-content's hosts, and
@@ -135,7 +148,8 @@ func (sv *Server) byShare(draw shareDraw) http.HandlerFunc {
 }
 
 // shareMade: byShare's answer, or why there is none: access.ErrNoShare for
-// every "no", any other error where no slot came free or it couldn't be told
+// every "no", any other error where no slot came free, too many wait for one
+// or it couldn't be told
 // (then logged here, but for a caller who has gone). The slot is given back
 // before a byte is sent, so a slow reader holds none, of a big file either.
 func (sv *Server) shareMade(r *http.Request, draw shareDraw) (shareAnswer, error) {

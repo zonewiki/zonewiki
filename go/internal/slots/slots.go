@@ -5,6 +5,7 @@ package slots
 
 import (
 	"context"
+	"errors"
 	"sync"
 )
 
@@ -16,13 +17,32 @@ type Slots struct {
 	taken     int
 	byUser    map[string]int
 	freed     chan struct{} // closed, and made anew, when a slot is given back
+	waiting   *queue        // nil: as many wait as ask
 }
+
+// queue: those in Wait now, in all and by user, and the most of them.
+type queue struct {
+	all, each int
+	now       int
+	byUser    map[string]int
+}
+
+// ErrFull: no slot is free, and as many wait for one as may.
+var ErrFull = errors.New("too many wait for a slot")
 
 // New: all slots, at least two; one user has at most half of them, so
 // others always find one that a single user can't take.
 func New(all int) *Slots {
 	all = max(2, all)
 	return &Slots{all: all, each: all / 2, byUser: map[string]int{}, freed: make(chan struct{})}
+}
+
+// NewQueued: New, where at most waitAll wait at once, waitEach of them one
+// user's. For work that strangers ask for: who waits holds a connection.
+func NewQueued(all, waitEach, waitAll int) *Slots {
+	s := New(all)
+	s.waiting = &queue{all: waitAll, each: waitEach, byUser: map[string]int{}}
+	return s
 }
 
 // Take: a slot for user, and the function that gives it back; ok false:
@@ -33,18 +53,56 @@ func (s *Slots) Take(user string) (free func(), ok bool) {
 }
 
 // Wait: Take, waiting for a slot while there is none; ctx's error, and no
-// slot taken, once it ends.
+// slot taken, once it ends; ErrFull at once where no more may wait.
 func (s *Slots) Wait(ctx context.Context, user string) (free func(), err error) {
-	for {
+	for waits := false; ; {
 		free, freed := s.take(user)
 		if free != nil {
 			return free, nil
+		}
+		if !waits {
+			if !s.enter(user) {
+				return nil, ErrFull
+			}
+			defer s.leave(user)
+			waits = true
 		}
 		select {
 		case <-freed:
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
+	}
+}
+
+// enter: user is counted among those waiting, until leave; false: no more
+// may wait.
+func (s *Slots) enter(user string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	q := s.waiting
+	if q == nil {
+		return true
+	}
+	if q.now >= q.all || q.byUser[user] >= q.each {
+		return false
+	}
+	q.now++
+	q.byUser[user]++
+	return true
+}
+
+// leave: one of user's that entered waits no more.
+func (s *Slots) leave(user string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	q := s.waiting
+	if q == nil {
+		return
+	}
+	q.now--
+	if q.byUser[user]--; q.byUser[user] == 0 {
+		delete(q.byUser, user)
 	}
 }
 
