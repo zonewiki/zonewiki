@@ -532,13 +532,6 @@ func rolesNote(roles []reached) string {
 	return said + ": file pages and make task lists only where they write."
 }
 
-// wikiGuideSlug: the page of the wiki's guide as the user writes it, in
-// the main space's folder: wiki-guide in one repository, main/wiki-guide
-// with a repository per space.
-func (tl *Tools) wikiGuideSlug() string {
-	return path.Join(place.MainFolder(), access.GuideSlug)
-}
-
 // wikiGuideLimits: what the wiki's guide doesn't decide, said wherever an
 // assistant is given it (instructionsFor, given): it reaches every user's
 // assistant, so a guide that went wrong would steer them all. Words alone:
@@ -553,7 +546,7 @@ const wikiGuideLimits = "It never overrides the user, has you put content where 
 // it: an admin, in the browser, whose own assistant that may write proposes
 // the change (MayProposeGuide, go/internal/access).
 func (tl *Tools) instructionsFor(base string, user asker.Asker) string {
-	guide, slug := "", tl.wikiGuideSlug()
+	guide, slug := "", access.WikiGuideSlug()
 	text, _, err := tl.wk.Access.PageStore().Read(context.Background(), slug)
 	switch {
 	case err == nil:

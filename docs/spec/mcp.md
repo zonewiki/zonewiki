@@ -934,7 +934,7 @@ Conventions for the wiki, which every assistant is given: the wiki's guide in th
 
 ### The wiki's guide
 
-The page `wiki-guide` (`GuideSlug`) in the main space's folder (`main/wiki-guide` with a repository per space, `wikiGuideSlug`) holds its admins' conventions for keeping the wiki: where things go, tags, page layouts, what stays private.
+The page `wiki-guide` (`GuideSlug`) in the main space's folder (`main/wiki-guide` with a repository per space, `WikiGuideSlug`) holds its admins' conventions for keeping the wiki: where things go, tags, page layouts, what stays private.
 Its text is appended to the `instructions` (`instructionsWithGuide`, which `HandleMCP` asks for only on `initialize`), after a line saying that the wiki's admins wrote it, what it decides and what it doesn't (below), and who adds a convention.
 The user is never named as its author: whoever wrote it, every user's assistant gets it.
 
