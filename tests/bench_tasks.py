@@ -88,7 +88,13 @@ def text(rng, n):
 
 
 def task(rng, users, lists, closed=False, private=False):
-    day = f"2026-{rng.randint(1, 11):02d}-{rng.randint(1, 28):02d}"
+    # In one of the eleven months that ended last: the closed tasks of a month
+    # that hasn't ended are in a file every write rewrites, so with any of those
+    # the sizes and times would change with the month the bench runs in. What
+    # does change is how many of them a task page counts: this year's.
+    now = time.localtime()
+    months = now.tm_year * 12 + now.tm_mon - 1 - rng.randint(1, 11)
+    day = f"{months // 12}-{months % 12 + 1:02d}-{rng.randint(1, 28):02d}"
     t = {
         "id": str(uuid.UUID(int=rng.getrandbits(128), version=4)), "title": text(rng, rng.randint(3, 8)),
         "description": text(rng, rng.randint(10, 60)) + "\n\n- [ ] " + text(rng, 4) if rng.random() < 0.4 else "",
