@@ -1,0 +1,71 @@
+{{- /* /guide-proposals (guideproposalsweb.go): the changes of guides that
+    assistants proposed, each whole, as lines of source against the page as
+    it is now, and Confirm and Dismiss. Whatever an assistant chose goes
+    through shown_parts: text, never markdown, what doesn't show marked. */ -}}
+{{define "guide_proposals.html/crumbs"}}{{.BreadcrumbHTML}}{{end}}
+{{define "guide_proposals.html/body"}}
+<div class="sheet guide-proposals">
+<header class="page-header"><h1>{{.Shell.Title}}</h1></header>
+{{- with .Done}}
+<p class="users-done" role="status">{{.}} <a href="{{url "page" $.DonePage}}">Open {{$.DonePage}}</a></p>
+{{- end}}
+{{- with .Error}}
+<p class="users-error" role="alert">{{.}}</p>
+{{- end}}
+{{- if or .Waiting .Unread}}
+<p>An assistant wrote these, and nothing is changed yet. Assistants follow a guide, so read the whole change before you confirm it.</p>
+{{- else}}
+<p>No change of a guide waits.</p>
+{{- end}}
+{{- range .Waiting}}
+<section class="guide-proposal">
+  <h2>{{.Page}}</h2>
+  <p>Proposed by an assistant of <strong>{{.Who}}</strong>{{with .By}}, to be confirmed by {{.}}{{end}}.</p>
+  <ul>
+  {{- range .Changes}}
+    <li>{{.When}}, through {{template "shown_parts" .Via}}: {{if .Summary}}{{template "shown_parts" .Summary}}{{else}}no summary{{end}}{{with .Source}} (source: {{template "shown_parts" .}}){{end}}</li>
+  {{- end}}
+  </ul>
+  {{- if .New}}
+  <p>It makes a new page.</p>
+  {{- end}}
+  {{- with .Why}}
+  <p class="users-error">{{.}}</p>
+  {{- end}}
+  {{- if not .Already}}
+  <p>The whole page, as it is now and as proposed: <span class="hist-del">red</span> is taken out, <span class="hist-add">green</span> put in. A character that doesn't show is given by its code, <span class="unseen">U+200B</span>.</p>
+  <pre class="diff-view diff-whole">{{range .Lines}}<span class="{{.Class}}">{{.Sign}}{{template "shown_parts" .Parts}}{{if .Unended}}<b class="unseen">no line break at the end</b>{{end}}</span>{{else}}<span class="diff-ctx">(empty)</span>{{end}}</pre>
+  {{- end}}
+  <div class="guide-proposal-answer">
+    {{- if not .Why}}
+    <form method="post" action="/guide-proposals/confirm"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" class="btn btn-primary">Confirm</button></form>
+    {{- end}}
+    <form method="post" action="/guide-proposals/dismiss"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" class="btn">Dismiss</button></form>
+  </div>
+</section>
+{{- end}}
+{{- range .Unread}}
+<section class="guide-proposal">
+  <h2>{{.Page}}</h2>
+  <p class="users-error">A change proposed by an assistant of <strong>{{.Who}}</strong> can't be read, so it can only be dismissed.</p>
+  <div class="guide-proposal-answer">
+    <form method="post" action="/guide-proposals/dismiss"><input type="hidden" name="who" value="{{.Who}}"><input type="hidden" name="page" value="{{.Page}}"><button type="submit" class="btn">Dismiss</button></form>
+  </div>
+</section>
+{{- end}}
+</div>
+{{end}}
+
+{{- /* A text cut in ShownParts: what shows as it is, what doesn't as its
+    code. */}}
+{{define "shown_parts"}}{{range .}}{{if .Code}}<b class="unseen">{{.Code}}</b>{{else}}{{.Text}}{{end}}{{end}}{{end}}
+
+{{- /* On a guide's own page, its editor and where it was deleted: a change
+    waits (guideWaits). */}}
+{{define "guide_waits"}}
+{{- if .Waits}}
+<p class="guide-waits" role="note">An assistant proposed a change of this guide, which waits to be confirmed. <a href="/guide-proposals">Read the change</a></p>
+{{- else if .Unread}}
+<p class="guide-waits" role="note">Whether a proposed change of this guide waits couldn't be read. <a href="/guide-proposals">Proposed changes</a></p>
+{{- end}}
+{{- end}}

@@ -3748,6 +3748,15 @@ main > .sheet > h2.changes-day {
 .diff-hunk { color: var(--muted); font-weight: 600; }
 .diff-ctx  { color: var(--fg); }
 
+/* A change proposed to a guide (/guide-proposals): wrapped, so that no line
+   goes on unseen past the edge. What doesn't show is marked by its code. */
+.diff-view.diff-whole span { white-space: pre-wrap; overflow-wrap: anywhere; }
+.unseen { font: 600 var(--text-xs) var(--mono); color: var(--error-text); background: var(--error-bg); border: 1px solid currentColor; border-radius: var(--radius-s); padding: 0 .2rem; }
+.guide-proposal { margin-bottom: 2.5rem; overflow-wrap: anywhere; }
+.guide-proposal-answer { display: flex; flex-wrap: wrap; gap: .75rem; }
+.guide-waits { padding: .5rem .75rem; margin: 0 0 1rem; border-radius: var(--radius-m); background: var(--code-bg); font-size: var(--text-s); }
+@media print { .guide-waits { display: none; } }
+
 /* An old version, or what one save changed (/revision, /diff): where it
    stands, its actions, and ← Older · Newer → to step through versions. */
 .version-bar {

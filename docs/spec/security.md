@@ -360,7 +360,7 @@ The settings file `.zone/config` holds password hashes and MCP tokens, the token
   Zonewiki won't start where the wiki is named or its history has users but the settings name none (the file missing, as in a clone, or emptied; an old `no-login` changes nothing) (Settings that name no user in `docs/spec/users.md`).
 - **Never shown**: `CanSeePath` is false for `.zone/`, and `SafePath` refuses it to every page route.
   `.zone/` also holds the editor's texts left in conflict (`.zone/drafts/<user>/`), shown only to their user in their editor: no history view, uncommitted list or MCP tool shows them;
-  and the changes assistants proposed to the wiki's guide (`.zone/guide-proposals/<user>/`), shown only to who may confirm them.
+  and the changes assistants proposed to the wiki's guide (`.zone/guide-proposals/<user>/`), shown only to who may confirm them, escaped and whole (Confirming it in the browser in `docs/spec/users.md`).
 - **Owner-only**: `zonewiki user`, `zonewiki config` and the Users tab write it 0600, and Zonewiki logs a warning when others may read it.
 - **A broken edit changes nothing**: a reload with an error keeps the settings from before, so it neither locks everyone out nor opens the wiki; so does removing the file while Zonewiki runs (Reloading in `docs/spec/users.md`).
   `GET /api/health` (no login, for the healthcheck) then answers 503.

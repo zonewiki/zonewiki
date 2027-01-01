@@ -718,6 +718,27 @@ A folder that can't be listed is an error too.
 A removed user's proposals can't be confirmed, and go when their home is deleted for good (`DropUserProposals`).
 Tests: `go/internal/pages/guideproposals_test.go`.
 
+##### Confirming it in the browser
+
+The guide's own page says to who may confirm that a change waits, with **Read the change**; so do its editor, which a guide that isn't there yet opens, and the page of a deleted one (`guideWaits` in `go/internal/web/guideproposalsweb.go`).
+Nobody else is told.
+The link, and the address in the assistant's answer, lead to **Proposed changes of guides** (`/guide-proposals`), which changes nothing by being opened and works without JavaScript.
+It shows each change that waits for the asker:
+
+- whose assistant proposed it, and for each change it is made of when, through which connection, its summary and its source, without the names of places the asker doesn't see (`GuideChangeTold`);
+- the whole page as lines of source, those taken out and put in marked, against the page as it is now: every line, also the unchanged ones, and long ones wrapped (`textmerge.DiffLines`);
+- a character that doesn't show (zero width, one that turns the direction of text, a control character) by its code, `U+200B`, and a last line without its line break as such (`mdtext.ShownParts`);
+- that it makes a new page, where there is none.
+
+Nothing of it is rendered as markdown or HTML.
+**Confirm** and **Dismiss** are forms with the proposal's id.
+One that can't be confirmed has its reason and **Dismiss** alone, as has one the page reads as already, or that can't be read.
+Refused, the page comes again with the operation's words, and what still waits.
+
+Who confirms changes of a guide and has none waiting reads that none does (`ConfirmsGuides`); anyone else gets a 404, whether one waits or not, and so does everyone in sharing mode.
+Who isn't signed in is sent to sign in, and a viewer's POST is a 403, as on every such route.
+Tests: `tests/test_guide_proposals.py`, `tests/e2e/test_guide_proposals.py`.
+
 #### The wiki's guide's past outside the main space
 
 An admin who isn't in the main space sees and takes back earlier versions of the wiki's guide, which they read and write anyway, and of nothing else there.

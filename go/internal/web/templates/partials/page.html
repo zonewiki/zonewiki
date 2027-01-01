@@ -36,7 +36,7 @@
 </div>
 {{- else}}
 {{template "frame_head" .}}
-{{- end}}{{.Shell.Part "frame_main" .}}
+{{- end}}{{template "guide_waits" .GuideWaits}}{{.Shell.Part "frame_main" .}}
 </div>{{.Shell.Part "frame_after" .}}
 <aside class="rail" id="page-rail" aria-label="About this page">
 {{- template "rail_toc" (dict "toc" .RailTocHTML "live" .Editing)}}

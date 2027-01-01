@@ -149,6 +149,8 @@ WRITES = [
     ("POST /restore/{rest...}", "POST", "/restore/main/plans/HEAD", {}),
     ("POST /restore-deleted/{rest...}", "POST", "/restore-deleted/main/plans/HEAD", {}),
     ("POST /changes/undo", "POST", "/changes/undo?sha=abcdef1", {}),
+    ("POST /guide-proposals/confirm", "POST", "/guide-proposals/confirm", {"data": {"id": "none"}}),
+    ("POST /guide-proposals/dismiss", "POST", "/guide-proposals/dismiss", {"data": {"who": "alice", "page": "main/wiki-guide"}}),
     ("POST /promote/{slug...}", "POST", "/promote/{note}", {"data": {"folder": layout.MAIN, "name": "carols"}}),
     ("POST /promote/{slug...}", "POST", "/promote/{note}", {"data": {"folder": "main/folder", "name": "carols"}}),
     ("POST /append/{slug...}", "POST", "/append/{note}", {"data": {"page": "main/plans", "heading": "Carol's"}}),

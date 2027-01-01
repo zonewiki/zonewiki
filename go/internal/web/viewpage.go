@@ -61,7 +61,7 @@ func (sv *Server) pageNotThere(w http.ResponseWriter, r *http.Request, rq *share
 	if sha, parent, date, ok := sv.wk.Pages.LastDeletion(rq.User, slug); ok {
 		title := sv.wk.Pages.DeletedTitle(rq.User, parent, slug)
 		sv.page(w, rq, http.StatusOK, "deleted_page.html", title, shell{}, &deletedPageView{Slug: slug, Sha: sha,
-			Date: date, NoRestore: sv.wk.Pages.NoRestoreWhy(rq.User, slug), Shares: sv.sharesOf(rq, slug), BreadcrumbHTML: sv.buildBreadcrumb(rq, slug, title, "", "")})
+			Date: date, NoRestore: sv.wk.Pages.NoRestoreWhy(rq.User, slug), Shares: sv.sharesOf(rq, slug), GuideWaits: sv.guideWaits(rq, slug), BreadcrumbHTML: sv.buildBreadcrumb(rq, slug, title, "", "")})
 		return
 	}
 	// The page the link was on (wikilinker): its editor offers pages of the
@@ -331,15 +331,16 @@ type pageFrame struct {
 	Mark                                          access.Mark // in a space not everyone is in: the 👥, its space's title and what it says (PageMark)
 	ReadOnly                                      bool        // a page the user sees but may not change (ReadOnly): no Edit, ✎ or ticks
 	BreadcrumbHTML, DeleteDialogHTML, RailTocHTML template.HTML
-	FileRowHTML                                   template.HTML // the row above the title: who sees the page and when it changed (fileRow, seenRow)
-	LinkSections                                  []linkSection // Backlinks, Linked tasks, Related (linkSections)
-	LinksUnread                                   bool          // a page the reader sees couldn't be read for its links, or the listing Backlinks and Related go by failed: said above or in place of them (links_unread)
-	Outlinks                                      []pageLink    // the right column's Links to
-	Files                                         []shownFile   // Files: the uploads the page links to or shows (pageFiles)
-	Menu                                          *pageMenuView // the ⋯ menu (pageMenu; the editor's frameEditor); nil from the uncommitted list
-	Shares                                        *sharesView   // the open share links that show it to strangers, as its reader is told of them (sharesOf); nil for none
-	Editing                                       bool          // in the editor (edit.html): its own header, the preview beside it
-	TitleInText                                   bool          // in the editor, a whole page whose text starts with its # title (titleFirst): the text's first line is the title, the frame has no h1
+	FileRowHTML                                   template.HTML  // the row above the title: who sees the page and when it changed (fileRow, seenRow)
+	LinkSections                                  []linkSection  // Backlinks, Linked tasks, Related (linkSections)
+	LinksUnread                                   bool           // a page the reader sees couldn't be read for its links, or the listing Backlinks and Related go by failed: said above or in place of them (links_unread)
+	Outlinks                                      []pageLink     // the right column's Links to
+	Files                                         []shownFile    // Files: the uploads the page links to or shows (pageFiles)
+	Menu                                          *pageMenuView  // the ⋯ menu (pageMenu; the editor's frameEditor); nil from the uncommitted list
+	Shares                                        *sharesView    // the open share links that show it to strangers, as its reader is told of them (sharesOf); nil for none
+	Editing                                       bool           // in the editor (edit.html): its own header, the preview beside it
+	GuideWaits                                    guideWaitsView // a change proposed to this guide waits, said to who confirms it (guideWaits)
+	TitleInText                                   bool           // in the editor, a whole page whose text starts with its # title (titleFirst): the text's first line is the title, the frame has no h1
 }
 
 // frameOf: the frame of the page slug, its text content, as the asker of
@@ -347,7 +348,7 @@ type pageFrame struct {
 func (sv *Server) frameOf(rq *shared.Req, slug, content string) pageFrame {
 	private, _, _ := access.MarkedAs(sv.wk.Access.PlaceOf(slug))
 	return pageFrame{Title: mdtext.PageTitle(content, slug), Slug: slug, Private: private,
-		Mark: sv.wk.Access.PageMark(slug, rq.Who()), ReadOnly: sv.wk.Access.ReadOnly(rq.User, slug), Shares: sv.sharesOf(rq, slug)}
+		Mark: sv.wk.Access.PageMark(slug, rq.Who()), ReadOnly: sv.wk.Access.ReadOnly(rq.User, slug), Shares: sv.sharesOf(rq, slug), GuideWaits: sv.guideWaits(rq, slug)}
 }
 
 // sharesOf: the line above the page slug that says strangers read it, or
@@ -399,6 +400,7 @@ type deletedPageView struct {
 	view
 	Slug, Sha, Date, NoRestore string
 	Shares                     *sharesView // the open share links that will show it once restored; nil for none
+	GuideWaits                 guideWaitsView
 	BreadcrumbHTML             template.HTML
 }
 

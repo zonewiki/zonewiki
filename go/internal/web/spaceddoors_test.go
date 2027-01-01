@@ -147,6 +147,15 @@ var spacedDoorsRows = map[string]spacedDoorsProbe{
 	"POST /api/upload#task": func(a spacedDoorsAim) spacedDoorsReq {
 		return spacedDoorsReq{path: "/api/upload", form: url.Values{"task": {spacedDoorsTask(a)}, "new": {"1"}}, upload: [2]string{"s.png", "sneaked"}}
 	},
+	"GET /guide-proposals": spacedDoorsGet(func(a spacedDoorsAim) string {
+		return "/guide-proposals?done=confirmed&page=" + url.QueryEscape(a.Rel)
+	}),
+	"POST /guide-proposals/confirm": func(a spacedDoorsAim) spacedDoorsReq {
+		return spacedDoorsReq{path: "/guide-proposals/confirm", form: url.Values{"id": {"none"}}}
+	},
+	"POST /guide-proposals/dismiss": func(a spacedDoorsAim) spacedDoorsReq {
+		return spacedDoorsReq{path: "/guide-proposals/dismiss", form: url.Values{"who": {"alice"}, "page": {a.Rel}}}
+	},
 	"POST /changes/undo": func(a spacedDoorsAim) spacedDoorsReq {
 		return spacedDoorsReq{path: "/changes/undo?sha=" + a.Head, form: url.Values{}}
 	},

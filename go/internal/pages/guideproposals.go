@@ -71,6 +71,9 @@ type GuideProposal struct {
 // page's text as it is now ("" with no page), which the change is shown against, and why
 // it can't be confirmed (a refusal, RefusedUnchanged where the page already
 // reads so), nil where it can: it is dismissed then.
+// Open to the doors: the web shows it to who confirms it.
+//
+//zone:door
 type WaitingGuide struct {
 	GuideProposal
 	Now     string
@@ -79,6 +82,9 @@ type WaitingGuide struct {
 
 // UnreadGuideProposal: whose proposal for which page couldn't be read: it
 // has no id, and is dismissed by these two (DismissGuideOp).
+// Open to the doors, as WaitingGuide.
+//
+//zone:door
 type UnreadGuideProposal struct{ Who, Page string }
 
 // Earlier: what became of the change of theirs that waited as a user's
@@ -360,6 +366,16 @@ func (pg *Pages) guideStands(p GuideProposal, now string, there bool) error {
 		return refusal.RefuseAs(refusal.RefusedConflict, msgGuideProposalChanged, p.Page)
 	}
 	return nil
+}
+
+// GuideChangeTold: c, a change of the guide slug, as user is shown it: its
+// summary and source without the names of places they don't see, as the
+// history says a commit's. What the commit says is made of the proposal
+// itself (saidInCommit).
+func (pg *Pages) GuideChangeTold(user access.Asker, slug string, c GuideChange) GuideChange {
+	c.Summary = pg.HideCommitNames(user, c.Summary, nil, slug+".md")
+	c.Source = pg.HideSourceNames(user, c.Source, slug+".md")
+	return c
 }
 
 // ConfirmGuideOp writes the proposal of that id to its page, as user, who

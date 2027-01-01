@@ -77,6 +77,7 @@ READS = [
     ("GET /folder/{path...}", "GET", "/folder/~", {}),
     ("GET /notes", "GET", "/notes", {}),
     ("GET /page/_deleted", "GET", "/page/_deleted", {}),
+    ("GET /guide-proposals", "GET", "/guide-proposals", {"query_string": {"done": "confirmed", "page": DIARY}}),
     ("GET /changes", "GET", "/changes", {}),
     ("GET /changes", "GET", "/changes", {"query_string": {"under": "~/alice/home"}}),
     ("GET /changes", "GET", "/changes", {"query_string": {"user": "alice", "n": "500"}}),
@@ -201,6 +202,8 @@ WRITES = [
     ("POST /restore-deleted/{rest...}", "POST", "/restore-deleted/~/alice/home/old/{gone}", {}),   # Deleted Pages' Restore
     ("POST /changes/undo", "POST", "/changes/undo?sha={gone}", {}),         # the commit that deleted her page
     ("POST /changes/undo", "POST", "/changes/undo?sha={sha}", {}),          # one that changed her pages and a shared one
+    ("POST /guide-proposals/confirm", "POST", "/guide-proposals/confirm", {"data": {"id": "none"}}),
+    ("POST /guide-proposals/dismiss", "POST", "/guide-proposals/dismiss", {"data": {"who": "alice", "page": DIARY}}),
     ("POST /promote/{slug...}", "POST", f"/promote/{NOTE}", {"data": {"folder": "main", "name": "stolen"}}),
     ("POST /promote/{slug...}", "POST", "/promote/{bobs}", {"data": {"folder": "~/alice/home", "name": "x"}}),
     ("POST /promote/{slug...}", "POST", "/promote/{bobs}", {"data": {"folder": "main", "name": "x", "link_from": DIARY}}),

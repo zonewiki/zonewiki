@@ -521,6 +521,9 @@ func TestNoTokenWritesTheWikisGuide(t *testing.T) {
 			if got := ac.MayProposeGuide(c.who, slug); got != (c.why == msgGuideByToken.With().String()) {
 				t.Errorf("%+v proposes %s: %v", c.who, slug, got)
 			}
+			if got := ac.ConfirmsGuides(c.who); got != (c.does != "") {
+				t.Errorf("%+v confirms changes of guides: %v", c.who, got)
+			}
 			if got := ac.ReadOnlyWhy(c.who, slug).String(); c.why != "" && got != c.why {
 				t.Errorf("%+v is told of %s: %s; want %s", c.who, slug, got, c.why)
 			}

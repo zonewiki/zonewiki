@@ -570,6 +570,7 @@ func (sv *Server) routes() *http.ServeMux {
 	sv.pageRoutes(mux)
 	sv.helpRoutes(mux)
 	sv.historyRoutes(mux)
+	sv.guideProposalsRoutes(mux)
 	sv.tasksRoutes(mux)
 	sv.adminRoutes(mux)
 	sv.signupRoutes(mux)

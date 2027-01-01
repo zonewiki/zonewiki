@@ -306,6 +306,14 @@ func (ac *Access) MayProposeGuide(user Asker, slug string) bool {
 	return p.WikiGuide() && user.ByToken && ac.Writes(p, user)
 }
 
+// ConfirmsGuides: user writes a guide that changes are proposed to
+// (MayProposeGuide), so confirms or dismisses them, whether one waits or
+// not: who is told that none does.
+// Open to the doors: the web asks it where no proposal is there to ask of.
+//
+//zone:door
+func (ac *Access) ConfirmsGuides(user Asker) bool { return ac.CanWrite(user, WikiGuideSlug()) }
+
 // ProposerKeepsGuide: the user who, whose assistant proposed a change of the
 // guide slug (MayProposeGuide), still is one who writes it: asked by the
 // name alone, as no request of theirs is there, of whose the guide is

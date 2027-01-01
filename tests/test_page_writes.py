@@ -317,6 +317,20 @@ class TestAnotherUsersPrivatePage:
             assert text == missing.replace("nothing", "diary")
 
 
+def test_a_confirmed_change_of_a_guide_keeps_its_text_not_yet_in_git(client, wiki):
+    """The guide as written by hand, which an assistant's change was made
+    from, is in the history as the change is confirmed, in a commit of its own."""
+    commit(wiki, "main/wiki-guide", "# Guide\n")
+    write_page(wiki, "main/wiki-guide", "# Guide\n\nBy hand.\n")
+    guides = re.findall(r"main/[\w/-]+:[0-9a-f]{8}", mcp(client, "read_guides", slug="main/x")[0])
+    assert not mcp(client, "append_to_page", slug="main/wiki-guide", content="Proposed.", guides=guides)[1]
+    shown = re.search(r'name="id" value="([^"]+)"', client.get("/guide-proposals", headers=HOST).get_data(as_text=True)).group(1)
+    before = len(subjects(wiki))
+    assert client.post("/guide-proposals/confirm", data={"id": shown}, headers=HOST).status_code == 303
+    assert (wiki / "main/wiki-guide.md").read_text() == "# Guide\n\nBy hand.\n\nProposed.\n"
+    assert len(subjects(wiki)) == before + 2 and git(wiki, "show", "HEAD~1:wiki-guide.md") == "# Guide\n\nBy hand.\n"
+
+
 def test_a_refused_change_commits_nothing(client, wiki):
     """An edit that doesn't apply leaves the page's uncommitted text as it was."""
     commit(wiki, "main/p", "# P\n\nCommitted.\n")

@@ -4,6 +4,7 @@
 {{define "deleted_page.html/crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "deleted_page.html/body"}}
 <header class="page-header"><h1>{{.Shell.Title}}</h1></header>
+{{template "guide_waits" .GuideWaits}}
 <article class="page-content">
 <p>This page was deleted on {{.Date}}.</p>
 {{- if .NoRestore}}

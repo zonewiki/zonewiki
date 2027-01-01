@@ -113,6 +113,14 @@ func TestAGuidesProposalIsConfirmedAsShown(t *testing.T) {
 		len(p.Changes) != 2 || p.Changes[0].Summary != "Say A (MCP)" || p.Changes[1].Via != "Claude" || p.ID == first.ID {
 		t.Errorf("the proposal: %+v", p)
 	}
+	// What its assistant said of it names dana's own pages to her alone.
+	said := GuideChange{Summary: "From ~/dana/home/diary", Source: "~/dana/home/plan"}
+	if told := pg.GuideChangeTold(erin, p.Page, said); strings.Contains(told.Summary, "diary") || strings.Contains(told.Source, "plan") {
+		t.Errorf("erin is told of dana's pages: %+v", told)
+	}
+	if told := pg.GuideChangeTold(access.AsUser("dana"), p.Page, said); told != said {
+		t.Errorf("dana is told %+v", told)
+	}
 	if _, err := confirmGuide(pg, erin, first.ID); !refusedAs(err, refusal.RefusedNotFound) {
 		t.Errorf("confirmed by the id it had before: %v", err)
 	}
