@@ -5,7 +5,7 @@ import base64
 
 from playwright.sync_api import expect
 
-from conftest import PHONE, TOUCH_PHONE
+from conftest import PHONE, TOUCH_PHONE, box_of
 from tests import layout, settings
 from tests.conftest import share_link
 
@@ -133,7 +133,7 @@ def test_a_folder_offers_its_share_link_on_a_phone(new_page, wiki, monkeypatch):
     phone = new_page(**TOUCH_PHONE)
     phone.goto("/folder/main/trip")
     share = phone.get_by_role("button", name="Share link…")
-    box = share.bounding_box()
+    box = box_of(share)
     assert box["x"] + box["width"] <= PHONE["width"]
     share.click()
     dialog = phone.get_by_role("dialog", name="Share link")

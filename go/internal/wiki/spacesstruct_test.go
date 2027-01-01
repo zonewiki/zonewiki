@@ -29,7 +29,7 @@ func TestAWikisSpacesAreCapped(t *testing.T) {
 		fresh := reflect.ValueOf(spaces.New(wk.Content, wk.News)).Elem()
 		limit := func(sps reflect.Value, field string) int64 { // -1: no cap made
 			if c := sps.FieldByName(field); !c.IsNil() {
-				return c.Elem().FieldByName("limit").Int()
+				return c.Elem().FieldByName("Limit").Int()
 			}
 			return -1
 		}
