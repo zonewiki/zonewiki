@@ -776,7 +776,7 @@ A `zonewiki` command run without the variable ends nothing by that, as a server 
 | Make one to a page or folder | who writes there, signed in; 7, 30 or 90 days; 50 open links a space, 10 made in an hour a user, those revoked since counted too |
 | See which links show a page, in the line above its title and in **Share link…** | who has an account and is in the space by its list, who only reads there too; not a visitor, nor an admin outside (`ToldOfShares` in `go/internal/access/sharelinks.go`) |
 | See all links of a space, under **Manage…** on Spaces | its owners; an admin, who outside it is told who made each and until when, but not what it shows, whether a page or a folder, nor that it opens nothing just now (`SpaceShares` in `go/internal/pages/sharemake.go`; the section: Making and managing a space in `docs/spec/users.md`) |
-| Revoke one | its maker while in the space, the space's owners, an admin (`mayRevokeShare`, there) |
+| Revoke one | its maker while in the space, the space's owners, an admin (`mayRevokeShare`, there); on a page not for sharing, **Share link…** is there for who made links to it, lists theirs alone ("Opens nothing now: …") and makes none |
 | Any of it through an assistant | nobody: no tool makes, lists or ends a link, as a text the assistant read could ask it to carry something out |
 
 Who isn't told of a link gets the 404 of none.
@@ -882,7 +882,7 @@ Not seen, as nothing looked:
 - **A right taken away and given back by hand**, in `.zone/config` or a space's file, with no request or start in between: the link stays.
 - **A user replaced by hand** while Zonewiki is down, another person under the same name: the old one's links stay open on the new one's right.
   Revoke them, or start once with share links off; `zonewiki user remove` ends them.
-- **A page renamed or deleted by hand** on disk: its link answers 404, and would show a page made later under that name. **Manage…** says that the page isn't there: revoke it.
+- **A page renamed or deleted by hand** on disk: its link answers 404, and would show a page made later under that name. **Manage…** says that the page isn't there, and an owner or an admin can revoke it there; its maker can't, without the page's menu.
 - **An older Zonewiki** started on the folder knows no share links and ends none: delete `.zone/share-links` before.
 
 ### A look at a share link that failed

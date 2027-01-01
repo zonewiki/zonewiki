@@ -450,6 +450,7 @@ You can revoke the links you made, a space's owners all of its links, and an adm
 
 On **Settings › Spaces**, **Manage…** lists all links of a space you own: what each shows, who made it and until when.
 It also lists links that open nothing just now and says why, such as a page tagged `#noshare`.
+Links you made to such a page are also in the page's own **Share link…**, so you can revoke them there without owning the space.
 An admin sees the list of every space; in one they aren't in, it says who made a link and when it ends, but not what it shows.
 The space's latest changes there say who made or revoked a link, but not for which page.
 
