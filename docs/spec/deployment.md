@@ -146,6 +146,7 @@ It works out and exports what compose interpolates:
 | `ZONE_UID`/`ZONE_GID` | `.env`'s, else `id -u`/`id -g`; 0 with rootless docker (unless `.env` names them) |
 
 - A variable it exports wins over `.env`'s in compose's interpolation, so it reads `ZONE_BIND` and `ZONE_UID`/`ZONE_GID` from `.env` itself: what compose without `run.sh` takes from there holds with it too (a NAS whose wiki folder belongs to another user than who runs `run.sh`).
+- It reads a value as compose does (`env_val`): without its quotes, a comment after it (` #`) or a CR, and a name's last line wins. Unlike compose it leaves `$NAME` and a backslash as written, and a quoted value ends with its line.
 
 - `TZ` makes "today" on the server (due count, tasks dates, note names, a page's "Changed …") the user's day.
 - With rootless podman it adds `compose.podman.yaml` (`userns_mode: keep-id`: the host user keeps its UID inside, so Zonewiki runs as you and the wiki's files stay yours); beside `compose.yaml` that file has to be there too, or it says so.
@@ -183,7 +184,7 @@ Zonewiki itself reads no `.env` file, only its environment: `run.sh` and compose
 | `ZONE_SHARE_LINKS` | `on`: whoever writes in a space can show a page or folder of it by a link, without an account; off (the default), a start ends every such link |
 | `ZONE_SIGNUP`, `ZONE_SMTP_*`, `ZONE_MAIL_FROM` | Sign-up and the mail server (Mail, below) |
 | `ZONE_MAIL_SPOOL` | `1`: no mail server; each mail is a file in the wiki, which the host sends (The mail folder, below) |
-| `ZONE_BIND`, `ZONE_UID`/`ZONE_GID` | For compose without `run.sh`; with it, they win over what it works out (run.sh, above) |
+| `ZONE_BIND`, `ZONE_UID`/`ZONE_GID` | For compose without `run.sh`; with it, `ZONE_UID`/`ZONE_GID` win over what it works out, and `ZONE_BIND` counts only without `ZONE_ALLOW_REMOTE` (run.sh, above) |
 | `ZONE_PORT` | The host's port, for compose (default 5080) |
 | `ZONE_SYNC` | `off`: writes aren't synced to disk; faster, but a power cut can lose saves and damage the repository (Which writes are synced, below) |
 | `ZONE_STORE` | Only in a build with the tag `sqlitestore`: `sqlite` keeps the wiki in a SQLite database, `git` (the default) as files in git (The SQLite store, below). A build without the tag ignores it |
@@ -415,7 +416,7 @@ The wiki is untouched by an update; it lives in the folder `ZONE_DATA` names.
 - Without `run.sh`, or for another owner than who runs it: `ZONE_UID`, `ZONE_GID`, the owner of that folder (`id -u` and `id -g` as that user, or `ls -nd <folder>`).
   Zonewiki runs as that user and writes the wiki as it.
 - Without `run.sh` (which takes the host's): `TZ`, e.g. `Europe/Vienna`, so "today" is your day (else UTC).
-- For other devices (a NAS, a server): `ZONE_ALLOW_REMOTE=1` with `run.sh`, or `ZONE_BIND=0.0.0.0`, which publishes the port on every interface instead of localhost.
+- For other devices (a NAS, a server): `ZONE_ALLOW_REMOTE=1` with `run.sh`, or without it `ZONE_BIND=0.0.0.0` too, which publishes the port on every interface instead of localhost.
 - Optional: `ZONE_PORT` (the host's port, default 5080), `ZONE_SEMANTIC_SEARCH=on` (semantic search: the model is in the image; plan on roughly 1 GB more RAM).
 
 The wiki's own settings go in its settings file (`.zone/config`, `docs/spec/users.md`), through the container, in the folder of `compose.yaml` and `.env` (no repo needed):
@@ -629,7 +630,7 @@ What it leaves out and what it is told of Zonewiki's checks is in `.github/codeq
 
 `ZONE_ALLOW_REMOTE` is the single knob for network access, with `run.sh` and for the binary run by hand.
 
-- Unset, `run.sh` exports `ZONE_BIND=127.0.0.1`, so the container's port 5080 is only exposed on the host's loopback interface, and the host-header check rejects any `Host` header but localhost and the settings file's `hosts`.
+- Unset, `run.sh` exports `ZONE_BIND=127.0.0.1` (unless `.env` sets `ZONE_BIND`), so the container's port 5080 is only exposed on the host's loopback interface, and the host-header check rejects any `Host` header but localhost and the settings file's `hosts`.
 - With `ZONE_ALLOW_REMOTE=1`, `run.sh` exports `ZONE_BIND=0.0.0.0` (LAN-accessible port binding),
   and without `hosts` the host-header check lets in any IP address too (and names in `.internal`), so the LAN reaches Zonewiki by address;
   a name it is opened by goes in `hosts`.

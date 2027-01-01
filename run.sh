@@ -120,9 +120,27 @@ else
   exit 1
 fi
 
-# Read an optional KEY from .env (empty when unset).
+# Read an optional KEY from .env (empty when unset) as compose reads it for
+# the container, or the two would differ on a setting: a value's quotes, a
+# comment after it (" #") and a CR are no part of it, and a name's last line
+# wins; "KEY: value" and a BOM are read too, and bytes that aren't UTF-8
+# (LC_ALL). Not done as compose does: $NAME and a backslash stay as written,
+# and a quoted value ends with its line.
 env_val() {
-  grep "^$1=" .env 2>/dev/null | cut -d= -f2-
+  local LC_ALL=C line value="" bom=$'\xef\xbb\xbf' cr=$'\r' sq="'" dq='"'
+  local re="^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*[=:][[:space:]]*(.*)\$"
+  [[ -r .env ]] || return 0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line=${line#"$bom"}
+    [[ "${line%"$cr"}" =~ $re ]] || continue
+    value=${BASH_REMATCH[2]}
+    case "$value" in
+      "$sq"*) value=${value#"$sq"} value=${value%%"$sq"*} ;;
+      "$dq"*) value=${value#"$dq"} value=${value%%"$dq"*} ;;
+      *) value=${value%%" #"*} value=${value%"${value##*[![:space:]]}"} ;;
+    esac
+  done < .env
+  printf '%s\n' "$value"
 }
 
 # Say what the script is doing, on stderr (stdout is what a command prints,

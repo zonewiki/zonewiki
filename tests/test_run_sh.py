@@ -2022,6 +2022,18 @@ def test_env_names_the_address_and_the_user_unless_remote_is_allowed(beside_comp
     r = subprocess.run(["./run.sh", "up"], cwd=folder, env=env, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert "ZONE_BIND=0.0.0.0 " in log.read_text()
+    # A value is read as compose reads it for the container: without the
+    # comment after it, its quotes or a CR, the last line of a name winning;
+    # "NAME: value", a BOM and a byte that isn't UTF-8 stop nothing.
+    log.unlink()
+    (tmp_path / "my #1 wiki").mkdir()
+    (folder / ".env").write_bytes(
+        b"\xef\xbb\xbfZONE_DATA: \"~/my #1 wiki\" # m\xfcine\n# ZONE_PORT=1\nZONE_ALLOW_REMOTE=1   # the phone\n"
+        b"ZONE_UID=7\nexport ZONE_UID='1026'\r\n ZONE_GID = 100 \nZONE_PORT=5081#x # y")
+    r = subprocess.run(["./run.sh", "up"], cwd=folder, env={**env, "HOME": str(tmp_path)}, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert "ZONE_BIND=0.0.0.0 ZONE_UID=1026 ZONE_GID=100 " in log.read_text()
+    assert r.stdout == f"Zonewiki running at http://localhost:5081#x\nZonewiki data: {tmp_path}/my #1 wiki\n"
 
 
 def test_up_says_running_only_once_zonewiki_listens(beside_compose):

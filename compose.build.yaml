@@ -10,7 +10,8 @@
 #   docker compose -f compose.build.yaml up -d --build
 #
 # Settings come from .env (see README); used directly, also set
-# ZONE_BIND=0.0.0.0 there for LAN access, and ZONE_DATA as an absolute path.
+# ZONE_BIND=0.0.0.0 and ZONE_ALLOW_REMOTE=1 there for LAN access, and
+# ZONE_DATA as an absolute path.
 name: zonewiki
 
 services:
