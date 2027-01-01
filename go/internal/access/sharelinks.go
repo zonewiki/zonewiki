@@ -391,7 +391,8 @@ func (ac *Access) RevokeShare(id string, may func(l ShareLink) bool) (was ShareL
 
 // EndSharesOf ends every link user made, those moving too, and says how
 // many: asked before user is removed, whose removal an error refuses, or the
-// links opened again for whoever is given the name later. Written whenever
+// links opened again for whoever is given the name later, and for a new
+// password by a reset link, as someone else may have made them. Written whenever
 // the file is there, so that none of user's that ended stays in it either.
 func (ac *Access) EndSharesOf(user string) (n int, err error) {
 	if ac.noShares() {

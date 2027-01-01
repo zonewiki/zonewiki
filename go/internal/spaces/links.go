@@ -215,8 +215,9 @@ func resetStamp(l WelcomeLink, u *people.User) string {
 
 // staleReset: l is a reset link whose user has another password in s than
 // the one it was made for. It opens nothing (LinkHolds); it is the record
-// that the connections allowed with the password before may not all be
-// ended yet (EndResetConnections), so only what ended them removes it.
+// that the connections and share links made with the password before may
+// not all be ended yet (EndResetConnections), so only what ended them
+// removes it.
 func staleReset(s *people.Settings, l WelcomeLink) bool {
 	u := s.Users[l.User]
 	return l.Kind == "reset" && l.Stamp != "" && u != nil && !access.SameHash(l.Stamp, resetStamp(l, u))
@@ -301,13 +302,31 @@ func (sps *Spaces) EndFormerAdminsLinks(old, s *people.Settings) error {
 	return nil
 }
 
-// EndResetConnections ends the connections of every user with a reset link
-// for a password they have no longer (staleReset), then that link: one was
-// allowed with the old password while the new one was written, or the reset
-// stopped halfway. At start and with every change of the settings
-// (settingsTaken), before EndFormerAdminsLinks, and after a reset. Who
-// changed the password isn't known, so an ordinary change with a reset link
-// open ends them too. Judged by the settings in effect, not by the set a
+// endForReset ends what user let others in with, for a new password by a
+// reset link: their assistants' connections and the share links they made,
+// one being moved and with share links off too. Each is tried whatever
+// became of the other; the error names each that may be left, and is logged.
+// It takes each list's own locks, under which nothing else is locked.
+func (sps *Spaces) endForReset(user string) error {
+	_, grants := sps.RevokeGrantsOf(user) // logged
+	if grants != nil {
+		grants = fmt.Errorf("the assistants' connections couldn't be ended (%w)", grants)
+	}
+	_, shares := sps.EndSharesOf(user)
+	if shares != nil {
+		oplog.Logf("ending %s's share links: %v", user, shares)
+		shares = fmt.Errorf("the share links couldn't be ended (%w)", shares)
+	}
+	return errors.Join(grants, shares)
+}
+
+// EndResetConnections ends the connections and share links (endForReset) of
+// every user with a reset link for a password they have no longer
+// (staleReset), then that link: one was made with the old password while the
+// new one was written, or the reset stopped halfway. At start and with every
+// change of the settings (settingsTaken), before EndFormerAdminsLinks, and
+// after a reset. Who changed the password isn't known, so an ordinary change
+// with a reset link open ends them too. Judged by the settings in effect, not by the set a
 // late sweep was handed, which would take a newer link for a stale one.
 // A failure is logged, and returned; its link stays, and is looked at
 // again only at the next change of the settings or start.
@@ -316,7 +335,7 @@ func (sps *Spaces) EndResetConnections() error {
 	links, err := sps.ReadLinks()
 	sps.linksMu.Unlock()
 	if err != nil {
-		oplog.Logf("ending the connections from before a reset: reading the links: %v", err)
+		oplog.Logf("ending the connections and share links from before a reset: reading the links: %v", err)
 		return err
 	}
 	var failed []error
@@ -324,7 +343,7 @@ func (sps *Spaces) EndResetConnections() error {
 		if !staleReset(sps.Settings(), l) {
 			continue
 		}
-		if _, err := sps.RevokeGrantsOf(l.User); err != nil { // logged
+		if err := sps.endForReset(l.User); err != nil { // logged
 			failed = append(failed, err)
 			continue
 		}
@@ -414,11 +433,12 @@ func (sps *Spaces) linkOpens(f *settingsfile.File, link *WelcomeLink) (*people.S
 // the link gone; the password's hash, for the session. An error is for
 // whoever holds the link (linkRefused).
 //
-// A reset ends the user's connections before the password is written, and
-// a failure of that refuses it with nothing changed: whoever needed a reset
-// may have lost the account to someone, so the connections from before it
-// don't outlive the new password. Its link stays until the new password is
-// in effect and the connections allowed with the old one meanwhile are
+// A reset ends the user's connections and share links (endForReset) before
+// the password is written, and a failure of that refuses it with the
+// password unchanged: whoever needed a reset may have lost the account to
+// someone, so what was made before it doesn't outlive the new password (of
+// the two, one that could be ended stays ended). Its link stays until the new
+// password is in effect and what was made with the old one meanwhile is
 // ended (EndResetConnections); it is for the old password, so it opens
 // nothing by then. So a refused reset can be tried again, and one stopped
 // halfway, or whose password a later look puts in effect, is finished by
@@ -436,8 +456,8 @@ func (sps *Spaces) UseLink(link *WelcomeLink, password string) (string, error) {
 			return linkSays{err}
 		}
 		if reset {
-			if _, err := sps.RevokeGrantsOf(link.User); err != nil {
-				return fmt.Errorf("not changed: the assistants' connections couldn't be ended (%w)", err)
+			if err := sps.endForReset(link.User); err != nil {
+				return fmt.Errorf("not changed: %w", err)
 			}
 		}
 		f.Set(link.User, "password", hash)
@@ -452,8 +472,8 @@ func (sps *Spaces) UseLink(link *WelcomeLink, password string) (string, error) {
 	if reset {
 		// Whatever the links say: this one may have been revoked meanwhile.
 		// Before the check below, as yet another password may be in effect.
-		_, _ = sps.RevokeGrantsOf(link.User)
-		_ = sps.EndResetConnections() // logged
+		_ = sps.endForReset(link.User) // logged
+		_ = sps.EndResetConnections()  // logged
 	}
 	if err := sps.linkTookEffect(link, link.User, hash); err != nil {
 		return "", err

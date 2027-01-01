@@ -62,7 +62,8 @@ Forgot your password?
 Where the wiki sends mail, click **Forgot your password?** under the sign-in form and type your user name or mail address.
 Zonewiki mails a link to your confirmed address; it sets a new password once, within 24 hours.
 Otherwise, ask an admin for a [reset link](#reset-links).
-Setting a new password with either link disconnects the assistants you connected.
+Setting a new password with either link disconnects the assistants you connected and ends the share links you made.
+So does a change on the **Password** tab while such a link for you is open.
 An assistant's token keeps working: revoke it on the **Assistant** tab.
 
 An account several people share has no **Password** tab ([A shared account](#a-shared-account)).
@@ -438,6 +439,7 @@ A share link stops working
 - on the day it says, at the time of day it was made;
 - when someone revokes it;
 - when the person who made it can no longer write in the space: they left it, only read there now, or their account was disabled or removed;
+- when the person who made it sets a new password through a [reset link](#reset-links), or changes it while one for them is open;
 - when the space is archived or closed;
 - when the page or folder is deleted, or moved to another space;
 - when a shared folder has no page left, or is moved into a folder that already has pages;
@@ -553,7 +555,7 @@ To turn someone down, remove them.
 
 Click **Reset password** under a user's **Manage…**, **Copy** the link and send it to them; it works once, within 24 hours.
 As with an invite, a link made at `localhost` works on that computer only ([Invite links](#invite-links)).
-Setting a new password with it signs them out everywhere and ends their assistants' connections.
+Setting a new password with it signs them out everywhere, and ends their assistants' connections and the share links they made.
 If their password changes in the meantime, the link stops working.
 
 > [!WARNING]

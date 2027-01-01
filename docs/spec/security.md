@@ -307,11 +307,11 @@ With the mail folder (`ZONE_MAIL_SPOOL`, The mail folder in `docs/spec/deploymen
 
 A new password ends sessions, not assistants, nor the share links made with the account ([Share links](#share-links)): their maker, an owner of the space or an admin revokes those.
 An MCP token and the OAuth connections a user allowed go on working after Change password or `zonewiki user passwd`, as a token outlasts the session it was made in (Connect an assistant in `docs/spec/mcp.md`).
-The connections, not the token, end with any new password while a reset link for the user is open: a reset that was cut short is told by its link alone, and ending more is the safe side (A reset cut short in `docs/spec/users.md`).
-So whoever fears an account was taken over also ends its assistants:
+The connections and the share links, not the token, end with any new password while a reset link for the user is open: a reset that was cut short is told by its link alone, and ending more is the safe side (A reset cut short in `docs/spec/users.md`).
+So whoever fears an account was taken over also ends its assistants and share links:
 
-- Revoke the token and End each connection on Connect an assistant (`/assistant`),
-- or have an admin send a reset link, whose new password ends the OAuth connections too, those made with the old one until the new one is in effect included (`RevokeGrantsOf`, `EndResetConnections`; the static token stays even then, to be revoked there).
+- Revoke the token and End each connection on Connect an assistant (`/assistant`), and revoke the share links,
+- or have an admin send a reset link, whose new password ends the OAuth connections and the share links too, those made with the old one until the new one is in effect included (`endForReset`, `EndResetConnections` in `go/internal/spaces/links.go`; the static token stays even then, to be revoked there).
 
 Disabling or removing a user stops both: a removed user's connections are ended, however they were removed (the admin page, `zonewiki user remove`, the settings file edited by hand, also while Zonewiki was down: at the next start, unless the users are lost, the file missing or emptied, and the start refused), a disabled user's token and connections are refused.
 
@@ -873,6 +873,7 @@ No cookie is set or read.
 | Its day comes | opens nothing from then on |
 | It is revoked | ends at once |
 | Its maker leaves the space, only reads there, becomes a viewer, is disabled or removed; the space is archived, closed or deleted for good | ends as the change takes effect; the right given back doesn't bring it back |
+| Its maker gets a new password by a reset link, or any while a reset link for them is open | ends, one that is moving too; an ordinary new password leaves it ([A new password](#a-new-password)) |
 | The page or folder is renamed within its space | follows |
 | The page or folder is deleted, or moved to another space; the page's making is undone | ends; restored, the page has no link |
 | The shared folder moves into one that holds a page, or can't be listed | ends, as strangers would read those pages too |
@@ -893,6 +894,7 @@ Not seen, as nothing looked:
 - **The host's clock set back** past a link's end, with no start and no change of the links' file since that end: the link opens again until its end comes again.
 - **A right given back after a sweep that failed**, and then a start: the link stays.
 - **A right taken away and given back by hand**, in `.zone/config` or a space's file, with no request or start in between: the link stays.
+- **A request let in before a reset's new password** and still running after it (its form sent slowly): a link it makes stays. Revoke it.
 - **A user replaced by hand** while Zonewiki is down, another person under the same name: the old one's links stay open on the new one's right.
   Revoke them, or start once with share links off; `zonewiki user remove` ends them.
 - **A page renamed or deleted by hand** on disk: its link answers 404, and would show a page made later under that name. **Manage…** says that the page isn't there, and an owner or an admin can revoke it there; its maker can't, without the page's menu.

@@ -8,19 +8,23 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/settingsfile"
 )
 
-// resetGrantsWiki: alice an admin, bob with an assistant's connection and
-// a reset link alice made for him.
+// resetGrantsWiki: alice an admin with a share link, bob with an assistant's
+// connection, a share link and a reset link alice made for him.
 func resetGrantsWiki(t *testing.T) (*spacesTestWiki, *WelcomeLink) {
 	t.Helper()
 	wk, _ := spacesConfig(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n"+
 		"[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
 	if _, _, err := wk.NewGrant("bob", "C", people.HashToken("c"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
 		t.Fatal(err)
+	}
+	for _, maker := range []string{"alice", "bob"} {
+		accesstest.Share(t, wk.Access, maker, "main/a", 7)
 	}
 	token, err := wk.MakeLink(wk.Settings(), "reset", "bob", "", "alice")
 	if err != nil {
@@ -45,34 +49,65 @@ func resetGrantsKept(t *testing.T, wk *spacesTestWiki, link *WelcomeLink) {
 	}
 }
 
-// A reset whose connections can't be ended is refused with nothing
-// changed: else the connections made in the user's name (maybe by whoever
-// took the account) lived on under the new password. Tried again once
-// the file can be written, it ends them.
-func TestAResetThatCantEndTheConnectionsChangesNoPassword(t *testing.T) {
-	wk, link := resetGrantsWiki(t)
-	mend := resetGrantsNoWrites(t, wk.GrantsPath())
-	if _, err := wk.UseLink(link, "new-password"); err == nil {
-		t.Error("the reset went through")
-	}
-	resetGrantsKept(t, wk, link)
-	mend()
-	if _, err := wk.UseLink(link, "new-password"); err != nil {
-		t.Fatal(err)
-	}
-	if grants, err := wk.ReadGrants(); err != nil || len(grants) != 0 {
-		t.Errorf("connections left: %+v, %v", grants, err)
-	}
-	if !people.CheckPassword("new-password", wk.Settings().Users["bob"].PasswordHash) {
-		t.Error("the password didn't change")
+// resetGrantsFiles: the two lists a reset ends bob's part of, and what the
+// log says of one that can't be written. With that one shut, grants and
+// shares are how many of bob's are left.
+var resetGrantsFiles = map[string]struct {
+	path           func(wk *spacesTestWiki) string
+	says, refusal  string
+	grants, shares int
+}{
+	"connections": {func(wk *spacesTestWiki) string { return wk.GrantsPath() },
+		"ending bob's connections", "the assistants' connections couldn't be ended", 1, 0},
+	"share links": {func(wk *spacesTestWiki) string { return wk.StatePath("share-links") },
+		"ending bob's share links", "the share links couldn't be ended", 0, 1},
+}
+
+// A reset whose connections or share links can't be ended is refused with
+// the password unchanged: else those made in the user's name (maybe by
+// whoever took the account) lived on under the new one. The log says which.
+// Tried again once the file can be written, it ends them.
+func TestAResetThatCantEndWhatWasMadeChangesNoPassword(t *testing.T) {
+	for name, c := range resetGrantsFiles {
+		t.Run(name, func(t *testing.T) {
+			wk, link := resetGrantsWiki(t)
+			mend := resetGrantsNoWrites(t, c.path(wk))
+			got := plaintest.StderrOf(t, func() {
+				if _, err := wk.UseLink(link, "new-password"); err == nil {
+					t.Error("the reset went through")
+				}
+			})
+			if !strings.Contains(got, c.says) || !strings.Contains(got, c.refusal) {
+				t.Errorf("log: %q", got)
+			}
+			resetGrantsKept(t, wk, link)
+			mend()
+			resetGrantsLeft(t, wk, "refused", c.grants, c.shares, 1)
+			if _, err := wk.UseLink(link, "new-password"); err != nil {
+				t.Fatal(err)
+			}
+			resetGrantsLeft(t, wk, "tried again", 0, 0, 0)
+			if !people.CheckPassword("new-password", wk.Settings().Users["bob"].PasswordHash) {
+				t.Error("the password didn't change")
+			}
+		})
 	}
 }
 
-// resetGrantsLeft: whose connections are left, and that so many links are.
-func resetGrantsLeft(t *testing.T, wk *spacesTestWiki, when string, grants, links int) {
+// resetGrantsLeft: so many connections, share links of bob's and welcome
+// links are left, and alice's share link.
+func resetGrantsLeft(t *testing.T, wk *spacesTestWiki, when string, grants, shares, links int) {
 	t.Helper()
 	if g, err := wk.ReadGrants(); err != nil || len(g) != grants {
 		t.Errorf("%s: connections %+v, %v, want %d", when, g, err, grants)
+	}
+	all, err := wk.Shares()
+	by := map[string]int{}
+	for _, l := range all {
+		by[l.By]++
+	}
+	if err != nil || by["bob"] != shares || by["alice"] != 1 {
+		t.Errorf("%s: share links by maker %v, %v, want %d of bob's and alice's", when, by, err, shares)
 	}
 	if l, err := wk.ReadLinks(); err != nil || len(l) != links {
 		t.Errorf("%s: links %+v, %v, want %d", when, l, err, links)
@@ -80,13 +115,15 @@ func resetGrantsLeft(t *testing.T, wk *spacesTestWiki, when string, grants, link
 }
 
 // resetGrantsAllow: a connection for bob, allowed while old, a password's
-// hash, is in effect, as a login code's exchange asks (mayStill).
+// hash, is in effect, as a login code's exchange asks (mayStill), and a
+// share link he makes then.
 func resetGrantsAllow(t *testing.T, wk *spacesTestWiki, old string) {
 	t.Helper()
 	if _, _, err := wk.NewGrant("bob", "W", people.HashToken("w"), "client.example", access.Less{},
 		func(string) bool { return wk.Settings().Users["bob"].PasswordHash == old }); err != nil {
 		t.Errorf("no connection by the old password, still in effect: %v", err)
 	}
+	accesstest.Share(t, wk.Access, "bob", "main/b", 7)
 }
 
 // resetGrantsNoWrites: no file can be written or read at path until mend.
@@ -195,7 +232,7 @@ func TestAResetThatCantRemoveItsLinkLeavesOneThatOpensNothing(t *testing.T) {
 	if err != nil || !strings.Contains(got, "removing bob's used reset link") {
 		t.Errorf("err %v, log %q", err, got)
 	}
-	resetGrantsLeft(t, wk, "the link stuck", 0, 1)
+	resetGrantsLeft(t, wk, "the link stuck", 0, 0, 1)
 	if _, err := wk.UseLink(link, "another-password"); err == nil {
 		t.Error("the link was used twice")
 	}
@@ -208,7 +245,7 @@ func TestAResetThatCantRemoveItsLinkLeavesOneThatOpensNothing(t *testing.T) {
 	if err := wk.EndResetConnections(); err != nil {
 		t.Error(err)
 	}
-	resetGrantsLeft(t, wk, "mended", 0, 0)
+	resetGrantsLeft(t, wk, "mended", 0, 0, 0)
 }
 
 // The host saves the settings file between a reset's write and its look:
@@ -242,7 +279,7 @@ func TestAResetOverwrittenByTheHostEndsLaterConnectionsToo(t *testing.T) {
 			if !people.CheckPassword("new-password", wk.Settings().Users["bob"].PasswordHash) {
 				t.Fatal("the new password isn't in effect")
 			}
-			resetGrantsLeft(t, wk, "mended", 0, 0)
+			resetGrantsLeft(t, wk, "mended", 0, 0, 0)
 		})
 	}
 }
@@ -258,7 +295,7 @@ func TestAResetSavedOverIsTriedAgainWithItsLink(t *testing.T) {
 	if err != nil || wk.Settings().Users["bob"].PasswordHash != hash {
 		t.Errorf("again: %v", err)
 	}
-	resetGrantsLeft(t, wk, "again", 0, 0)
+	resetGrantsLeft(t, wk, "again", 0, 0, 0)
 }
 
 // Whom the host took out of the file at that moment is told so, and their
@@ -273,7 +310,7 @@ func TestAResetOfAUserJustRemovedByHandIsRefused(t *testing.T) {
 	if wk.Settings().Users["bob"] != nil {
 		t.Fatal("bob is still there")
 	}
-	resetGrantsLeft(t, wk, "removed", 0, 1)
+	resetGrantsLeft(t, wk, "removed", 0, 0, 1)
 }
 
 // An invite the host's older text was saved over made no user: it says so,
@@ -297,12 +334,13 @@ func TestAnInviteSavedOverIsRefusedAndStillOpens(t *testing.T) {
 	if linkOf(t, wk, token) != nil {
 		t.Error("the invite, used, is still there")
 	}
+	resetGrantsLeft(t, wk, "the invite used", 1, 1, 1)
 }
 
-// A connection allowed while the reset's password was written (with the
-// old one, still in effect) is ended after the write, also where the link
-// was revoked meanwhile, so no sweep finds it.
-func TestAConnectionAllowedDuringAResetEndsWithIt(t *testing.T) {
+// A connection allowed, and a share link made, while the reset's password
+// was written (with the old one, still in effect) are ended after the write,
+// also where the link was revoked meanwhile, so no sweep finds them.
+func TestWhatIsMadeDuringAResetEndsWithIt(t *testing.T) {
 	for name, revoked := range map[string]bool{"link there": false, "link revoked": true} {
 		t.Run(name, func(t *testing.T) {
 			wk, link := resetGrantsWiki(t)
@@ -317,7 +355,7 @@ func TestAConnectionAllowedDuringAResetEndsWithIt(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			resetGrantsLeft(t, wk, "after the reset", 0, 0)
+			resetGrantsLeft(t, wk, "after the reset", 0, 0, 0)
 		})
 	}
 }
@@ -330,49 +368,53 @@ func TestAResetDoesntWaitForAnotherLooksSweep(t *testing.T) {
 	if _, err := wk.UseLink(link, "new-password"); err != nil {
 		t.Fatal(err)
 	}
-	resetGrantsLeft(t, wk, "before that sweep", 0, 0)
+	resetGrantsLeft(t, wk, "before that sweep", 0, 0, 0)
 }
 
 // One whose ending after the write fails is logged; the reset stands (its
-// password is written, the connections from before it ended), and its link
-// is kept, opening nothing, until a sweep has ended the connection: also
+// password is written, what was made before it ended), and its link
+// is kept, opening nothing, until a sweep has ended what is left: also
 // where the link's maker is an admin no longer.
 func TestAFailedEndingAfterAResetIsLoggedAndMadeUpFor(t *testing.T) {
-	wk, link := resetGrantsWiki(t)
-	old := wk.Settings().Users["bob"].PasswordHash
-	mend, err := func() {}, error(nil)
-	got := plaintest.StderrOf(t, func() {
-		_, err = resetGrantsInWindow(t, wk, link, func(_, _ string) {
-			resetGrantsAllow(t, wk, old)
-			mend = resetGrantsNoWrites(t, wk.GrantsPath())
+	for name, c := range resetGrantsFiles {
+		t.Run(name, func(t *testing.T) {
+			wk, link := resetGrantsWiki(t)
+			old := wk.Settings().Users["bob"].PasswordHash
+			mend, err := func() {}, error(nil)
+			got := plaintest.StderrOf(t, func() {
+				_, err = resetGrantsInWindow(t, wk, link, func(_, _ string) {
+					resetGrantsAllow(t, wk, old)
+					mend = resetGrantsNoWrites(t, c.path(wk))
+				})
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(got, c.says) {
+				t.Errorf("log: %q", got)
+			}
+			if !people.CheckPassword("new-password", wk.Settings().Users["bob"].PasswordHash) {
+				t.Error("the password didn't change")
+			}
+			if err := wk.EndResetConnections(); err == nil {
+				t.Error("a sweep that ended nothing says it did")
+			}
+			demoted := *wk.Settings()
+			demoted.Users = map[string]*people.User{"bob": wk.Settings().Users["bob"]}
+			if err := wk.EndFormerAdminsLinks(wk.Settings(), &demoted); err != nil {
+				t.Error(err)
+			}
+			if l, err := wk.ReadLinks(); err != nil || len(l) != 1 || LinkHolds(wk.Settings(), l[0]) {
+				t.Errorf("links: %+v, %v", l, err)
+			}
+			mend()
+			resetGrantsLeft(t, wk, "before the sweep", c.grants, c.shares, 1)
+			if err := wk.EndResetConnections(); err != nil {
+				t.Error(err)
+			}
+			resetGrantsLeft(t, wk, "after the sweep", 0, 0, 0)
 		})
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
-	if !strings.Contains(got, "ending bob's connections") {
-		t.Errorf("log: %q", got)
-	}
-	if !people.CheckPassword("new-password", wk.Settings().Users["bob"].PasswordHash) {
-		t.Error("the password didn't change")
-	}
-	if err := wk.EndResetConnections(); err == nil {
-		t.Error("a sweep that ended nothing says it did")
-	}
-	demoted := *wk.Settings()
-	demoted.Users = map[string]*people.User{"bob": wk.Settings().Users["bob"]}
-	if err := wk.EndFormerAdminsLinks(wk.Settings(), &demoted); err != nil {
-		t.Error(err)
-	}
-	if l, err := wk.ReadLinks(); err != nil || len(l) != 1 || LinkHolds(wk.Settings(), l[0]) {
-		t.Errorf("links: %+v, %v", l, err)
-	}
-	mend()
-	resetGrantsLeft(t, wk, "before the sweep", 1, 1)
-	if err := wk.EndResetConnections(); err != nil {
-		t.Error(err)
-	}
-	resetGrantsLeft(t, wk, "after the sweep", 0, 0)
 }
 
 // Links that can't be read tell the sweep nothing: it says so, and ends
@@ -385,7 +427,7 @@ func TestASweepThatCantReadTheLinksSaysSo(t *testing.T) {
 		t.Errorf("err %v, log %q", err, got)
 	}
 	mend()
-	resetGrantsLeft(t, wk, "mended", 1, 1)
+	resetGrantsLeft(t, wk, "mended", 1, 1, 1)
 }
 
 // A new link made once the new password is in effect and before the sweep
@@ -402,7 +444,7 @@ func TestANewLinkKeepsTheRecordOfAnUnfinishedReset(t *testing.T) {
 				t.Error(err)
 			}
 		}
-		resetGrantsLeft(t, wk, "before the sweep", 1, 2)
+		resetGrantsLeft(t, wk, "before the sweep", 1, 1, 2)
 		taken(old, s)
 	}
 	// As a reset stopped after its write left it, seen by a later look.
@@ -416,7 +458,7 @@ func TestANewLinkKeepsTheRecordOfAnUnfinishedReset(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, when := range []string{"after the sweep", "after a late sweep"} {
-		resetGrantsLeft(t, wk, when, 0, 1)
+		resetGrantsLeft(t, wk, when, 0, 0, 1)
 		if linkOf(t, wk, token) == nil {
 			t.Error(when + ": the new link doesn't open")
 		}
@@ -426,22 +468,23 @@ func TestANewLinkKeepsTheRecordOfAnUnfinishedReset(t *testing.T) {
 	}
 }
 
-// A password changed the ordinary way ends the user's connections only
-// while a reset link for them is open; theirs alone.
-func TestAnOrdinaryNewPasswordEndsConnectionsOnlyWithAnOpenResetLink(t *testing.T) {
+// A password changed the ordinary way ends the user's connections and
+// share links only while a reset link for them is open; theirs alone.
+func TestAnOrdinaryNewPasswordEndsWhatWasMadeOnlyWithAnOpenResetLink(t *testing.T) {
 	for name, c := range map[string]struct {
 		before func(t *testing.T, wk *spacesTestWiki)
-		left   int
+		grants int
+		shares int
 	}{
-		"a link open": {func(*testing.T, *spacesTestWiki) {}, 1},
+		"a link open": {func(*testing.T, *spacesTestWiki) {}, 1, 0},
 		"none": {func(t *testing.T, wk *spacesTestWiki) {
 			if _, err := wk.RevokeLink("bob"); err != nil {
 				t.Fatal(err)
 			}
-		}, 2},
+		}, 2, 1},
 		"one expired": {func(_ *testing.T, wk *spacesTestWiki) {
 			wk.Clock = func() time.Time { return time.Now().Add(resetLifetime + time.Minute) }
-		}, 2},
+		}, 2, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			wk, _ := resetGrantsWiki(t)
@@ -455,7 +498,7 @@ func TestAnOrdinaryNewPasswordEndsConnectionsOnlyWithAnOpenResetLink(t *testing.
 			}); err != nil {
 				t.Fatal(err)
 			}
-			resetGrantsLeft(t, wk, "after the change", c.left, 0)
+			resetGrantsLeft(t, wk, "after the change", c.grants, c.shares, 0)
 		})
 	}
 }

@@ -194,8 +194,9 @@ func (wk *Wiki) startShares(kind store.StartKind) error {
 // settingsTaken: what changes with the settings beyond reading them and
 // saying that git-remote is ignored (SettingsTaken, from tookRest): the
 // connections of who is no user any more, however they went (the admin page ends them too, at once), else
-// one came alive again for a user later made under that name; those of who
-// got a new password while a reset link was open (EndResetConnections);
+// one came alive again for a user later made under that name; those, and the
+// share links, of who got a new password while a reset link was open
+// (EndResetConnections);
 // the links of who is no admin and the invites of who is a user;
 // and the morning's mail, whose loop looks again now
 // (who has an address, and the wiki's timezone, say when it is due) and

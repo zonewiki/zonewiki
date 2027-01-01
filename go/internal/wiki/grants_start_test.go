@@ -22,15 +22,18 @@ func grantsNamed(t *testing.T, wk *Wiki) {
 
 // grantsLaterStart: the start of another process on wk's folder, its
 // settings file now holding text; the wiki named before (grantsNamed), as a
-// start that names it ends every connection of before.
+// start that names it ends every connection of before; share links on or off
+// as they were.
 func grantsLaterStart(t *testing.T, wk *Wiki, text string) *Wiki {
 	t.Helper()
 	grantsNamed(t, wk)
 	wk.Settle()
+	shares := wk.Store.Cfg.ShareLinks
 	wk, err := NewWikiIn(wk.Store.Cfg.Data, nil, text)
 	if err != nil {
 		t.Fatal(err)
 	}
+	wk.Store.Cfg.ShareLinks = shares
 	t.Cleanup(wk.Settle)
 	if kind := wk.StartFromSettings(wk.Store.Settings()); kind != store.Named {
 		t.Fatalf("the start took the wiki as %v, not as one with users", kind)

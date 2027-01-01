@@ -41,14 +41,21 @@ func resetStoppedLeft(t *testing.T, wk *Wiki, when string, grants, links int) {
 }
 
 // A reset stopped once its password was written is finished by the next
-// start: the connections from before it and its link end, whether or not
-// the connections had ended already.
+// start: the connections and share links from before it and its link end,
+// whether or not they had ended already; another user's share link stays.
 func TestAStartFinishesAResetStoppedHalfway(t *testing.T) {
-	for name, connected := range map[string]bool{"before the connections ended": true, "before the link went": false} {
+	for name, connected := range map[string]bool{"before what was made ended": true, "before the link went": false} {
 		t.Run(name, func(t *testing.T) {
 			wk, reset := resetStopped(t, connected, people.RoleAdmin)
+			wk.Store.Cfg.ShareLinks = true // off, a start ends every one
+			if sharesLeft(t, wk, "alice"); connected {
+				sharesLeft(t, wk, "alice", "bob")
+			}
 			wk = grantsLaterStart(t, wk, reset)
 			resetStoppedLeft(t, wk, "after the start", 0, 0)
+			if shares, err := wk.Access.Shares(); err != nil || len(shares) != 1 || shares[0].By != "alice" {
+				t.Errorf("share links after the start: %+v, %v; want alice's alone", shares, err)
+			}
 		})
 	}
 }

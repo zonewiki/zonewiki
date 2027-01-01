@@ -1212,9 +1212,9 @@ Opening it changes nothing, since mail scanners and chat previews open links.
 It greets the invitee by name (or says whose password it sets) and asks for a password twice, of at least 8 characters as on the first-run page (`PasswordMin`; "Choose a password of at least 8 characters.", "The passwords differ.").
 
 Only its POST uses the link: an invite adds the user with its role;
-a reset sets the new password, which ends every session of the old one (`passwordStamp`) and the connections of the assistants they allowed (`RevokeGrantsOf`: whoever needs a reset may have lost the account to someone; their static token stays, to be revoked on Connect an assistant);
-a reset ends those connections before it writes the password, so one that can't (the connections' file can't be written) is refused with the password unchanged;
-a connection allowed with the old password while the new one is written is ended once the new one is in effect (A reset cut short, below), and a login code allowed under the old password makes no connection after that (the code carries the password's stamp);
+a reset sets the new password, which ends every session of the old one (`passwordStamp`), the connections of the assistants they allowed and the share links they made (`endForReset`: whoever needs a reset may have lost the account to someone; their static token stays, to be revoked on Connect an assistant);
+a reset ends those before it writes the password, so one that can't (the connections' file, or the share links', can't be read or written) is refused with the password unchanged, and the log says which couldn't be ended (the other may have ended by then);
+a connection allowed, or a share link made, with the old password while the new one is written is ended once the new one is in effect (A reset cut short, below), and a login code allowed under the old password makes no connection after that (the code carries the password's stamp);
 a refused reset (the settings file changed meanwhile, or was saved over by the host) says that the password wasn't set, or that it may have been where Zonewiki can't tell, and its link still opens while the old password is in effect, to be tried again;
 an invite the host's save undid says so too, and still opens;
 where the settings file has an error, or a file can't be read or written, the page (a sign-up's too) says only that the password couldn't be saved just now, that whoever runs the wiki finds the reason in its log, and that the link still works, since the error may name users and their addresses and whoever holds a link may be anyone (`linkRefused`);
@@ -1231,14 +1231,14 @@ The Users tab then says that the open links can't be read, and lists none.
 The new password may take effect later than the reset wrote it: Zonewiki stopped just after the write, or the host saved the settings file with an error at that moment and mended it later.
 Until then the old password still works, and so does a login code allowed with it.
 The reset link is the record of that: it is for the old password, so it opens nothing once another is in effect, and it is removed last.
-At every start and with every change of the settings Zonewiki ends the connections of each user whose reset link is for a password they no longer have, then removes that link (`EndResetConnections`).
-Where the connections' file can't be written the link stays, and the next change of the settings or the next start tries again; a new link for that user leaves it in place too.
+At every start and with every change of the settings Zonewiki ends the connections and the share links of each user whose reset link is for a password they no longer have, then removes that link (`EndResetConnections`).
+Where the connections' file or the share links' can't be read or written the reset link stays, and the next change of the settings or the next start tries again; a new link for that user leaves it in place too.
 
-- **An ordinary password change ends the assistants' connections too while a reset link is open** (Change password, `zonewiki user passwd`, the settings file edited by hand), since the link doesn't tell who changed the password: an open reset link means someone thought the account needed one.
-  They connect again.
+- **An ordinary password change ends the assistants' connections and the share links too while a reset link is open** (Change password, `zonewiki user passwd`, the settings file edited by hand), since the link doesn't tell who changed the password: an open reset link means someone thought the account needed one.
+  The assistants connect again; a share link is made anew.
   An open link is not rare: where Zonewiki has mail, anyone can have one mailed to a user with a confirmed address, up to 3 times a day (Forgot your password, below), and it is open for 24 hours.
 - An expired link is no record.
-  So a connection made with the old password in that time stays if the 24 hours of the link end before the new password takes effect, or before Zonewiki starts again: End it on Connect an assistant.
+  So a connection or share link made with the old password in that time stays if the 24 hours of the link end before the new password takes effect, or before Zonewiki starts again: End the connection on Connect an assistant, revoke the share link.
 
 ### How links are kept
 
@@ -1284,7 +1284,7 @@ A mail that can't be sent is logged, and its link taken back.
 
 ### The mailed link
 
-A reset link as an admin's (Invite and reset links, above): valid **24 hours**, **once**; its page sets the new password, which ends every session of the old one and the connections of the assistants they allowed.
+A reset link as an admin's (Invite and reset links, above): valid **24 hours**, **once**; its page sets the new password, which ends every session of the old one, the connections of the assistants they allowed and the share links they made.
 It has no maker (`by` empty, `mailed = true`), so it doesn't end with an admin's demotion (`EndFormerAdminsLinks`).
 It keeps the address it was mailed to (`email`), and **works only while it holds** (`LinkHolds`, asked as the link is opened and again as its form is used): the user's confirmed address is still that one (compared as everywhere, `SameEmail`), their password is the one they had as it was asked for, and they may still have a mailed link (not shared, disabled or waiting).
 So a link left in a mailbox its user gave up (a new address, or none) sets no password, nor does one while its user is disabled, shared or waiting (it works again if they are restored within its 24 hours, still only to their own confirmed address; removing a user takes their open link back anyway); it answers as a link that expired ("This link doesn't work", 404).
@@ -1576,8 +1576,8 @@ The new password's hash goes into the settings file the way the admin page write
 Where it was saved over the page says so and this session stays as it was (A change saved over, above).
 Every other session of the old password ends (the stamp above);
 the session it was changed in goes on, as the same session with the new stamp (its id kept, so Sign out still ends it everywhere), and the page says "Your password is changed" (`303` to `/password?done`).
-The MCP token and the connections are left as they are: an assistant stays connected (revoke the token, end a connection, on Connect an assistant).
-Only while a reset link for the user is open do their connections end with the old password (A reset cut short, above).
+The MCP token, the connections and the share links are left as they are: an assistant stays connected (revoke the token, end a connection, on Connect an assistant).
+Only while a reset link for the user is open do their connections and share links end with the old password (A reset cut short, above).
 Tests: `tests/test_password.py`, and from the menu in a browser in `tests/e2e/test_private.py`.
 
 ### How a request knows its user
