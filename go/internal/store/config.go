@@ -570,6 +570,16 @@ func wikiBeforeFormatFile(dir string) (bool, error) {
 	return false, nil
 }
 
+// ImportNoted: whether an import made the wiki (.zone/imported). An error
+// where that can't be looked for, never read as no.
+func (st *Store) ImportNoted() (bool, error) {
+	_, err := os.Lstat(st.StatePath(ImportedName))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // filesWithoutFormatError: why the folder dir, without a format file but
 // holding names (filesWithoutFormat), isn't taken as a wiki: nil where
 // it holds none. Zonewiki's own checkout is told apart; else it may be a

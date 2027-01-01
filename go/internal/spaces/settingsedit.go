@@ -31,8 +31,13 @@ import (
 // (saveConfig). A command's: the share links of who lost their right by it
 // end with it (sharesWritten); where they couldn't, SharesLeft of the error,
 // and the change stands.
-func (sps *Spaces) SaveConfig(f *settingsfile.File) error {
-	st, err := sps.saveConfig(f, "", nil)
+func (sps *Spaces) SaveConfig(f *settingsfile.File) error { return sps.SaveConfigFor(f, NotSaid) }
+
+// SaveConfigFor: SaveConfig of the wiki's first user with their answer who
+// the wiki is for (keepWhoFor): the main space's list is on disk before the
+// user is. AnswerNotKept where it can't be, and nothing is written.
+func (sps *Spaces) SaveConfigFor(f *settingsfile.File, answer WhoFor) error {
+	st, err := sps.saveConfig(f, "", nil, answer)
 	if errors.Is(err, errSettingsMoved) {
 		return settingsMovedError()
 	}
@@ -100,6 +105,7 @@ type settingsStep struct {
 	renamed       map[string]string // as saveConfig was told: old → new name
 	gone          []string          // the names it ended, a renamed group's old one not among them
 	twins         map[string]string // the entries of a renamed group: "@old" → "@new" (twinsOf)
+	whoFor        WhoFor            // the answer of who adds the first user (keepWhoFor)
 	sharesErr     error             // the share links a command's change ends are left (sharesWritten)
 }
 
@@ -123,12 +129,13 @@ func (st *settingsStep) namedInBrowser() bool { return len(st.before.Users) == 0
 // group it ends are taken out (entriesAfter), a renamed group's old name
 // only once the settings are in effect (oldNamesOut), and who came into a space and left it is logged
 // (logPeopleMoved), but by /setup (namedInBrowser). by is who a line of
-// .zone/spaces.log names ("" for Zonewiki or the host).
+// .zone/spaces.log names ("" for Zonewiki or the host). whoFor is the first
+// user's answer, written as the main space's list right before the file.
 //
 // Each group the change makes gets an id in the same write, and each whose
 // id can't be one a new one (people.GiveGroupIDs), once the names the change
 // makes are known: an id adds none to them.
-func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[string]string) (*settingsStep, error) {
+func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[string]string, whoFor WhoFor) (*settingsStep, error) {
 	before, s, err := sps.settingsMade(f)
 	if err != nil {
 		return nil, err
@@ -154,7 +161,7 @@ func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[strin
 	if err := giveIDs(f, come); err != nil {
 		return nil, fmt.Errorf("not changed: %w", err)
 	}
-	st := &settingsStep{by: by, before: before, after: s, renamed: renamed, twins: twinsOf(renamed, come, gone)}
+	st := &settingsStep{by: by, before: before, after: s, renamed: renamed, twins: twinsOf(renamed, come, gone), whoFor: whoFor}
 	st.gone = slices.DeleteFunc(gone, func(n string) bool { return st.twins[n] != "" })
 	if err := sps.writeWithEntries(h, f, st, come); err != nil {
 		return nil, err
@@ -261,13 +268,17 @@ func giveIDs(f *settingsfile.File, come []string) error {
 // next look takes that up): a twin would let its people in until then. And
 // where the file isn't f.Read any more once the lists are written: a host's
 // edit takes no lock, and one saved until then isn't overwritten (one saved
-// between that read and the write, some milliseconds, still is).
+// between that read and the write, some milliseconds, still is). The answer
+// of st is written after that read, so it is never beside another's first user.
 func (sps *Spaces) writeWithEntries(h *store.SettingsLock, f *settingsfile.File, st *settingsStep, come []string) error {
 	made := slices.Collect(maps.Values(st.twins))
 	if inEffect := sps.Settings(); inEffect != nil {
 		if names := entryNames(inEffect); slices.ContainsFunc(made, func(n string) bool { return names[n] }) {
 			return errSettingsMoved
 		}
+	}
+	if err := sps.whoForStill(st); err != nil {
+		return err
 	}
 	if file, err := sps.takeOutEntries(h, st.by, come); err != nil {
 		return fmt.Errorf("not changed: %w", entriesStuck(st, come, file, err))
@@ -279,6 +290,9 @@ func (sps *Spaces) writeWithEntries(h *store.SettingsLock, f *settingsfile.File,
 	now, _, err := h.Text()
 	if err == nil && now != f.Read {
 		err = errSettingsMoved
+	}
+	if err == nil {
+		err = sps.keepWhoFor(h, st)
 	}
 	if err == nil {
 		sps.SettingsWrote.Store(&store.SettingsWrote{By: st.by, From: f.Read, Text: f.Text()}) // before the write: a look may read it at once
@@ -477,7 +491,7 @@ func LeftGroup(before, now *people.Settings, group string) []string {
 // the second: it is in effect as this returns, whatever requests run. The
 // log names user as who made it.
 func (sps *Spaces) ChangeSettings(user string, edit func(f *settingsfile.File) error) error {
-	return sps.changeSettings(user, nil, edit)
+	return sps.changeSettings(user, nil, NotSaid, edit)
 }
 
 // TookEffect: an error, for whoever changed the user name, where their
@@ -566,8 +580,9 @@ func (sps *Spaces) stillAdmin(user access.Asker, text string) error {
 }
 
 // changeSettings: ChangeSettings, renamed saying which groups the change
-// renames (old → new name), so the spaces' lists carry them (saveConfig).
-func (sps *Spaces) changeSettings(user string, renamed map[string]string, edit func(f *settingsfile.File) error) error {
+// renames (old → new name), so the spaces' lists carry them, and whoFor the
+// first user's answer (saveConfig).
+func (sps *Spaces) changeSettings(user string, renamed map[string]string, whoFor WhoFor, edit func(f *settingsfile.File) error) error {
 	f, err := people.ReadConfigFile(sps.ConfigPath())
 	if err != nil {
 		return err
@@ -579,7 +594,7 @@ func (sps *Spaces) changeSettings(user string, renamed map[string]string, edit f
 	if err := edit(f); err != nil {
 		return err
 	}
-	st, err := sps.saveConfig(f, user, renamed)
+	st, err := sps.saveConfig(f, user, renamed, whoFor)
 	if errors.Is(err, errSettingsMoved) {
 		return fmt.Errorf("not changed: %w (%s, while this was saved). Try again.", errSettingsMoved, people.ConfigName())
 	}

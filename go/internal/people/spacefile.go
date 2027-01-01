@@ -1029,6 +1029,25 @@ func (l *SpaceLogLine) Diff(was Space, now []SpaceEntry) {
 	l.Removed = append(l.Removed, was.Unread...)
 }
 
+// NobodyIn: the space's file, which was read, lists no one and nothing that
+// can't be read: the list "members =" is. Never so of a file that can't be
+// read or is empty (Broken), nor of one that names only who isn't there any
+// more, whose entries stand. Of a space without a file this can't be asked:
+// the main space's is NobodyInMain's to tell.
+func (sp Space) NobodyIn() bool {
+	return sp.Broken == "" && len(sp.Entries) == 0 && len(sp.Unread) == 0
+}
+
+// NobodyInMain: nobody is in the main space, and its file says so: the state
+// an admin ends by adding somebody, not a fault. The one answer to it for
+// every door; false where the file is missing, empty or unreadable, which
+// takes in no one either but is to be mended. It doesn't say that somebody
+// chose it: an import and the last entry taken out leave the same.
+func (s *Settings) NobodyInMain() bool {
+	k := s.Spaces().MainKept()
+	return k != nil && k.NobodyIn()
+}
+
 // MainFirstList: the main space's first list: every user writes, the
 // admins own. A fresh slice each time, so no caller can change it for the
 // next.

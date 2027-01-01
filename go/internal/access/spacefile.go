@@ -498,6 +498,19 @@ func (ac *Access) LogSpaceDeleted(_ *store.SettingsLock, by, name string) error 
 	return ac.appendSpaceLog(people.SpaceLogLine{At: ac.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name, Deleted: true})
 }
 
+// LogSpaceNamed: the log has a line of the space name, so that its file,
+// were it emptied, isn't taken for a write cut off (SpaceFileCutOff): where
+// it has none, one without a change is written, by by. An error where the
+// log can't be read or written, unlike RecordSpaceChange's. The caller holds
+// the settings lock (_).
+func (ac *Access) LogSpaceNamed(_ *store.SettingsLock, by, name string) error {
+	log, err := ac.spacesLogText()
+	if err != nil || people.SpacesLogMayName(strings.NewReader(log), name) {
+		return err
+	}
+	return ac.appendSpaceLog(people.SpaceLogLine{At: ac.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name})
+}
+
 // spaceFilePath: the path of the space's file, its folder made where it
 // isn't there.
 func (ac *Access) spaceFilePath(file string) (string, error) {

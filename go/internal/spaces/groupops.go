@@ -109,7 +109,7 @@ func (sps *Spaces) changeGroupsAsAdmin(user access.Asker, edit func(f *settingsf
 func (sps *Spaces) changeGroups(user string, renamed map[string]string, edit func(f *settingsfile.File) error) error {
 	var was *people.Settings
 	var written *settingsfile.File
-	err := sps.changeSettings(user, renamed, func(f *settingsfile.File) error {
+	err := sps.changeSettings(user, renamed, NotSaid, func(f *settingsfile.File) error {
 		was, _ = sps.settingsBefore(f.Text())
 		if err := edit(f); err != nil {
 			return err

@@ -31,7 +31,7 @@ func followStep(t *testing.T, wk *spacesTestWiki, by string, renamed map[string]
 	f, err := people.ReadConfigFile(wk.ConfigPath())
 	mustDo(t, err)
 	edit(f)
-	st, err := wk.saveConfig(f, by, renamed)
+	st, err := wk.saveConfig(f, by, renamed, NotSaid)
 	mustDo(t, err)
 	return st
 }

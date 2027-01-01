@@ -104,7 +104,7 @@ web. Each imports of Zonewiki only what is below it
   content and news: spaces and groups (space*.go, spaceops.go first;
   groupops.go), the settings' edits (settingsedit.go; keys
   and users are internal/people), links.go, signup.go, forgot.go,
-  naming.go; texts: messages_spaces.go.
+  naming.go, who a new wiki is for in whofor.go; texts: messages_spaces.go.
 - **internal/storage**, **gitstore**, **router**: the storage interface,
   the git store (pages, Land, grep), the router (a store per space).
 - **internal/store**: land.go, openstore.go, gitstore.go, gitsetup.go,

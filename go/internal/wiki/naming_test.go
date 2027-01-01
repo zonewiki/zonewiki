@@ -12,6 +12,8 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
+	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
@@ -234,6 +236,76 @@ func TestNamingAtStartMendsAnEmptyMainSpaceAlone(t *testing.T) {
 			t.Errorf("the main space's file %q became %q", was, got)
 		}
 	}
+}
+
+// "Just me" on a folder before its first start and after one: the start that
+// names the wiki leaves nobody in the main space, and so does the next. And
+// a list emptied since stays no one's, also where it was before the naming
+// ended: its line in the log says it was no write cut off. Where the folder
+// holds a page already, put there by hand before any start, the answer isn't
+// kept.
+func TestNamingAfterJustMeKeepsTheMainSpaceClosed(t *testing.T) {
+	t.Parallel()
+	for _, started := range []bool{false, true} {
+		for _, emptied := range []string{"", "before the naming", "after it"} {
+			wk := namingWiki(t, false)
+			if started {
+				namingStart(wk)
+				wk = namingNext(t, wk)
+			}
+			if err := namingJustMe(wk, wk.Store.Settings()); err != nil {
+				t.Fatalf("started %v: %v", started, err)
+			}
+			want := "members = \n"
+			empty := func(when string) {
+				if emptied == when {
+					want = ""
+					plaintest.Must(0, os.WriteFile(namingMain(wk), nil, 0o600))
+				}
+			}
+			empty("before the naming")
+			for i, kind := range []store.StartKind{store.NameNow, store.Named, store.Named} {
+				wk = namingNext(t, wk)
+				if got := namingStart(wk); got != kind {
+					t.Errorf("started %v, emptied %q, start %d: %v", started, emptied, i, got)
+				}
+				s := wk.Store.Settings()
+				if got := plaintest.FileText(t, namingMain(wk)); got != want || s.NobodyInMain() != (want != "") || wk.Access.CanSee(access.AsUser("alice"), "main/index") {
+					t.Errorf("started %v, emptied %q, start %d: the list %q, nobody in it %v, alice sees its home page: %v",
+						started, emptied, i, got, s.NobodyInMain(), wk.Access.CanSee(access.AsUser("alice"), "main/index"))
+				}
+				if lines := strings.Join(wk.Spaces.SpacesStartLines(), "\n"); strings.Contains(lines, "spaces/main") {
+					t.Errorf("started %v, emptied %q, start %d warns: %s", started, emptied, i, lines)
+				}
+				empty("after it")
+			}
+		}
+	}
+	wk := namingWiki(t, false)
+	if err := wk.Store.PagesByHand(map[string]string{"main/plan": "# Plan\n"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := namingJustMe(wk, wk.Store.Settings()); !spaces.AnswerNotKept(err) || namingThere(namingMain(wk)) {
+		t.Errorf("over a page already there: %v", err)
+	}
+}
+
+// namingJustMe: alice added as the first user by a command, for her alone,
+// the stores read by the settings s as a command reads them.
+func namingJustMe(wk *Wiki, s *Settings) error {
+	if _, err := wk.Store.StartStores(s); err != nil {
+		return err
+	}
+	f, err := people.ReadConfigFile(wk.Store.ConfigPath())
+	if err != nil {
+		return err
+	}
+	if f == nil {
+		f = settingsfile.Empty()
+	}
+	f.Set("alice", "password", people.HashPassword("alice-pw"))
+	f.Set("alice", "role", "admin")
+	return wk.Spaces.SaveConfigFor(f, spaces.JustMe)
 }
 
 // A first start with users killed once the wiki's format is written and

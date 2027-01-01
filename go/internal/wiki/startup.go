@@ -401,10 +401,11 @@ func Fatal(err error) {
 // main/index.md, committed: "/" opens it, and it can't be renamed or deleted. Made as
 // any home (MakeHomeOp, by no one): whole or not at all, so a crash
 // halfway leaves no cut-off home, which, being there, would never be
-// written again; a look that fails makes none, said in the log.
+// written again; a look that fails makes none, said in the log. Its text is
+// HomeText's, by which setup knows it unchanged (spaces' WhoForAsked).
 func (wk *Wiki) ensureHomePage(ph shared.PagesHeld) {
 	home := place.Everyone().Home()
-	if _, err := wk.Pages.MakeHomeOp(ph, access.Asker{}, home, "# Home\n\n"); err != nil {
+	if _, err := wk.Pages.MakeHomeOp(ph, access.Asker{}, home, wk.Access.HomeText(place.Everyone())); err != nil {
 		oplog.Logf("the wiki's home page %s.md: %v", home, err)
 	}
 }

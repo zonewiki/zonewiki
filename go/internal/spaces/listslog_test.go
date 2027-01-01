@@ -72,7 +72,7 @@ func TestAChangeLeavesTheSameByTheBrowserAndACommand(t *testing.T) {
 				wk := movedWiki(t)
 				spacesWriteSpace(t, wk, "barn", "members = "+barn+"\n")
 				if by != "" {
-					mustDo(t, wk.changeSettings(by, c.renamed, func(f *settingsfile.File) error { c.edit(f); return nil }))
+					mustDo(t, wk.changeSettings(by, c.renamed, NotSaid, func(f *settingsfile.File) error { c.edit(f); return nil }))
 				} else {
 					st := followStep(t, wk, by, c.renamed, c.edit)
 					followLook(wk)

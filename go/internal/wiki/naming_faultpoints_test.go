@@ -8,8 +8,11 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/store"
 )
 
@@ -33,6 +36,69 @@ func TestNamingKilledAtEachWriteIsFinishedByTheNextStart(t *testing.T) {
 	namingFaultKills(t, "write")
 }
 
+// namingFaultTest: the test whose children are starts.
+const namingFaultTest = "TestNamingKilledAtEachWriteIsFinishedByTheNextStart"
+
+// namingAnswer: the wiki's first user name added at /setup, with the answer.
+func namingAnswer(wk *Wiki, name string, answer spaces.WhoFor) error {
+	return wk.Spaces.NameWikiFor(name, answer, func(f *settingsfile.File) error {
+		f.Set(name, "password", people.HashPassword(name+"-pw"))
+		f.Set(name, "role", "admin")
+		return nil
+	})
+}
+
+// "Just me" at /setup killed at each write of it: alice is never there
+// without the list, so no start opens the main space; and while she isn't,
+// the question is open again, and the other answer replaces what was left.
+// Until it runs through without reaching the nth write.
+func TestJustMeKilledAtEachWriteNeverOpensTheMainSpace(t *testing.T) {
+	if dir := os.Getenv("NAMING_FAULT_DIR"); dir != "" {
+		wk := NewWiki()
+		s := wk.OpenFolder(false)
+		wk.MakeReady(wk.StartFromSettings(s))
+		if err := namingAnswer(wk, "alice", spaces.JustMe); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	before, added := 0, 0 // kills before alice is there, and runs that added her
+	for _, step := range []string{"durable", "write"} {
+		for n := 1; ; n++ {
+			wk := namingWiki(t, false)
+			namingStart(wk)
+			wk.Settle()
+			out, err := namingFaultRun("TestJustMeKilledAtEachWriteNeverOpensTheMainSpace", wk.Store.Cfg.Data, step+":"+strconv.Itoa(n)+":kill")
+			reached := strings.Contains(out, "fault point "+step)
+			if !reached && err != nil || n > 20 {
+				t.Fatalf("%s %d: %v\n%s", step, n, err, out)
+			}
+			wk = namingNext(t, wk)
+			kind := namingStart(wk)
+			if len(wk.Store.Settings().Users) > 0 {
+				added++
+				if !wk.Store.Settings().NobodyInMain() {
+					t.Errorf("killed at %s %d, alice added (%v): somebody is in the main space", step, n, kind)
+				}
+			} else if !reached {
+				t.Errorf("%s %d: no kill, and alice isn't added\n%s", step, n, out)
+			} else if err := wk.Spaces.WhoForAsked(); err != nil {
+				t.Errorf("killed at %s %d: not asked again: %v", step, n, err)
+			} else if err := namingAnswer(wk, "bob", spaces.MeAndOthers); err != nil || !wk.Access.CanSee(access.AsUser("bob"), "main/index") {
+				t.Errorf("killed at %s %d: the other answer: %v", step, n, err)
+			} else {
+				before++
+			}
+			if !reached {
+				break
+			}
+		}
+	}
+	if before < 1 || added < 3 { // two of them ran through
+		t.Errorf("%d kills before alice was added and %d runs after: a kill on each side isn't tested", before, added)
+	}
+}
+
 // namingFaultKills: a start naming a new wiki killed at its nth write that
 // asks the fault point step, for each n, and the next start seen to
 // finish it; the fault points reached, a line each.
@@ -44,7 +110,7 @@ func namingFaultKills(t *testing.T, step string) (reached string) {
 		}
 		wk := namingWiki(t, true)
 		wk.Settle()
-		out, err := namingFaultRun(wk.Store.Cfg.Data, step+":"+strconv.Itoa(n)+":kill")
+		out, err := namingFaultRun(namingFaultTest, wk.Store.Cfg.Data, step+":"+strconv.Itoa(n)+":kill")
 		if !strings.Contains(out, "fault point "+step) {
 			if err != nil {
 				t.Fatalf("%s %d not reached, and the start failed: %v\n%s", step, n, err, out)
@@ -57,16 +123,16 @@ func namingFaultKills(t *testing.T, step string) (reached string) {
 				reached += line
 			}
 		}
-		if out, err := namingFaultRun(wk.Store.Cfg.Data, ""); err != nil {
+		if out, err := namingFaultRun(namingFaultTest, wk.Store.Cfg.Data, ""); err != nil {
 			t.Errorf("killed at %s %d, the next start: %v\n%s", step, n, err, out)
 		}
 	}
 }
 
-// namingFaultRun: this test run again as a start of the wiki in dir, with
+// namingFaultRun: the test named so run again as a start of the wiki in dir, with
 // ZONE_FAULT=fault ("": none); its output and error.
-func namingFaultRun(dir, fault string) (string, error) {
-	cmd := exec.Command(os.Args[0], "-test.run=^TestNamingKilledAtEachWriteIsFinishedByTheNextStart$", "-test.count=1", "-test.v")
+func namingFaultRun(test, dir, fault string) (string, error) {
+	cmd := exec.Command(os.Args[0], "-test.run=^"+test+"$", "-test.count=1", "-test.v")
 	cmd.Env = append(os.Environ(), "NAMING_FAULT_DIR="+dir, "ZONE_DATA="+dir, "ZONE_FAULT="+fault)
 	out, err := cmd.CombinedOutput()
 	return string(out), err

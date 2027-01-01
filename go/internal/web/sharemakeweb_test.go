@@ -284,6 +284,18 @@ func shareManagePart(t *testing.T, h http.Handler, header http.Header, space str
 	return row
 }
 
+// The main space made for one person says so among its changes, by whom.
+func TestManageSaysTheMainSpaceWasMadeWithNobodyInIt(t *testing.T) {
+	wk, do := brokenPastWeb(t)
+	line := `{"at":"2027-01-01T08:00:00Z","by":"alice","space":"main"}` + "\n"
+	if err := os.WriteFile(wk.Store.StatePath(people.SpacesLogName), []byte(line), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if page := do("dana", "GET", "/spaces", nil).Body.String(); !strings.Contains(page, "<strong>alice</strong> made the space with nobody in it</li>") {
+		t.Errorf("Spaces doesn't say it: %s", page)
+	}
+}
+
 // Manage… of a space lists its share links to who owns it, each with what it
 // opens and Revoke, never an address; to an admin outside without any word of
 // what it opens; to no one else. Archive and Close… say that they end with the

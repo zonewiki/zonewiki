@@ -22,6 +22,21 @@ type message = saidpkg.Message
 // (msgSpaceName.With(name)) and told by String() (said.Said).
 type said = saidpkg.Said
 
+// Who a new wiki is for (whofor.go): what its first user, not signed in yet,
+// is told where their answer can't be kept, and for the host why it can't.
+const (
+	msgWhoForGoneJustMe message = "This wiki can't be set up for one person any more, as it has pages or a list of its own. Send the form again."
+	msgWhoForGone       message = "Who this wiki is for can't be chosen any more, as it has pages or a list of its own. Send the form again."
+	msgWhoForNotWritten message = "Who this wiki is for couldn't be written down, so you weren't added. The server's log says why."
+	msgJustMeNotKept    message = "This wiki can't be set up for one person: %s."
+	msgWhoForNamed      message = "it has a user, or had one"
+	msgWhoForImported   message = "it was imported"
+	msgWhoForPublic     message = "ZONE_PUBLIC opens it to visitors"
+	msgWhoForHolds      message = "its main space isn't new: %s is in it, or was changed"
+	msgWhoForHasList    message = "%s is a list of its own"
+	msgWhoForUnseen     message = "whether it is new can't be told (%s)"
+)
+
 // Writing a space's member list or title (SetSpaceMembers, SetSpaceTitle,
 // ChangeSpaceFile).
 const (

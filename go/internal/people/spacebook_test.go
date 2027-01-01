@@ -157,6 +157,29 @@ func TestReadSpace(t *testing.T) {
 	}
 }
 
+// Nobody is in the main space only where its file is read and says so; one
+// that is missing, empty or can't be read is a fault, and a list that names
+// only who isn't there is somebody's word.
+func TestNobodyInMain(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]bool{
+		"members =\n": true, "title = Ours\nmembers =\n": true,
+		"none": false, "": false, " \n": false, "nonsense = 1\n": false, "members\n": false,
+		"members = ghost:owns\n": false, "members = every one\n": false, "members = everyone\n": false,
+	} {
+		dir := t.TempDir()
+		if text != "none" {
+			peopleRolesWrite(t, dir, map[string]string{place.MainSpaceFile: text})
+		}
+		if got := new(Settings).WithSpaceBook(LoadSpaceBook(dir, nil)).NobodyInMain(); got != want {
+			t.Errorf("%q: %v", text, got)
+		}
+	}
+	if new(Settings).NobodyInMain() {
+		t.Error("nobody is in it, by settings that read no file")
+	}
+}
+
 // What a space's log line says changed in its list: who came, whose role
 // changed, who left (and what couldn't be read, which goes).
 func TestASpaceLogLinesDiff(t *testing.T) {

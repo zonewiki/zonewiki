@@ -21,6 +21,7 @@ import (
 	"io"
 	"io/fs"
 	"path"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -356,7 +357,8 @@ func (sps *Spaces) SpacesStartLines() []string {
 // SpaceChange: a change of a space's member list or title, a line of
 // .zone/spaces.log, as Manage… lists it: when, by whom ("" for Zonewiki
 // or the host), the entries added, taken out and changed (with the role
-// they have now), the title it was given ("" where that didn't change);
+// they have now), the title it was given ("" where that didn't change),
+// or that it was made with nobody in it (MadeEmpty);
 // or who came into it and who left it by a change elsewhere, to a group
 // its list names or to who is an admin (CameIn, Left).
 // Open to the doors as a type they show.
@@ -369,6 +371,7 @@ type SpaceChange struct {
 	Title                   string
 	Listed                  string // "on" where it was marked listed, "off" where no longer; "" neither
 	CameIn, Left            []string
+	MadeEmpty               bool   // the main space made for one person (JustMe): its first line, which adds no one
 	Share                   string // "made" or "revoked": a share link into the space; "" neither
 }
 
@@ -449,7 +452,7 @@ func (sps *Spaces) spacesChanges(user access.Asker, names []string) (out map[str
 		if !shown || l.Ended || restoredAlone(l) {
 			return true
 		}
-		out[l.Space] = withSpaceChange(got, spaceChangeOf(l))
+		out[l.Space] = withSpaceChange(got, spaceChangeOf(l, len(got) == 0))
 		return true
 	})
 	if skipped > 0 {
@@ -524,8 +527,11 @@ func eachSpacesLogLine(r io.Reader, each func(line []byte) (read bool)) (skipped
 	}
 }
 
-// spaceChangeOf: the row a line of the spaces log is in SpacesChanges.
-func spaceChangeOf(l people.SpaceLogLine) SpaceChange {
+// spaceChangeOf: the row a line of the spaces log is in SpacesChanges, first
+// where the log has none of its space before it. A line that says no change
+// at all is, as the main space's first, what an answer "Just me" left
+// (writeWhoFor); later, an edit of the list that changed no one's entry.
+func spaceChangeOf(l people.SpaceLogLine, first bool) SpaceChange {
 	c := SpaceChange{By: l.By, Added: l.Added, Removed: l.Removed, Changed: l.Changed, CameIn: l.CameIn, Left: l.Left, Share: l.Share}
 	c.At, _ = time.Parse(time.RFC3339, l.At)
 	if l.Title != nil {
@@ -534,5 +540,6 @@ func spaceChangeOf(l people.SpaceLogLine) SpaceChange {
 	if l.Listed != nil {
 		c.Listed = map[bool]string{true: "on", false: "off"}[*l.Listed]
 	}
+	c.MadeEmpty = first && l.Space == place.MainSpaceFile && reflect.DeepEqual(l, people.SpaceLogLine{At: l.At, By: l.By, Space: l.Space})
 	return c
 }

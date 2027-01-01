@@ -122,7 +122,7 @@ func TestARefusedTwinLeavesTheAuthor(t *testing.T) { // not beside others: it re
 			if err := german(first); err != nil {
 				return err
 			}
-			if _, err := wk.saveConfig(first, "dana", nil); err != nil {
+			if _, err := wk.saveConfig(first, "dana", nil, NotSaid); err != nil {
 				t.Errorf("the first change: %v", err)
 			}
 			return german(f)

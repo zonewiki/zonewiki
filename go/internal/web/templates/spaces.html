@@ -50,6 +50,7 @@
             {{- if and (or .Added .Removed) .Changed}};{{end}}{{with .Changed}} changed {{range $i, $e := .}}{{if $i}}, {{end}}{{$e}}{{end}}{{end}}
             {{- if and (or .Added .Removed .Changed) .Title}};{{end}}{{with .Title}} called it {{.}}{{end}}
             {{- if and (or .Added .Removed .Changed .Title) .Listed}};{{end}}{{if eq .Listed "on"}} listed it{{else if eq .Listed "off"}} stopped listing it{{end}}
+            {{- if .MadeEmpty}} made the space with nobody in it{{end}}
             {{- with .Share}} {{.}} a share link{{end}}
             {{- if or .CameIn .Left}} changed a group it names or who is an admin:{{with .CameIn}} {{range $i, $e := .}}{{if $i}}, {{end}}{{$e}}{{end}} came in{{end}}
             {{- if and .CameIn .Left}};{{end}}{{with .Left}} {{range $i, $e := .}}{{if $i}}, {{end}}{{$e}}{{end}} left{{end}}{{end}}</li>
