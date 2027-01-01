@@ -1,8 +1,11 @@
 package pages
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -336,4 +339,88 @@ func TestWhoIsOfferedAShareLink(t *testing.T) {
 	check("the links damaged", map[string]string{"alice main/p": "unread", "vera main/f/": "unread", store.Visitor + " main/p": "-", "bob dev/p": "-"})
 	cn.Cfg.ShareLinks = false
 	check("off", map[string]string{"alice main/p": "-", "alice main/f/": "-"})
+}
+
+// Who owns a space is listed every share link into it, and an admin; who
+// only made one, or reads, writes or is no one there, none, and no error
+// either. What opens nothing just now is listed and says why. An admin outside
+// reads who made each and until when, not what it shows nor why it sleeps.
+func TestWhichShareLinksASpaceListsToWhom(t *testing.T) {
+	t.Parallel()
+	cn := shareMakeWiki(t)
+	accesstest.Users(t, cn.Access, "alice", "bob", "dana", "fred", "rita")
+	cn.Settings().Users["dana"].Role, cn.Settings().Users["fred"].Role = people.RoleAdmin, people.RoleAdmin
+	accesstest.WriteSpace(t, cn.Access, "dev", "members = alice:owns, bob:writes, fred:reads, rita:reads\n")
+	for _, slug := range []string{"dev/gone", "dev/hidden", "dev/moved", "dev/lost/x"} {
+		accesstest.WriteOnDisk(t, cn.Access, slug+".md", "# X\n")
+	}
+	for _, target := range []string{"dev/p", "dev/f/", "dev/hidden", "dev/gone", "dev/moved", "dev/lost/"} {
+		if _, err := shareMakeAs(t, cn, "bob", "dev", target, 7); err != nil {
+			t.Fatal(target, err)
+		}
+	}
+	if _, err := shareMakeAs(t, cn, "bob", "main", "main/p", 7); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cn.LiftShares([]string{"dev/moved"}, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	accesstest.WriteOnDisk(t, cn.Access, "dev/hidden.md", "---\ntags: noshare\n---\n# X\n")
+	if err := os.Remove(filepath.Join(cn.Cfg.Data, "dev", "gone.md")); err != nil {
+		t.Fatal(err)
+	}
+	cn.Current.Store(noshareSwapTo(cn, []string{"dev/lost/"}, "noshare"))
+	listed := func(user string, spaces ...string) string {
+		rows, err := cn.SpaceShares(t.Context(), access.AsUser(user), spaces)
+		if err != nil {
+			return "unread"
+		}
+		var said []string
+		for space := range rows {
+			if !slices.Contains(spaces, space) || user == "alice" && space != "dev" {
+				t.Errorf("%s, asking of %q, is given the links into %s", user, spaces, space)
+			}
+		}
+		for _, space := range spaces {
+			for _, l := range rows[space] {
+				if l.ID == "" || l.Until == "" || l.By != "bob" || !l.Revocable {
+					t.Errorf("%s is listed %+v", user, l)
+				}
+				said = append(said, strings.TrimSpace(l.Page+l.Folder+" "+l.Asleep))
+			}
+			if len(rows[space]) == 0 {
+				said = append(said, "-")
+			}
+		}
+		return strings.Join(said, ", ")
+	}
+	check := func(when string, want map[string]string) {
+		t.Helper()
+		for user, want := range want {
+			if got := listed(user, "dev"); got != want {
+				t.Errorf("%s, %q is listed of dev: %q, want %q", when, user, got, want)
+			}
+		}
+	}
+	all := "dev/p, dev/f/, dev/hidden noshare, dev/gone gone, dev/moved moving, dev/lost/ noshare"
+	check("six links", map[string]string{"alice": all, "fred": all, "dana": ", , , , , ", "bob": "-", "rita": "-", "carol": "-", store.Visitor: "-", "": "-"})
+	if got := listed("dana", "main", "dev", "nospace"); got != "main/p, , , , , , , -" {
+		t.Errorf("an admin is listed of two spaces and none: %q", got)
+	}
+	if got := listed("alice", "main", "dev"); got != "-, "+all {
+		t.Errorf("an owner of one of two spaces is listed: %q", got)
+	}
+	links, err := cn.Shares()
+	for i := range links {
+		links[i].Made = time.Now().Add(time.Hour)
+	}
+	kept, jsonErr := json.Marshal(links)
+	if err := errors.Join(err, jsonErr, os.WriteFile(cn.StatePath("share-links"), kept, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	check("the clock set back", map[string]string{"alice": "dev/p shut, dev/f/ shut, dev/hidden shut, dev/gone shut, dev/moved moving, dev/lost/ shut", "dana": ", , , , , "})
+	shareShownDamaged(t, cn)
+	check("damaged", map[string]string{"alice": "unread", "dana": "unread", "bob": "-", "rita": "-", store.Visitor: "-"})
+	cn.Cfg.ShareLinks = false
+	check("off", map[string]string{"alice": "-", "dana": "-"})
 }

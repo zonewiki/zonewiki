@@ -3,7 +3,7 @@
     wrong with it. Who
     they are, its address and the rest unfold (space_facts): under Manage…
     for who manages it (its list, its title, Listed, Archive or Unarchive,
-    Close), for anyone else under the number of people; with either the
+    Close, and its share links with Revoke), for anyone else under the number of people; with either the
     changes to its list (.zone/spaces.log). Leave… for who its list names.
     New space at the heading opens the form that makes one. Then Only you,
     the user's private spaces, the default one first, which has no Close;
@@ -40,7 +40,7 @@
 {{define "space_changes"}}{{$s := .}}
       {{- if $s.SeesChanges}}
       <div class="space-changes">
-        <p class="users-help"><strong>Changes to its member list</strong>{{if $s.Changes}}, the latest first:{{end}}</p>
+        <p class="users-help"><strong>Changes to its member list{{if $s.SharesChanged}} and share links{{end}}</strong>{{if $s.Changes}}, the latest first:{{end}}</p>
         {{- if $s.Changes}}
         <ul>
           {{- range $s.Changes}}
@@ -61,6 +61,16 @@
         <p class="users-help">None is recorded.</p>
         {{- end}}
       </div>
+      {{- end}}
+{{- end}}
+{{define "space_shares"}}
+      {{- if .SharesUnread}}
+      <div class="space-shares"><p class="users-help"><strong>Share links</strong></p>
+        <p class="users-help" role="alert">Which share links there are can't be told just now.</p></div>
+      {{- else if .Shares}}
+      <div class="space-shares share-link-list"><p class="users-help"><strong>Share links</strong>: whoever has one reads what it shows, without an account.</p>
+        <p class="rename-error share-link-error" role="alert" hidden></p>
+        <ul>{{$name := .Name}}{{range .Shares}}{{template "share_row" (dict "Space" $name "L" .)}}{{end}}</ul></div>
       {{- end}}
 {{- end}}
 {{define "space"}}
@@ -111,16 +121,17 @@
         <button type="submit" class="btn">Save</button>
       </form>
       {{- end}}
+      {{- template "space_shares" $s}}
       {{- if not $s.Main}}
       <form method="post" action="/spaces/{{$s.Name}}/archive" class="group-form space-archive">
         <input type="hidden" name="archived" value="{{if $s.Archived}}no{{else}}yes{{end}}">
         <button type="submit" class="btn">{{if $s.Archived}}Unarchive{{else}}Archive{{end}}</button>
         {{- if $s.Archived}}{{template "help_tip" (dict "ID" (print "help-archive-" $s.Name) "About" "Unarchive" "Text" "Its members write in it again, each as their role says.")}}
-        {{- else}}{{template "help_tip" (dict "ID" (print "help-archive-" $s.Name) "About" "Archive" "Text" "Members still read and search it, but nobody changes anything in it. An owner can unarchive it.")}}{{end}}
+        {{- else}}{{template "help_tip" (dict "ID" (print "help-archive-" $s.Name) "About" "Archive" "Text" (print "Members still read and search it, but nobody changes anything in it. An owner can unarchive it." (or (and $s.Shares " Its share links end for good.") "")))}}{{end}}
       </form>
       <div class="group-remove">
       <form method="post" action="/spaces/{{$s.Name}}/end" class="group-form space-end">
-        <p class="users-help">Closed, nobody can open it until an owner or an admin reopens it. Nothing is deleted.</p>
+        <p class="users-help">Closed, nobody can open it until an owner or an admin reopens it. Nothing is deleted.{{if $s.Shares}} Its share links end for good.{{end}}</p>
         <button type="submit" class="btn btn-danger">Close…</button>
       </form>
       </div>

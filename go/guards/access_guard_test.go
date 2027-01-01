@@ -993,6 +993,7 @@ func TestNoshareIsAskedWithWhoSees(t *testing.T) {
 		"internal/pages/pages.go inNoshareFolder":           1, // its folders
 		"internal/pages/openshare.go readShared":            1, // the text a share link shows, asked once more after ShownTo, as read
 		"internal/pages/openshare.go shareGains":            1, // the text a move takes to where a link shows it, under the one set asked with shownTold
+		"internal/pages/sharemake.go shareAsleep":           1, // why a folder's link opens nothing, for who may be told (shareTold), under the one set of its caller: it shows nothing
 		"internal/pages/pages.go HidesItself":               1, // a deleted page's text, whose reader is told whether strangers will read it once restored: it shows nothing
 		"internal/people/configfile.go parseNoshareSetting": 2, // the setting read
 		"internal/people/configfile.go SettingsChange":      4, // the log's line of what changed
@@ -1224,6 +1225,7 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/pages/pages.go PageFromInput":                   1, // after NameFor of the same name
 		"internal/shared/pagereads.go PageInStore":                1, // the store's own ask, which this guard counts at its callers
 		"internal/pages/sharemake.go shareRefused":                1, // after shareTold (CanSee) of the same name and MayMakePageIn of its folder (MakeShareOp)
+		"internal/pages/sharemake.go shareAsleep":                 1, // a link's target, after shareTold of it (SpaceShares)
 		"internal/spaces/spacemoves.go pageThere":                 1, // ShareTargets' targets, after NameFor and CanWrite
 		"internal/web/gettingstartedweb.go Server.gettingStarted": 1, // the examples' index, a page of the main space every reader sees
 		"internal/web/history.go Server.diffView":                 1, // after versionArg (refusePast) of the same page

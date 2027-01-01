@@ -260,6 +260,40 @@ for (const dialog of document.querySelectorAll('dialog[data-params]')) {
   }
 }
 
+// Asks, then revokes the share link of button, a Revoke of share_row; whether
+// it is known to be revoked. fail says why it isn't ('' clears it).
+/** @param {HTMLButtonElement} button @param {(why: string) => void} fail */
+async function revokeShareLink(button, fail) {
+  if (!confirm('Revoke this link? Whoever has it can no longer open it.')) return false;
+  const unknown = 'Not known to be revoked. Reload the page to see whether the link is still there.';
+  button.disabled = true;
+  fail('');
+  try {
+    const res = await sendWrite(button.dataset.revoke);
+    if (await saidOk(res)) return true;
+    fail(await whyNot(res, unknown));
+  } catch (_) {
+    fail(unknown);
+  }
+  button.disabled = false;
+  return false;
+}
+
+// A space's share links under its Manage… (templates/spaces.html): Revoke
+// takes the link off the list, and the list with its last one.
+for (const links of document.querySelectorAll('.space-shares')) {
+  const error = /** @type {HTMLElement | null} */ (links.querySelector('.share-link-error'));
+  links.addEventListener('click', async e => {
+    const button = /** @type {HTMLButtonElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('button[data-revoke]'));
+    if (!button || !await revokeShareLink(button, why => { error.textContent = why; error.hidden = !why; })) return;
+    const manage = links.closest('details');
+    button.closest('li').remove();
+    const next = /** @type {HTMLElement | null} */ (links.querySelector('button[data-revoke]'));
+    (next || manage.querySelector('summary')).focus();
+    if (!next) links.remove();
+  });
+}
+
 // Share link… (templates/partials/share_dialog.html): makes a link and shows its
 // address, which the answer alone has, until the dialog closes; Revoke asks
 // first. Closed before the answer, the dialog opens again with the address, or
@@ -316,17 +350,10 @@ for (const dialog of document.querySelectorAll('dialog[data-params]')) {
       button.textContent = await copyText(said.querySelector('.copy-line code').textContent) ? 'Copied ✓' : 'Copy failed';
       return;
     }
-    if (!button.dataset.revoke || !confirm('Revoke this link? Whoever has it can no longer open it.')) return;
-    const unknown = 'Not known to be revoked. Reload the page to see whether the link is still there.';
-    button.disabled = true;
+    if (!button.dataset.revoke) return;
     asking++;
-    fail('');
     try {
-      const res = await sendWrite(button.dataset.revoke);
-      if (!await saidOk(res)) {
-        button.disabled = false;
-        return fail(await whyNot(res, unknown));
-      }
+      if (!await revokeShareLink(button, fail)) return;
       changed = true;
       const made = /** @type {HTMLElement | null} */ (said.querySelector('.share-link-made'));
       if (made && button.dataset.revoke.includes(`/links/${made.dataset.id}/`)) made.remove();   // its address opens nothing now
@@ -334,9 +361,6 @@ for (const dialog of document.querySelectorAll('dialog[data-params]')) {
       button.closest('li').remove();
       if (!list.querySelector('li')) list.remove();
       /** @type {HTMLElement} */ (dialog.querySelector('[data-close]')).focus();
-    } catch (_) {
-      button.disabled = false;
-      fail(unknown);
     } finally {
       answered();
     }

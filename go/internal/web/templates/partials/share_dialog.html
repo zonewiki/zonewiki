@@ -30,8 +30,14 @@
 {{- with .Links}}
 <div class="share-link-list"><p class="modal-desc">Links that show this {{if $.Target.Folder}}folder{{else}}page{{end}}:</p>
 <ul>
-{{- range .}}<li><span>{{with .Folder}}The folder <code>{{.}}</code>, until{{else}}Until{{end}} {{.Until}}, by {{.By}}</span>
-{{- if .Revocable}}<button type="button" class="btn btn-sm" data-revoke="/spaces/{{$.Space}}/links/{{.ID}}/revoke" aria-label="Revoke the link until {{.Until}}, by {{.By}}">Revoke</button>{{end}}</li>{{end}}
+{{- range .}}{{template "share_row" (dict "Space" $.Space "L" .)}}{{end}}
 </ul></div>
 {{- end}}
 {{- end}}
+
+{{- /* A share link (L, a pages.ShareRow) into Space, in a list: here and under
+    Manage… of its space (spaces.html), where it says what it opens, and why
+    nothing just now, to who may be told. */}}
+{{define "share_row"}}{{$l := .L}}<li><span>{{with $l.Page}}The page <code>{{.}}</code>, until{{else}}{{with $l.Folder}}The folder <code>{{.}}</code>, until{{else}}Until{{end}}{{end}} {{$l.Until}}, by {{$l.By}}
+{{- with $l.Asleep}}. <strong>Opens nothing now{{if eq . "moving"}}: what it shows is being moved{{else if eq . "noshare"}}: what it shows isn&rsquo;t for sharing{{else if eq . "gone"}}: the page isn&rsquo;t there{{else if eq . "unread"}}: the page can&rsquo;t be read{{end}}.</strong>{{end}}</span>
+{{- if $l.Revocable}}<button type="button" class="btn btn-sm" data-revoke="/spaces/{{.Space}}/links/{{$l.ID}}/revoke" aria-label="Revoke the link {{with or $l.Page $l.Folder}}to {{.}} {{end}}until {{$l.Until}}, by {{$l.By}}">Revoke</button>{{end}}</li>{{end}}

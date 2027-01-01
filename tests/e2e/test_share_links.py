@@ -171,3 +171,33 @@ def test_a_folder_offers_its_share_link_on_a_phone(new_page, wiki, monkeypatch):
     expect(dialog).to_contain_text("every page in main/trip/, also those added later")
     dialog.get_by_role("button", name="Make the link").click()
     expect(dialog.locator(".share-link-list li")).to_contain_text("The folder main/trip/, until")
+
+
+def test_an_owner_revokes_a_link_under_manage(page, new_page, wiki, monkeypatch):
+    monkeypatch.setattr(settings, "ENV", {"ZONE_SHARE_LINKS": "on"})
+    wiki.write("main/trip", "# The trip\n\nPack the quokka.\n")
+    wiki.write("main/plans/one", "# One\n")
+    token, other = share_link(wiki.root, "main/trip", settings.TEST_USER), share_link(wiki.root, "main/plans", settings.TEST_USER, folder=True)
+    stranger = new_page()
+    assert stranger.request.post("/logout").ok
+    assert stranger.request.get(f"/share/{token}").status == 200
+    page.goto("/spaces")
+    space = page.locator('[data-space="main"]')
+    space.get_by_text("Manage…").click()
+    links = space.locator(".space-shares")
+    expect(links.get_by_role("listitem")).to_have_count(2)
+    revoke = links.get_by_role("button", name="Revoke the link to main/trip until")
+    page.on("dialog", lambda box: box.accept())
+    page.route("**/revoke", lambda r: r.abort())
+    revoke.click()
+    expect(links.get_by_role("alert")).to_contain_text("Not known to be revoked")
+    page.unroute("**/revoke")
+    revoke.click()
+    expect(revoke).to_have_count(0)
+    last = links.get_by_role("button", name="Revoke the link to main/plans/ until")
+    expect(last).to_be_focused()
+    assert stranger.request.get(f"/share/{token}").status == 404
+    assert stranger.request.get(f"/share/{other}").status == 200
+    last.click()
+    expect(links).to_have_count(0)
+    assert stranger.request.get(f"/share/{other}").status == 404

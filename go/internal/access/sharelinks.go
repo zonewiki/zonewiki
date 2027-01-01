@@ -358,6 +358,15 @@ func (ac *Access) ToldOfShares(user Asker, slug string) bool {
 // and whether with its Target's name, is the caller's to ask.
 func (ac *Access) Shares() ([]ShareLink, error) { return ac.shares().read() }
 
+// SharesToList: Shares, for who may end them, and whether the address of each
+// opens under the settings s, as FindShare answers it. Unlike OpenShares it
+// lists those a set not swept yet refuses, as they can be ended too.
+func (ac *Access) SharesToList(s *people.Settings) (links []ShareLink, opens func(ShareLink) bool, err error) {
+	unswept := ac.unsweptShares() // before the file, as FindShare
+	links, err = ac.shares().read()
+	return links, func(l ShareLink) bool { return ac.shareOpens(s, unswept, l) }, err
+}
+
 // RevokeShare ends the link id, if may says yes of it as the file has it
 // then (asked under the links' lock: it locks nothing), and gives it back
 // as it was; else ErrNoShare, for one refused as for one not there. Any

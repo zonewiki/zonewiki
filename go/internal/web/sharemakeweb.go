@@ -7,9 +7,11 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 	"zonewiki/internal/oplog"
@@ -65,6 +67,30 @@ func (sv *Server) shareDialog(rq *shared.Req, t pages.ShareTarget) *shareDialogV
 		v.Terms = append(v.Terms, shareTerm{days, sv.wk.Pages.ShareDay(sv.wk.Store.Now().Add(time.Duration(days) * 24 * time.Hour)), days == 30})
 	}
 	return v
+}
+
+// spacesShares gives each space of lists that rq's user manages its share
+// links, for its Manage…, or that they can't be told. Nothing in sharing
+// mode, as the dialog.
+func (sv *Server) spacesShares(ctx context.Context, rq *shared.Req, lists ...[]spaceRow) {
+	if rq.Sharing {
+		return
+	}
+	var names []string
+	for _, sp := range slices.Concat(lists...) {
+		if sp.Manages {
+			names = append(names, sp.Name)
+		}
+	}
+	links, err := sv.wk.Pages.SpaceShares(ctx, rq.User, names)
+	if err != nil { // only who manages a space gets it
+		oplog.Logf("the share links into the spaces can't be listed on the Spaces page: %v", err)
+	}
+	for _, rows := range lists {
+		for i := range rows {
+			rows[i].Shares, rows[i].SharesUnread = links[rows[i].Name], err != nil && rows[i].Manages
+		}
+	}
 }
 
 // shareMakeRoute: POST /spaces/{space}/links: a share link to target, a page

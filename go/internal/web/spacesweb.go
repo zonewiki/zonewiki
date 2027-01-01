@@ -25,6 +25,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -98,6 +99,14 @@ type spaceRow struct {
 	SeesChanges   bool                 // who it is shown to is in it or manages it: its Changes unfold
 	ChangesUnread bool                 // they can't be read: said, not shown as none
 	Alone         bool                 // a made space whose people are the user alone: "only you so far"
+	Shares        []pages.ShareRow     // the share links into it, for who manages it (Manage…); none while they are off
+	SharesUnread  bool                 // they can't be told: said, not shown as none
+}
+
+// SharesChanged: a share link made or revoked is among the Changes, whose
+// heading then speaks of them.
+func (s spaceRow) SharesChanged() bool {
+	return slices.ContainsFunc(s.Changes, func(c spaces.SpaceChange) bool { return c.Share != "" })
 }
 
 // privateRow: a private space of the user's as /spaces lists it, with the
@@ -236,6 +245,7 @@ func (sv *Server) spacesShown(rq *shared.Req, r *http.Request, done, refused str
 	}
 	changes, unread := sv.wk.Spaces.SpacesChanges(user, names...)
 	v.Spaces, v.Others, v.Ended = spaceRows(mine, changes, unread), spaceRows(others, changes, unread), spaceRows(ended, changes, unread)
+	sv.spacesShares(r.Context(), rq, v.Spaces, v.Others)
 	if refused != "" {
 		keepTitle(r, v.Spaces, v.Others)
 	}

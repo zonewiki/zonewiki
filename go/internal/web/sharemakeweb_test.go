@@ -267,3 +267,99 @@ func TestAShareLinkToWhatWasHiddenMeanwhileIsRevoked(t *testing.T) {
 		})
 	}
 }
+
+// shareManagePart: what /spaces shows user of the space's Manage…, or its
+// whole row without one.
+func shareManagePart(t *testing.T, h http.Handler, header http.Header, space string) string {
+	t.Helper()
+	res := gatesDo(t, h, "GET", "localhost:5000", "/spaces", header, nil)
+	if res.Code != http.StatusOK {
+		t.Fatalf("/spaces: %d", res.Code)
+	}
+	_, row, found := strings.Cut(res.Body.String(), `<li data-space="`+space+`">`)
+	if !found {
+		t.Fatalf("no row of %s", space)
+	}
+	row, _, _ = strings.Cut(row, "\n  </li>")
+	return row
+}
+
+// Manage… of a space lists its share links to who owns it, each with what it
+// opens and Revoke, never an address; to an admin outside without any word of
+// what it opens; to no one else. Archive and Close… say that they end with the
+// space. Links that can't be read are said to be so, and off there is no word.
+func TestManageListsASpacesShareLinks(t *testing.T) {
+	wk, _ := brokenPastWeb(t)
+	wk.Store.Cfg.ShareLinks = true
+	gitDoorSpaceFile(t, wk, "zeta", "members = alice:owns, bob:writes\n")
+	h := web(wk).NewHandler()
+	part := func(user string) string {
+		t.Helper()
+		return shareManagePart(t, h, http.Header{"Cookie": {gateSession(t, wk, user).String()}}, "zeta")
+	}
+	const ends = "Its share links end for good."
+	says := func(row string) bool {
+		return strings.Contains(strings.ToLower(row), "share link") || strings.Contains(row, "data-revoke")
+	}
+	if row := part("alice"); says(row) || !strings.Contains(row, "Changes to its member list<") {
+		t.Errorf("without a link, Manage… says: %s", row)
+	}
+	token, _ := wikitest.Share(t, wk, "bob", "zeta/p", 7)
+	wikitest.Share(t, wk, "bob", "zeta/f/", 30)
+	ids := shareLinkIDs(t, wk)
+	row := part("alice")
+	for _, want := range []string{"The page <code>zeta/p</code>, until", "The folder <code>zeta/f/</code>, until", ", by bob</span>",
+		"/spaces/zeta/links/" + ids[0] + "/revoke", "/spaces/zeta/links/" + ids[1] + "/revoke", "Revoke the link to zeta/p until"} {
+		if !strings.Contains(row, want) {
+			t.Errorf("its owner isn't told %q: %s", want, row)
+		}
+	}
+	if strings.Count(row, ends) != 2 || strings.Contains(row, token) || strings.Contains(row, "/share/") {
+		t.Errorf("its owner: %d times that the links end, an address: %s", strings.Count(row, ends), row)
+	}
+	row = part("dana")
+	if strings.Count(row, "<li><span>Until ") != 2 || strings.Count(row, "data-revoke") != 2 || strings.Contains(row, "zeta/p") || strings.Contains(row, "zeta/f") ||
+		strings.Contains(row, "The page") || strings.Contains(row, "The folder") {
+		t.Errorf("an admin outside: %s", row)
+	}
+	if row := part("bob"); says(row) {
+		t.Errorf("who made them, and owns nothing: %s", row)
+	}
+	sharing := http.Header{"Cookie": {gateSession(t, wk, "alice").String() + "; zone-sharing=1"}}
+	if row := shareManagePart(t, h, sharing, "zeta"); says(row) {
+		t.Errorf("in sharing mode: %s", row)
+	}
+	// An admin outside ends one; the changes then speak of it.
+	revoke := "/spaces/zeta/links/" + ids[0] + "/revoke"
+	if res := gatesDo(t, h, "POST", "localhost:5000", revoke, http.Header{"Cookie": {gateSession(t, wk, "dana").String()}}, nil); res.Code != http.StatusOK {
+		t.Errorf("an admin outside revokes one: %d", res.Code)
+	}
+	if row := part("alice"); strings.Contains(row, ids[0]) || !strings.Contains(row, "Changes to its member list and share links<") {
+		t.Errorf("after it was revoked: %s", row)
+	}
+	tokens, _, err := wk.Access.NewGrant("alice", "Claude", "", "claude.ai", access.Less{}, func(string) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := gatesDo(t, h, "GET", "localhost:5000", "/spaces", http.Header{"Authorization": {"Bearer " + tokens.Access}}, nil); res.Code != http.StatusFound {
+		t.Errorf("an assistant's token at /spaces: %d", res.Code)
+	}
+	if err := os.WriteFile(wk.Store.StatePath("share-links"), []byte("[{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	plaintest.StderrOf(t, func() {
+		for user, want := range map[string]bool{"alice": true, "dana": true, "bob": false} {
+			if got := strings.Contains(part(user), "Which share links there are can't be told just now."); got != want {
+				t.Errorf("the links unreadable, %s is told: %v, want %v", user, got, want)
+			}
+		}
+	})
+	wk.Store.Cfg.ShareLinks = false
+	h = web(wk).NewHandler()
+	logged := plaintest.StderrOf(t, func() {
+		row = strings.ReplaceAll(strings.ReplaceAll(part("alice"), "revoked a share link", ""), "member list and share links", "")
+	})
+	if says(row) || logged != "" {
+		t.Errorf("off, the links' file looked at (%q) or spoken of: %s", logged, row)
+	}
+}
