@@ -209,6 +209,20 @@ func TestMainsEmptyFileIsCutOffOnlyWhereTheLogTells(t *testing.T) {
 		if b, err := os.ReadFile(main); err != nil || (len(b) != 0) != c.cutOff {
 			t.Errorf("%s: the file is now %q, %v; written again wanted: %v", name, b, err, c.cutOff)
 		}
+		// A file that is gone is lost where the log has or may have a line of it:
+		// no first list, which may be wider, by the naming or zonewiki user add.
+		for _, mendEmpty := range []bool{true, false} {
+			ac, main := emptied(c.log)
+			if err := os.Remove(main); err != nil {
+				t.Fatal(err)
+			}
+			if err := ac.WriteMainSpaceUntaken("", mendEmpty); (err != nil) != c.unread || err != nil && !strings.Contains(err.Error(), people.SpacesLogName+" can't be read") {
+				t.Errorf("%s, the file gone: the write (the naming's %v): %v, want an error %v", name, mendEmpty, err, c.unread)
+			}
+			if _, err := os.Lstat(main); (err == nil) != c.cutOff {
+				t.Errorf("%s, the file gone: written (the naming's %v): %v, want %v", name, mendEmpty, err == nil, c.cutOff)
+			}
+		}
 	}
 	ac, main := emptied(none)
 	if err := os.Chmod(main, 0); err != nil {
@@ -252,6 +266,7 @@ func TestMainsFirstListIsThereWhereTheNamingGoesOn(t *testing.T) {
 		if err := told(os.Remove); err != nil && !os.IsNotExist(err) {
 			t.Fatal(err)
 		}
+		_ = os.Remove(ac.StatePath(people.SpacesLogName)) // whose line of it says the file is lost
 		if ac.WriteMainSpaceUntaken("", true) != nil {
 			continue
 		}
@@ -295,6 +310,7 @@ func TestTheMainSpacesFirstListIsWrittenOnce(t *testing.T) {
 	t.Parallel()
 	ac := spacesWiki(t)
 	_ = os.Remove(ac.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
+	_ = os.Remove(ac.StatePath(people.SpacesLogName))
 	if err := ac.WriteMainSpace(""); err != nil {
 		t.Fatal(err)
 	}

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 )
@@ -234,5 +235,37 @@ func TestHasPrivateSpaceFilesPastADanglingLink(t *testing.T) {
 	mustDo(t, os.Rename(away, away+".off"))
 	if has, err := ac.HasPrivateSpaceFiles("fay"); err == nil || errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the link leads nowhere: %v, %v; want an error, not not there", has, err)
+	}
+}
+
+// LogSpaceNamed leaves one line of the space in the log, whoever's, and
+// writes none where the log can't be read, which is an error.
+func TestLogSpaceNamedOnce(t *testing.T) {
+	ac := spacesWiki(t)
+	path := ac.StatePath(people.SpacesLogName)
+	line := func(by, space string) string {
+		return `{"at":"2027-01-01T08:00:00Z","by":"` + by + `","space":"` + space + `"}` + "\n"
+	}
+	ac.Clock = func() time.Time { return time.Date(2027, 1, 1, 8, 0, 0, 0, time.UTC) }
+	for _, c := range []struct{ log, want string }{
+		{"", line("alice", "main")},
+		{line("bob", "dev"), line("bob", "dev") + line("alice", "main")},
+		{line("bob", "main"), line("bob", "main")},
+	} {
+		if err := os.WriteFile(path, []byte(c.log), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := ac.LogSpaceNamed(nil, "alice", "main"); err != nil {
+			t.Error(err)
+		}
+		if b, err := os.ReadFile(path); string(b) != c.want {
+			t.Errorf("the log %q became %q, %v, want %q", c.log, b, err, c.want)
+		}
+	}
+	if err := errors.Join(os.Remove(path), os.Mkdir(path, 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	if err := ac.LogSpaceNamed(nil, "alice", "main"); err == nil {
+		t.Error("a log that can't be read: no error")
 	}
 }

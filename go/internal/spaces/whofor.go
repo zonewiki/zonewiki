@@ -80,7 +80,7 @@ func (sps *Spaces) WhoForAsked() error {
 // not know of. Asked again under the lock (keepWhoFor).
 func (sps *Spaces) JustMeRefused() error {
 	if why := sps.whoForOpen(); why != nil {
-		return refusal.Refuse(msgJustMeNotKept, why)
+		return refusal.Refuse(msgWhoForNotKept, why)
 	}
 	return nil
 }
@@ -180,7 +180,10 @@ func (sps *Spaces) mainListOpen() error {
 
 // whoForStill: nil where st brings no answer, or one that can be kept: the
 // conditions asked again under the settings lock, whatever a form was shown;
-// else an answerNotKept. Asked before the change touches a list: one that
+// else an answerNotKept. An answer comes with the first user, an admin: one
+// that came without would be kept beside nobody, or leave nobody to open the
+// main space. Who is at /setup is told one sentence whatever the reason, as
+// the reason would tell a stranger what the wiki holds. Asked before the change touches a list: one that
 // names the first user alone would be nobody's once their entry is taken
 // out, and read as one an answer wrote.
 func (sps *Spaces) whoForStill(st *settingsStep) error {
@@ -189,21 +192,20 @@ func (sps *Spaces) whoForStill(st *settingsStep) error {
 	case st.whoFor == NotSaid:
 	case len(st.before.Users) > 0:
 		why = refusal.Refuse(msgWhoForNamed)
+	case !st.after.HasAdmin():
+		why = refusal.Refuse(msgWhoForNoAdmin)
 	case st.by != "": // /setup's; a command may not know of ZONE_PUBLIC
 		why = sps.WhoForAsked()
 	default:
 		why = sps.whoForOpen()
-	}
-	if st.whoFor == JustMe {
-		return st.notKept(why, refusal.RefuseAs(refusal.RefusedConflict, msgWhoForGoneJustMe))
 	}
 	return st.notKept(why, refusal.RefuseAs(refusal.RefusedConflict, msgWhoForGone))
 }
 
 // keepWhoFor: the answer of st written as the main space's list, by the
 // holder of the settings lock h, who writes the first user next. An
-// answerNotKept where it can't be any more (whoForStill, asked once more) or
-// can't be written, never the answer dropped: a wiki named without it would
+// answerNotKept where it can't be any more (whoForStill, asked once more, as
+// a page may have come while the lists were written) or can't be written, never the answer dropped: a wiki named without it would
 // be everyone's.
 func (sps *Spaces) keepWhoFor(h *store.SettingsLock, st *settingsStep) error {
 	if st.whoFor == NotSaid {
@@ -223,7 +225,7 @@ func (st *settingsStep) notKept(why, inBrowser error) error {
 	case why == nil:
 		return nil
 	case st.by == "":
-		return answerNotKept{refusal.Refuse(msgJustMeNotKept, why)}
+		return answerNotKept{refusal.Refuse(msgWhoForNotKept, why)}
 	}
 	oplog.Logf("the answer who the wiki is for isn't kept (/setup): %v", why)
 	return answerNotKept{inBrowser}

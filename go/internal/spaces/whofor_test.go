@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
@@ -161,6 +162,9 @@ func TestWhoForIsAskedOnlyOfANewWiki(t *testing.T) {
 		{"a comment alone", list("# who?\n"), "a list of its own"},
 		{"an empty file", list(""), "can't be told"},
 		{"a file that can't be read", list("nonsense = 1\n"), "can't be told"},
+		{"a home page that can't be read", func(t *testing.T, wk *spacesTestWiki) {
+			modetest.Unreadable(t, filepath.Join(wk.Cfg.Data, "main", "index.md"))
+		}, "can't be told"},
 		{"a link for its list", link(".zone/spaces/main"), "can't be told"},
 	} {
 		for _, by := range []string{"alice", ""} { // at /setup, by a command
@@ -194,8 +198,8 @@ func TestWhoForIsAskedOnlyOfANewWiki(t *testing.T) {
 				if !AnswerNotKept(err) {
 					t.Fatalf("the answer isn't refused: %v", err)
 				}
-				if want := (map[bool]string{true: msgWhoForGoneJustMe.With().String(), false: why})[by != ""]; !strings.Contains(err.Error(), want) {
-					t.Errorf("refused with %q, want %q in it", err, want)
+				if by != "" && err.Error() != msgWhoForGone.With().String() || by == "" && !strings.Contains(err.Error(), why) {
+					t.Errorf("refused with %q", err)
 				}
 				if now := whoForRead(wk, ".zone/config"); now != settings {
 					t.Errorf("the settings file is written: %q", now)
@@ -220,9 +224,9 @@ func TestWhoForIsKept(t *testing.T) {
 		want      string
 		shown     SpaceChange // but its time
 	}{
-		{"just me", "none", JustMe, whoForNobody, SpaceChange{By: "alice", MadeEmpty: true}},
+		{"just me", "none", JustMe, whoForNobody, SpaceChange{By: "alice", AddsNobody: true}},
 		{"me and others", "none", MeAndOthers, whoForFirst, SpaceChange{By: "alice", Added: []string{"everyone:writes", "admins:owns"}}},
-		{"just me, again after a stop before its line", whoForNobody, JustMe, whoForNobody, SpaceChange{By: "alice", MadeEmpty: true}},
+		{"just me, again after a stop before its line", whoForNobody, JustMe, whoForNobody, SpaceChange{By: "alice", AddsNobody: true}},
 		{"just me after me and others", whoForFirst, JustMe, whoForNobody, SpaceChange{By: "alice", Removed: []string{"everyone", "admins"}}},
 		{"me and others after just me", whoForNobody, MeAndOthers, whoForFirst, SpaceChange{By: "alice", Added: []string{"everyone:writes", "admins:owns"}}},
 	} {
@@ -251,27 +255,40 @@ func TestWhoForIsKept(t *testing.T) {
 			if want := map[bool]int{true: 1, false: 2}[nobody]; len(got) != want { // the newest: that alice came in
 				t.Fatalf("the changes shown: %+v", got)
 			}
-			if g, w := got[len(got)-1], c.shown; g.By != w.By || g.MadeEmpty != w.MadeEmpty || strings.Join(g.Added, " ") != strings.Join(w.Added, " ") ||
+			if g, w := got[len(got)-1], c.shown; g.By != w.By || g.AddsNobody != w.AddsNobody || strings.Join(g.Added, " ") != strings.Join(w.Added, " ") ||
 				strings.Join(g.Removed, " ") != strings.Join(w.Removed, " ") {
 				t.Errorf("the change shown: %+v, want %+v", g, w)
 			}
-			// An edit that changes no one's entry says nothing of who made it.
+			// So is an edit that changes no one's entry.
 			mustDo(t, wk.ChangeSpaceFile("alice", place.MainSpaceFile, func(f *settingsfile.File, _ people.Space, _ *people.SpaceLogLine) error {
 				f.Lines = append(f.Lines, "# a note")
 				return nil
 			}))
-			if got := wk.SpaceChanges(alice, place.MainSpaceFile); got[0].MadeEmpty || got[0].By != "alice" {
-				t.Errorf("after an edit that says nothing: %+v", got)
+			if got := wk.SpaceChanges(alice, place.MainSpaceFile); !got[0].AddsNobody || got[0].By != "alice" {
+				t.Errorf("after an edit that changes no entry: %+v", got)
 			}
 		})
 	}
 }
 
-// An answer is for the first user alone: handed over with a change of a wiki
-// that has one, though it isn't named yet, it is refused.
+// An answer is for the first user, an admin, alone: handed over with a change
+// that adds no admin, or of a wiki that has a user, though it isn't named
+// yet, it is refused.
 func TestWhoForIsTheFirstUsersAlone(t *testing.T) {
 	t.Parallel()
 	wk := whoForWiki(t)
+	was := whoForRead(wk, ".zone/config")
+	for what, edit := range map[string]func(f *settingsfile.File) error{
+		"no user": func(f *settingsfile.File) error { f.Set("", "base-url", "https://wiki.example.org"); return nil },
+		"a user who is no admin": func(f *settingsfile.File) error {
+			f.Set("alice", "password", people.HashPassword("alice-pw"))
+			return nil
+		},
+	} {
+		if err := wk.NameWikiFor("alice", JustMe, edit); !AnswerNotKept(err) || whoForList(wk) != "none" || whoForRead(wk, ".zone/config") != was {
+			t.Errorf("%s: %v, the list %q", what, err, whoForList(wk))
+		}
+	}
 	mustDo(t, whoForCommand(t, wk, MeAndOthers))
 	f, err := people.ReadConfigFile(wk.ConfigPath())
 	mustDo(t, err)
@@ -288,14 +305,24 @@ func TestWhoForIsTheFirstUsersAlone(t *testing.T) {
 // is added, and who isn't signed in is told no path.
 func TestWhoForThatCantBeWrittenAddsNoOne(t *testing.T) {
 	t.Parallel()
-	for _, at := range []string{"spaces", people.SpacesLogName} {
+	const closed = "the lists' folder, closed to writes"
+	for _, at := range []string{people.SpaceFilesDir, people.SpacesLogName, closed} {
+		if at == closed && !modetest.FolderModeHolds(t) {
+			continue
+		}
 		for _, by := range []string{"alice", ""} {
 			wk := whoForWiki(t)
 			path := wk.StatePath(at)
-			if at == "spaces" {
+			switch at {
+			case people.SpaceFilesDir:
 				mustDo(t, os.RemoveAll(path))
 				mustDo(t, os.WriteFile(path, nil, 0o600)) // a file for the folder of the lists
-			} else {
+			case closed: // it is found and looked at, and the list's write fails
+				path = wk.StatePath(people.SpaceFilesDir)
+				mustDo(t, os.MkdirAll(path, 0o700))
+				mustDo(t, os.Chmod(path, 0o500))
+				t.Cleanup(func() { mustDo(t, os.Chmod(path, 0o700)) })
+			default:
 				mustDo(t, os.Mkdir(path, 0o700))
 			}
 			was := whoForRead(wk, ".zone/config")
@@ -311,6 +338,52 @@ func TestWhoForThatCantBeWrittenAddsNoOne(t *testing.T) {
 			if now := whoForRead(wk, ".zone/config"); now != was {
 				t.Errorf("%s by %q: the settings file is written: %q", at, by, now)
 			}
+		}
+	}
+}
+
+// What the host does while the answer's change is under way, here as alice's
+// name is taken out of another space's list, leaves no answer behind: a first
+// user written by hand isn't given it, and a page that came into main/ isn't
+// closed to who comes later.
+func TestWhoForLeavesWhatCameMeanwhile(t *testing.T) {
+	t.Parallel()
+	host := settingsfile.Empty()
+	mustDo(t, whoForUser("bob")(host))
+	for _, c := range []struct {
+		name, rel, text string
+		notKept         bool // else the settings moved
+	}{
+		{"a first user by hand", ".zone/config", host.Text(), false},
+		{"a page", "main/plan.md", "# Plan\n", true},
+	} {
+		wk := whoForWiki(t)
+		for _, list := range []string{"barn", "shed"} {
+			whoForPut(t, wk, ".zone/spaces/"+list, "members = alice:owns, bob:owns\n")
+		}
+		settings, done := whoForRead(wk, ".zone/config"), false
+		wk.Clock = func() time.Time { // asked for shed's line, barn's list written (twinsOnce)
+			if !done && !strings.Contains(whoForRead(wk, ".zone/spaces/barn"), "alice") {
+				done = true
+				whoForPut(t, wk, c.rel, c.text)
+			}
+			return time.Now()
+		}
+		err := wk.NameWikiFor("alice", JustMe, whoForUser("alice"))
+		if !done {
+			t.Fatalf("%s: nothing was staged: %v", c.name, err)
+		}
+		if err == nil || AnswerNotKept(err) != c.notKept {
+			t.Errorf("%s: %v, the answer refused: %v", c.name, err, AnswerNotKept(err))
+		}
+		if got := whoForList(wk); got != "none" {
+			t.Errorf("%s: the answer is left: %q", c.name, got)
+		}
+		if !c.notKept {
+			settings = c.text
+		}
+		if got := whoForRead(wk, ".zone/config"); got != settings {
+			t.Errorf("%s: the settings became %q", c.name, got)
 		}
 	}
 }

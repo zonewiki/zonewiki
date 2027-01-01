@@ -504,11 +504,18 @@ func (ac *Access) LogSpaceDeleted(_ *store.SettingsLock, by, name string) error 
 // log can't be read or written, unlike RecordSpaceChange's. The caller holds
 // the settings lock (_).
 func (ac *Access) LogSpaceNamed(_ *store.SettingsLock, by, name string) error {
-	log, err := ac.spacesLogText()
-	if err != nil || people.SpacesLogMayName(strings.NewReader(log), name) {
+	if named, err := ac.spacesLogNames(name); err != nil || named {
 		return err
 	}
 	return ac.appendSpaceLog(people.SpaceLogLine{At: ac.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name})
+}
+
+// spacesLogNames: .zone/spaces.log has, or may have, a line of the space
+// name (people.SpacesLogMayName), so its file was written whole once, as
+// the line follows the write. An error where the log can't be read.
+func (ac *Access) spacesLogNames(name string) (bool, error) {
+	log, err := ac.spacesLogText()
+	return err == nil && people.SpacesLogMayName(strings.NewReader(log), name), err
 }
 
 // spaceFilePath: the path of the space's file, its folder made where it
@@ -599,15 +606,16 @@ func (ac *Access) SpaceFileCutOff(name string) (bool, error) {
 	if empty, err := people.SpaceFileEmpty(path); err != nil || !empty {
 		return false, err
 	}
-	log, err := ac.spacesLogText()
-	return err == nil && !people.SpacesLogMayName(strings.NewReader(log), name), err
+	named, err := ac.spacesLogNames(name)
+	return err == nil && !named, err
 }
 
 // WriteMainSpace: the main space's first list (MainFirstList), written
 // into its file (.zone/spaces/main) with its line in .zone/spaces.log by
 // by ("" for Zonewiki or the host), unless there is a file: one there,
 // also one that can't be read or is empty, is left as it is, as its
-// owners' word; and taken up. For zonewiki user add, before it names a
+// owners' word, and where there is none but the log names it, none is
+// written (WriteMainSpaceUntaken); and taken up. For zonewiki user add, before it names a
 // wiki's first user, and the tests' wikis; the naming itself writes it
 // with WriteMainSpaceUntaken. Without it the main space of a wiki with
 // users is no one's.
@@ -634,6 +642,11 @@ func (ac *Access) WriteMainSpace(by string) error {
 // off, is an error, never taken for one there or for none. A file someone
 // wrote since the look, as the write finds it under its lock, is left as
 // it is too.
+//
+// No file, but a line of it in the log: the list is lost, and may have been
+// narrower than the first, or nobody's. None is written: the main space is
+// no one's, and the next start warns of it. A log that can't be read is an
+// error here too.
 func (ac *Access) WriteMainSpaceUntaken(by string, mendEmpty bool) error {
 	there, err := ac.SpaceFileThere(place.MainSpaceFile)
 	if err != nil {
@@ -646,6 +659,8 @@ func (ac *Access) WriteMainSpaceUntaken(by string, mendEmpty bool) error {
 		if cutOff, err := ac.SpaceFileCutOff(place.MainSpaceFile); err != nil || !cutOff {
 			return err
 		}
+	} else if lost, err := ac.spacesLogNames(place.MainSpaceFile); err != nil || lost {
+		return err
 	}
 	words := strings.Join(EntryWords(people.MainFirstList()), ", ")
 	return ac.EditSpaceFile(by, place.MainSpaceFile, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) error {
