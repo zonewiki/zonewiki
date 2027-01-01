@@ -264,7 +264,7 @@ That is so of a removed viewer, and of who never wrote, too: each user's home ha
 It is a space like the others, with a member list and a title, but that its folder is `main/` and it can't be closed.
 Its list is `everyone:writes, admins:owns` when the wiki is made, and is its owners' to change from then on.
 Changing `everyone` to fewer people asks first and says how many pages and how many people it takes them from; lowering it to `everyone:reads` asks too, as any role lowered (Managing a space).
-**With no entry but its owners' it is theirs alone; with none that reads or writes it is off for everyone else:** whoever isn't in it has no **Wiki** line, only the logo, still the way home (`sidebarOf` in `go/internal/web/sidebar.go`), but `/`, where it leads, sends them to their personal space's home, `/private`; a viewer, who has none, finds the wiki's home page missing.
+**With no entry but its owners' it is theirs alone; with none that reads or writes it is off for everyone else:** whoever isn't in it has no **Wiki** line, only the logo, still the way home (`sidebarOf` in `go/internal/web/sidebar.go`), but `/`, where it leads, sends them to their personal space's home, `/private`; a viewer, who has none, finds no page there, but while nobody is in the main space at all (`NobodyInMain`) `/` sends them to `/spaces`, which lists the spaces they are in.
 Nothing else changes for them: search and the folder view leave the main space out.
 The wiki's guide is not part of it (Guides in a space, below).
 

@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
 )
@@ -46,5 +49,38 @@ func TestHomeLayoutExamplesBesideTheMainHome(t *testing.T) {
 	if _, serr := os.Stat(filepath.Join(wk.Store.Cfg.Data, "main", "tour", "index.md")); err != nil || serr != nil ||
 		ExamplesIndex("main/index") != "main/tour/index" || !strings.Contains(string(home), examplesLine) {
 		t.Errorf("examples %v, main/tour/index %v, ExamplesIndex %q, home %q", err, serr, ExamplesIndex("main/index"), home)
+	}
+}
+
+// Whose home has Getting started, and who / leads to Spaces, by who is in
+// the main space: an admin's private home and a viewer, only while its
+// file says nobody is.
+func TestHomeLayoutWhereAUserStarts(t *testing.T) {
+	for _, c := range []struct {
+		main   string
+		nobody bool
+	}{
+		{"members =\n", true},
+		{"members = everyone:writes, admins:owns\n", false},
+		{"members = bob:owns\n", false},
+		{"", false},
+	} {
+		wk := testWiki(t, nil)
+		accesstest.Users(t, wk.Access, "alice", "bob", "vera")
+		wk.Store.Settings().Users["alice"].Role = people.RoleAdmin
+		wk.Store.Settings().Users["vera"].Role = people.RoleViewer
+		accesstest.WriteSpace(t, wk.Access, place.MainSpaceFile, c.main)
+		for _, user := range []string{"alice", "bob", "vera", ""} {
+			home := "main/index"
+			if c.nobody && user == "alice" {
+				home = "~/alice/home/index"
+			}
+			if got := wk.StartHome(access.AsUser(user)); got != home {
+				t.Errorf("%q: %q starts on %s, want %s", c.main, user, got, home)
+			}
+			if got, want := wk.LeadsToSpaces(access.AsUser(user)), c.nobody && user == "vera"; got != want {
+				t.Errorf("%q: / leads %q to Spaces: %v, want %v", c.main, user, got, want)
+			}
+		}
 	}
 }

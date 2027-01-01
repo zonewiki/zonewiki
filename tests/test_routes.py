@@ -1080,7 +1080,7 @@ class TestDeletePage:
     def test_delete_next_pointing_at_deleted_page_falls_back(self, client, wiki_dir):
         write_page(wiki_dir, "main/gone", "# Gone\n")
         resp = client.post("/delete/main/gone", data={"next": "/page/main/gone"}, headers=HOST)
-        assert resp.headers["Location"] == "/page/main/index"
+        assert resp.headers["Location"] == "/"
 
     @pytest.mark.parametrize("target", ["//evil.example", "/\\evil.example", "https://evil.example",
                                         "/\t/evil.example", "/\n/evil.example", "/ /evil.example", "/x\\..\\evil"])
@@ -1089,7 +1089,7 @@ class TestDeletePage:
         # resolve them to another origin (open redirect).
         write_page(wiki_dir, "main/gone", "# Gone\n")
         resp = client.post("/delete/main/gone", data={"next": target}, headers=HOST)
-        assert resp.headers["Location"] == "/page/main/index"
+        assert resp.headers["Location"] == "/"
 
     def test_delete_index_returns_400(self, client):
         resp = client.post("/delete/main/index", headers=HOST)

@@ -32,8 +32,8 @@ func TestHomeLayoutRootOpensTheMainHome(t *testing.T) {
 	if w := gatesDo(t, h, "GET", "localhost", w.Header().Get("Location"), header, nil); w.Code != http.StatusOK {
 		t.Errorf("the home it leads to: %d %.300s", w.Code, w.Body.String())
 	}
-	if w := gatesDo(t, h, "POST", "localhost", "/delete/main/a", header, url.Values{}); w.Code != http.StatusFound || w.Header().Get("Location") != "/page/"+home {
-		t.Errorf("main/a deleted: %d %q, want the home %s", w.Code, w.Header().Get("Location"), home)
+	if w := gatesDo(t, h, "POST", "localhost", "/delete/main/a", header, url.Values{}); w.Code != http.StatusFound || w.Header().Get("Location") != "/" {
+		t.Errorf("main/a deleted: %d %q, want /", w.Code, w.Header().Get("Location"))
 	}
 }
 

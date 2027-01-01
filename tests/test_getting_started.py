@@ -12,7 +12,7 @@ from tests.conftest import HOST, sign_in, write_page
 
 pytestmark = pytest.mark.skipif(not settings.GIT_ENABLED, reason="git not installed")
 
-USERS = {name: (f"{name}-pw", "") for name in ("alice", "dana", "vera")}
+USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "dana", "vera")}
 TOUR = ["tour/index.md", "tour/linking.md", "tour/tasks.md", "tour/writing.md"]
 
 
@@ -163,6 +163,11 @@ def test_an_admins_private_home_has_the_panel_while_nobody_is_in_main(client, al
         assert part in body, part
     assert 'class="space-import"' not in body    # the panel offers the import
     assert '<option value="private" selected' in client.get("/import?for=private", headers=HOST).get_data(as_text=True)
+    # A viewer has no private home, and none is made: / opens Spaces.
+    sign_in(client, "vera")
+    assert client.get("/", headers=HOST).headers["Location"] == "/spaces"
+    assert client.get("/spaces", headers=HOST).status_code == 200
+    assert not (alone / "~/vera/home/index.md").exists()
     # No admin: as before, the import alone, and no way to the main space.
     body = private_home(client, "alice")
     assert 'class="space-import"' in body
@@ -217,3 +222,16 @@ def test_move_to_wiki_names_where_no_folder_leads(client, alone):
     assert 'data-unnamed="~/alice/home" placeholder="(your private folder)"' in body
     resp = client.post(f"/promote/{note}", data={"folder": "", "name": "Idea"}, headers=HOST)
     assert resp.headers["Location"] == "/page/~/alice/home/idea"
+    # Refused, the name taken now: the dialog comes back with that name there.
+    write_page(alone, note, "# Idea\n")
+    resp = client.post(f"/promote/{note}", data={"folder": "", "name": "Idea"}, headers=HOST)
+    assert "promote_to=~%2Falice%2Fhome%2Fidea&" in resp.headers["Location"]
+    # An assistant's is held to the private folder's guide.
+    write_page(alone, "~/alice/home/AGENTS", "# Mine\n\nShort names.\n")
+    resp = client.post("/mcp", headers={**HOST, "Authorization": "Bearer alice-token"}, json={
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "file_note", "arguments": {"slug": note, "name": "Other"}}})
+    assert "=== guide ~/alice/home/AGENTS (id " in resp.get_json()["result"]["content"][0]["text"]
+    assert (alone / f"{note}.md").exists()
+    # Deleted with no page to go back to: /, which leads home.
+    resp = client.post("/delete/~/alice/home/idea", headers=HOST)
+    assert resp.headers["Location"] == "/"

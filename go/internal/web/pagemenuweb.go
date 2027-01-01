@@ -498,7 +498,7 @@ func (sv *Server) deletePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 	}
 	next := r.PostFormValue("next")
 	if !isLocalPath(next) || leadsToPage(next, slug) {
-		next = "/page/" + place.Everyone().Home()
+		next = "/" // which knows the home of who asks (home)
 	}
 	http.Redirect(w, r, next, http.StatusFound)
 }

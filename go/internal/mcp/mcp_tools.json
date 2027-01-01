@@ -611,7 +611,7 @@
     },
     "folder": {
      "type": "string",
-     "description": "Move to the wiki: its folder, e.g. 'main/conversations'; none: main/ or private."
+     "description": "Move to the wiki: folder, e.g. 'dev/log'; none: main/, private if nobody's in it."
     },
     "keep_date": {
      "type": "boolean",

@@ -661,11 +661,17 @@ var visitorEdits = map[string]bool{
 
 // home: where / leads: the wiki's home page (main/index), and who isn't in the main
 // space (its list narrowed, or off for all but its owners) to their
-// personal space's home, the one space they are always in; anyone else
+// personal space's home, the one space they are always in; a viewer, who
+// has no private home, while nobody is in the main space to Spaces, which
+// opens for them; anyone else
 // (someone with no personal space) to the wiki's
 // home page all the same, which answers them as a page that isn't there.
 func (sv *Server) home(w http.ResponseWriter, r *http.Request) {
 	user := userOf(r)
+	if sv.wk.LeadsToSpaces(user) {
+		http.Redirect(w, r, "/spaces", http.StatusFound)
+		return
+	}
 	if !sv.wk.Access.Sees(place.Everyone(), user) && sv.wk.Access.PrivateFolder(user) != "" {
 		http.Redirect(w, r, "/private", http.StatusFound)
 		return

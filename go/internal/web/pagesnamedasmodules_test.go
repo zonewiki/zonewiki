@@ -40,6 +40,6 @@ func TestPagesNamedNotesAndConsoleArePagesAsAnyOtherOnSQLiteToo(t *testing.T) {
 		post("/rename/"+slug, "/page/main/other", url.Values{"new_name": {"main/other"}})
 		post("/rename/main/other", "/page/"+slug, url.Values{"new_name": {slug}})
 		shows(slug, "first words")
-		post("/delete/"+slug, "/page/main/index", url.Values{})
+		post("/delete/"+slug, "/", url.Values{})
 	}
 }

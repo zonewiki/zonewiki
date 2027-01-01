@@ -44,10 +44,18 @@ var examplesLine = "- [[" + place.IndexOf(examplesFolder) + "|A tour of Zonewiki
 // panel leads to what only an admin opens, the main space.
 func (wk *Wiki) StartHome(user access.Asker) string {
 	s := wk.Store.Settings()
-	if home := wk.Access.PrivateHomeSlug(user); home != "" && s.NobodyInMain() && s.IsAdmin(user.Name) {
+	if home := wk.Access.PrivateSpaceHome(user, ""); home != "" && s.NobodyInMain() && s.IsAdmin(user.Name) {
 		return home
 	}
 	return place.Everyone().Home()
+}
+
+// LeadsToSpaces: / leads user to Spaces: nobody is in the main space, and
+// a viewer has no private home, so neither home opens for them. While
+// others are in the main space it leads them where it did.
+func (wk *Wiki) LeadsToSpaces(user access.Asker) bool {
+	home := wk.Access.PrivateHomeSlug(user)
+	return home != "" && wk.Store.Settings().NobodyInMain() && !wk.Access.Writes(wk.Access.PlaceOf(home), user)
 }
 
 // ExamplesIndex: the index of the example pages beside the page home

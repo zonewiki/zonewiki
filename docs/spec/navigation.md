@@ -1016,7 +1016,8 @@ The page fields of both dialogs (this and Append to page) suggest from one `<dat
 An empty name, a taken one or one that would still be a quicknote name goes back to the note with the name alone (`?promote_to=…&promote_link=…`) and the dialog open, the refusal said again by the server from that name (`promoteAsk`): no words of a request are shown in it.
 
 **No folder named** (`NoteFolder` in `go/internal/pages/quicknotes.go`) is the main space's, and while nobody is in the main space (`NobodyInMain`) the user's private folder; the field's hint says which ("(the main space)", "(your private folder)"), and the page gives the same folder to the preview (`data-unnamed`).
-Somebody put in the main space while the dialog is open makes the move one to another space, which is asked first.
+While others are in the main space, no folder is still the main space's for who isn't in it too: they are refused, and name a folder.
+Somebody put in the main space while the dialog is open makes the move one to another space: asked first of who is in it now, refused to who isn't.
 
 #### Link from
 

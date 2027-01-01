@@ -2156,7 +2156,7 @@ A stop after the list leaves no user, and the next answer replaces it.
 "Just me" always leaves a line of the main space in `.zone/spaces.log`, without which a naming would take a file emptied since for a write cut off and give it the first list; where the line can't be written, the answer isn't kept.
 
 **Who isn't in it gets from every door what they get for a page that isn't there**: its pages, uploads (`/_assets/…`, `read_file`, an upload for one of its pages), shared task lists and tasks, Changes, history, Deleted Pages, backlinks, mentions and Tell…, watches, search and grep, and a commit message's paths of it.
-`/` leads them to their personal space's home (`/private`).
+`/` leads them to their personal space's home (`/private`), a viewer, who has none, to `/spaces` while nobody is in the main space.
 Who sees what is kept there is said by the list while `everyone` isn't in it ("the space Wiki (anna, bo)", `PlaceWho`; "seen by: the space Wiki only …" to an assistant, `PageSeenBy`).
 `Within` goes by its list as by any other: with `everyone` in it every place is within it.
 

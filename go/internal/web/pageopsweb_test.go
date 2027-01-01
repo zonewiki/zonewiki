@@ -22,7 +22,7 @@ func underPagesLock(sv *Server, h func(ph shared.PagesHeld, w http.ResponseWrite
 // name only begins as its, or one below it, is another page.
 func TestADeletedPageLeadsOnToAnotherWhoseNameBeginsAsIts(t *testing.T) {
 	t.Parallel()
-	const home = "/page/main/index"
+	const home = "/"
 	for next, want := range map[string]string{
 		"/page/main/plan":         home,
 		"/edit/main/plan":         home,

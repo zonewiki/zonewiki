@@ -42,7 +42,7 @@ Over plain `http://` a browser doesn't say that a script asks (`docs/spec/securi
 
 | Method | Path                  | Description                                     |
 |--------|-----------------------|-------------------------------------------------|
-| GET    | `/`                   | Redirects to `/page/main/index`                 |
+| GET    | `/`                   | Redirects to `/page/main/index`; who isn't in the main space to `/private`, and a viewer while nobody is in it to `/spaces` (The main space in `docs/spec/spaces.md`) |
 | GET    | `/page/<slug>`        | Render a wiki page (markdown → HTML); what it shows: The page view, below |
 | GET    | `/pages`              | Redirects to `/` (browsing lives in the search modal) |
 | GET    | `/folder/<path>`      | The folder view: a folder's subfolders with their counts and its pages, as the asker finds them; `/folder/` is no folder; 404 for a folder they find nothing in (The folder view in `docs/spec/navigation.md`) |
@@ -60,7 +60,7 @@ Over plain `http://` a browser doesn't say that a script asks (`docs/spec/securi
 | POST   | `/example-pages`      | Add example pages, from the Getting started panel: the tour's pages and the home page's line to them in one commit, then the tour; `for=private`: on the user's private home (Getting started, below) |
 | POST   | `/relink`             | A missing page's link pointed at a page of its name elsewhere, the editor's Did you mean (`RelinkOp`); see below |
 | POST   | `/rename/<slug>`      | Rename a page: moves the file, redirects to new slug; a name in another place is asked first (below) |
-| POST   | `/delete/<slug>`      | Delete a page file; redirects to the page visited before it (`next`, from the trail), or home. Forbidden for `index`. |
+| POST   | `/delete/<slug>`      | Delete a page file; redirects to the page visited before it (`next`, from the trail), or `/`. Forbidden for `index`. |
 
 #### Saving silently
 
@@ -615,7 +615,7 @@ Only who may write reaches it (403 for a viewer, the login page for a visitor).
 
 #### On the private home, while nobody is in the main space
 
-While nobody is in the main space (`NobodyInMain`: its file says `members =`), nobody opens the wiki's home, and `/` leads to `/private`, the private home of who has one.
+While nobody is in the main space (`NobodyInMain`: its file says `members =`), nobody opens the wiki's home, and `/` leads to `/private`, the private home of who has one, a viewer to `/spaces`.
 An admin's private home (`~/<you>/home/index`) then shows the panel (`StartHome` in `go/internal/wiki/gettingstarted.go`), with words of its own (`getting_started_private`): that only they see the page, **Import from Obsidian, DokuWiki or Markdown** with their private space chosen (`/import?for=private`), **Add example pages**, **Read the manual**, and below them **Add the main space…** (`/spaces#main-space`) and **invite people** (`/admin/users#new`).
 Anyone else sees no panel there, as they could open neither of the two; their private home offers the import (below), which the panel takes the place of for the admin.
 With somebody in the main space no private home shows it.
