@@ -262,11 +262,31 @@ That is so of a removed viewer, and of who never wrote, too: each user's home ha
 ### The main space
 
 It is a space like the others, with a member list and a title, but that its folder is `main/` and it can't be closed.
-Its list is `everyone:writes, admins:owns` when the wiki is made, and is its owners' to change from then on.
+Its list is `everyone:writes, admins:owns` when the wiki is made, unless its first user made it for themselves alone (A wiki for one person, below), and is its owners' to change from then on.
 Changing `everyone` to fewer people asks first and says how many pages and how many people it takes them from; lowering it to `everyone:reads` asks too, as any role lowered (Managing a space).
 **With no entry but its owners' it is theirs alone; with none that reads or writes it is off for everyone else:** whoever isn't in it has no **Wiki** line, only the logo, still the way home (`sidebarOf` in `go/internal/web/sidebar.go`), but `/`, where it leads, sends them to their personal space's home, `/private`; a viewer, who has none, finds no page there, but while nobody is in the main space at all (`NobodyInMain`) `/` sends them to `/spaces`, which lists the spaces they are in.
 Nothing else changes for them: search and the folder view leave the main space out.
 The wiki's guide is not part of it (Guides in a space, below).
+
+### A wiki for one person
+
+Whoever sets up a new wiki says who it is for: "Just me" leaves nobody in the main space, "Me and others" puts everyone in it (Who a new wiki is for, in `docs/spec/users.md`).
+An admin adds the main space later, on Spaces with **Add the main space…** or with `zonewiki space members main +everyone:writes +admins:owns`; once added, it can't be taken away again, only narrowed.
+Zonewiki never adds it by itself, and a wiki that is there already changes nothing.
+
+Nobody in it is a list, `members =`, not a missing one: `main/` and its repository are there, with the home page and the wiki's guide.
+The state has one question, `NobodyInMain`, and is never told as a choice, as an import or the last entry taken out leaves the same.
+What comes of it:
+
+| Where | While nobody is in the main space |
+|---|---|
+| `/`, the logo | The private home; a viewer, who has none, finds the page missing |
+| Sidebar, search, lists, Changes, Deleted Pages, **New page** | Without the main space, as for anyone outside it (above) |
+| A task in no list | The user's own Inbox, as ever |
+| A new task list, an import, an upload for no page | The main space isn't offered, an import asks for a space, and such an upload is refused |
+| An assistant | Is told that the wiki has no shared main space yet, and who adds it (`GroupsNote`, `docs/spec/mcp.md`); a page or list it names in `main/` is refused, but for the wiki's guide |
+| Export and import | The list goes along as it is, and the import says so (`docs/spec/deployment.md`) |
+| Other spaces | Made, shared and used as ever: a wiki can share without its main space |
 
 ### The mark and the Spaces line
 
