@@ -2,7 +2,8 @@
     asks for its first, the admin, before it shows anything. Refused: why it
     can't be named here, in place of the form. Asks: who the wiki is for,
     neither answer chosen for them; what is wrong with the answer is said at
-    the question, and read with it. */ -}}
+    the question, and read with it. An answer whose question is gone stays in
+    the form, hidden, until it is refused. */ -}}
 {{define "setup.html/crumbs"}}{{end}}
 {{define "setup.html/body"}}
 <div class="login-wrap">
@@ -24,6 +25,8 @@
       <p class="login-error" id="setup-for-error" role="alert">{{.}}</p>
       {{- end}}
     </fieldset>
+    {{- else if .For}}
+    <input type="hidden" name="for" value="{{.For}}">
     {{- end}}
     {{- with .Error}}
     <p class="login-error">{{.}}</p>

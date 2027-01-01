@@ -52,8 +52,9 @@ func setupExempt(r *http.Request) bool {
 // setupView: the first-run page (setup.html); Refused: why the wiki can't
 // be named here, said in place of the form. Asks: the form asks who the wiki
 // is for (spaces.WhoForAsked); For: the answer sent (setupAnswer), kept on a
-// form that comes back; ForError: what is wrong with it, said at the
-// question.
+// form that comes back, chosen or, where it asks no more, hidden, so that the
+// next send is refused for it aloud, never taken for one without an answer;
+// ForError: what is wrong with it, said at the question.
 type setupView struct {
 	view
 	Username, Error, Refused string
@@ -78,7 +79,7 @@ func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	v.Asks = v.Refused == "" && sv.wk.Spaces.WhoForAsked() == nil
 	if !v.Asks && v.ForError != "" {
-		v.Error = v.ForError // no question to say it at
+		v.Error, v.For = v.ForError, "" // no question to say it at; told, they may send without
 	}
 	status := http.StatusOK
 	if v.Error != "" || v.ForError != "" || v.Refused != "" {
