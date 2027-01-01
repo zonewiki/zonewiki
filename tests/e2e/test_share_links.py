@@ -142,6 +142,21 @@ def test_a_share_link_is_made_opened_and_revoked(page, new_page, wiki, monkeypat
         expect(revoke).to_have_count(links)
         page.unroute(route)
 
+    # Closed just before the answer is read: the browser tells of the closing later.
+    page.evaluate("""() => {
+      const text = Response.prototype.text;
+      Response.prototype.text = async function () {
+        const said = await text.call(this);
+        const dialog = document.getElementById('share-link-dialog');
+        dialog.addEventListener('close', () => { dialog.dataset.told = 'yes'; });
+        dialog.close();
+        return said;
+      };
+    }""")
+    make.click()
+    expect(page.locator("#share-link-dialog[data-told]")).to_be_visible()
+    expect(copy).to_be_visible()
+
 
 def test_a_folder_offers_its_share_link_on_a_phone(new_page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "ENV", {"ZONE_SHARE_LINKS": "on"})

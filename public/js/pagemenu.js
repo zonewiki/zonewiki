@@ -341,5 +341,6 @@ for (const dialog of document.querySelectorAll('dialog[data-params]')) {
       answered();
     }
   });
-  dialog?.addEventListener('close', closed);
+  // The browser tells of a closing late: an answer may have opened the dialog again.
+  dialog?.addEventListener('close', () => { if (!dialog.open) closed(); });
 }
