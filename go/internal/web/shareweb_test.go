@@ -278,7 +278,7 @@ func TestEveryShareThatShowsNothingAnswersAlike(t *testing.T) {
 			t.Errorf("the links unreadable: %d %v %s and %d %s", a.Code, a.Header(), a.Body, b.Code, b.Body)
 		}
 	})
-	if !strings.Contains(logged, "share link") || strings.Contains(logged, good) || strings.Contains(logged, "/share/") {
+	if strings.Count(logged, "share link") != 1 || strings.Contains(logged, good) || strings.Contains(logged, "/share/") {
 		t.Errorf("logged: %q", logged)
 	}
 }

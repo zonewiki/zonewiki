@@ -150,7 +150,7 @@ func (sv *Server) byShare(draw shareDraw) http.HandlerFunc {
 // shareMade: byShare's answer, or why there is none: access.ErrNoShare for
 // every "no", any other error where no slot came free, too many wait for one
 // or it couldn't be told
-// (then logged here, but for a caller who has gone). The slot is given back
+// (then logged, but for a caller who has gone). The slot is given back
 // before a byte is sent, so a slow reader holds none, of a big file either.
 func (sv *Server) shareMade(r *http.Request, draw shareDraw) (shareAnswer, error) {
 	token, turns, turn := r.PathValue("token"), sv.shareSlots, shareWait
@@ -171,10 +171,7 @@ func (sv *Server) shareMade(r *http.Request, draw shareDraw) (shareAnswer, error
 	defer free()
 	o, err := sv.wk.Pages.OpenShare(r.Context(), token, asked.Rest, r.Host)
 	if err != nil {
-		if !errors.Is(err, access.ErrNoShare) && r.Context().Err() == nil {
-			oplog.Logf("a share link can't be looked up: %v", err)
-		}
-		return shareAnswer{}, err
+		return shareAnswer{}, err // logged by OpenShare
 	}
 	answer, err := draw(o, asked)
 	if err != nil {

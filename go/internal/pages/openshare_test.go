@@ -532,12 +532,32 @@ func TestAShareThatCannotBeToldIsNoMissingOne(t *testing.T) {
 			t.Errorf("%.20s, its caller gone: logged %q", rest, logged)
 		}
 	}
-	if err := os.WriteFile(cn.StatePath("share-links"), []byte("{"), 0o600); err != nil {
+	links, err := os.ReadFile(cn.StatePath("share-links"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	for _, token := range []string{token, "wrong"} {
-		if o, err := cn.OpenShare(context.Background(), token, "", "wiki"); o != nil || err == nil || errors.Is(err, access.ErrNoShare) {
-			t.Errorf("a damaged file: %+v, %v", o, err)
+	accesstest.LockFolder(t, cn.Access, "main/plans", 0o777)
+	for _, c := range []struct {
+		state, file, token string
+		told               bool
+		lines              int
+	}{
+		{"damaged", "{", token, false, 1},
+		{"damaged, a wrong token", "{", "wrong", false, 0}, // said once while it lasts
+		{"mended", string(links), "wrong", true, 0},
+		{"damaged again", "{", "wrong", false, 1},
+		{"damaged still", "{", token, false, 0},
+	} {
+		if err := os.WriteFile(cn.StatePath("share-links"), []byte(c.file), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		logged := plaintest.StderrOf(t, func() {
+			if o, err := cn.OpenShare(context.Background(), c.token, "", "wiki"); o != nil || err == nil || errors.Is(err, access.ErrNoShare) != c.told {
+				t.Errorf("the links' file %s: %+v, %v", c.state, o, err)
+			}
+		})
+		if n := strings.Count(logged, "a share link can't be looked up"); n != c.lines {
+			t.Errorf("the links' file %s: logged %d times, want %d: %q", c.state, n, c.lines, logged)
 		}
 	}
 }

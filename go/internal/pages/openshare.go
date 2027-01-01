@@ -152,7 +152,8 @@ func (o *OpenedShare) Holds() bool { return o.holds() }
 // access.ErrNoShare: nothing to show, for whatever reason: a wrong or ended
 // link, and a page hidden, gone, unreadable or never written alike. Any
 // other error: it couldn't be told (the links or the folder can't be read);
-// it may name a path or a page, so it is for the log alone.
+// it may name a path or a page, so it is for the log alone, which has it by
+// then; that the links can't be read it says once while it lasts.
 func (pg *Pages) OpenShare(ctx context.Context, token, rest, host string) (o *OpenedShare, err error) {
 	pg.UnderOneSet(access.Nobody(), func(s *people.Settings) {
 		o, err = pg.openShareUnder(ctx, s, token, rest, host)
@@ -162,7 +163,7 @@ func (pg *Pages) OpenShare(ctx context.Context, token, rest, host string) (o *Op
 
 // openShareUnder: OpenShare under the one set of settings s.
 func (pg *Pages) openShareUnder(ctx context.Context, s *people.Settings, token, rest, host string) (*OpenedShare, error) {
-	l, err := pg.FindShare(token, s)
+	l, err := pg.shareFound(token, s)
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +173,7 @@ func (pg *Pages) openShareUnder(ctx context.Context, s *people.Settings, token, 
 	}
 	reached, err := pg.shareReach(ctx, token, l, at, rest)
 	if err != nil {
-		return nil, err
+		return nil, shareUntold(ctx, err)
 	}
 	o := &OpenedShare{ID: l.ID, Until: l.Until, Folder: l.Folder, Place: at, Hosts: shareHosts(s, host), target: l.Target, reached: reached, named: map[string]bool{}}
 	asked, start := l.Target, l.Folder && rest == ""
@@ -193,7 +194,7 @@ func (pg *Pages) openShareUnder(ctx context.Context, s *people.Settings, token, 
 	}
 	files := pg.giveFiles(o, view)
 	if err := cmp.Or(ctx.Err(), reached.failed); err != nil { // what wasn't read for it isn't hidden
-		return nil, err
+		return nil, shareUntold(ctx, err)
 	}
 	if o.Rel == "" && len(o.Entries) == 0 {
 		return nil, access.ErrNoShare
@@ -201,6 +202,27 @@ func (pg *Pages) openShareUnder(ctx context.Context, s *people.Settings, token, 
 	page, listed := o.Rel, slices.Clone(o.Entries)
 	o.holds = func() bool { return pg.shareHolds(token, l, at, page, listed, o.named, files) }
 	return o, nil
+}
+
+// shareFound: FindShare, which the log is told once can't be asked while that
+// lasts: any stranger can ask, without a link too.
+func (pg *Pages) shareFound(token string, s *people.Settings) (access.ShareLink, error) {
+	l, err := pg.FindShare(token, s)
+	if err == nil || errors.Is(err, access.ErrNoShare) {
+		pg.shareSaid.Answered("", "links")
+	} else {
+		pg.shareSaid.Failed("", "links", fmt.Sprintf("a share link can't be looked up: %v", err))
+	}
+	return l, err
+}
+
+// shareUntold: err, why what a live link shows can't be told, logged but for
+// a caller who has gone.
+func shareUntold(ctx context.Context, err error) error {
+	if ctx.Err() == nil {
+		oplog.Logf("a share link can't be looked up: %v", err)
+	}
+	return err
 }
 
 // shareEntries: o's Entries, each page in reach read for its title as the

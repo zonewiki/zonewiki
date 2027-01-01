@@ -111,7 +111,8 @@ type Pages struct {
 	// restart the next polls fill it again. Its own lock.
 	editing editingMap
 	// shareSaid: what the log was told can't be looked at of what share links
-	// show (shareReachOne, fileServed), as strangers may ask again and again.
+	// show (shareReachOne, fileServed), and of the links themselves (by "":
+	// shareFound), as strangers may ask again and again.
 	shareSaid oplog.Said
 	// lastCommitGits counts the git processes LastCommits started, and
 	// scannedCommits the commits their scans read (the tests' measures).
