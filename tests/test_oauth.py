@@ -553,7 +553,7 @@ class TestConnections:
         link = re.search(r'<code class="users-link">https?://[^/]+(/welcome/[0-9a-f]{64})</code>', page).group(1)
         client.cookies.clear()
         body = client.get(link, headers=HOST).data.decode()
-        assert "the connections of assistants you allowed" in body and "any share links you made" in body
+        assert "the connections of assistants you allowed" in body and "share links" not in body   # off here
         resp = client.post(link, headers=HOST, data={"password": "after the reset", "again": "after the reset"})
         assert resp.status_code == 303
         assert grants(wiki_dir) == [] and mcp(client, tokens["access_token"])[0] == 401

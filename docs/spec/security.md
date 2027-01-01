@@ -893,6 +893,8 @@ Not seen, as nothing looked:
 
 - **The host's clock set back** past a link's end, with no start and no change of the links' file since that end: the link opens again until its end comes again.
 - **A right given back after a sweep that failed**, and then a start: the link stays.
+- **A share link made while a reset link's new password was being written**, where ending it afterwards failed, the links' file shut just then: it opens again once the file can be read, until the next change of the settings or start ends it.
+  If the reset link was revoked or ran out meanwhile, nothing ends it but revoking it by hand or its own end date.
 - **A right taken away and given back by hand**, in `.zone/config` or a space's file, with no request or start in between: the link stays.
 - **A user replaced by hand** while Zonewiki is down, another person under the same name: the old one's links stay open on the new one's right.
   Revoke them, or start once with share links off; `zonewiki user remove` ends them.

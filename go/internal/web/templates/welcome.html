@@ -34,7 +34,7 @@
   <form class="login-form" method="post">
     {{- if eq .Kind "reset"}}
     <h2>A new password for {{.User}}</h2>
-    <p class="welcome-note">Choose your new password. It ends your sessions everywhere else, the connections of assistants you allowed (Connect an assistant), and any share links you made.</p>
+    <p class="welcome-note">Choose your new password. It ends your sessions everywhere else{{if .ShareLinks}},{{else}} and{{end}} the connections of assistants you allowed (Connect an assistant){{if .ShareLinks}}, and any share links you made{{end}}.</p>
     {{- else}}
     <h2>Welcome to {{.Shell.AppName}}, {{.User}}</h2>
     <p class="welcome-note">Choose a password. You sign in with your user name, <strong>{{.User}}</strong>, and this password.</p>

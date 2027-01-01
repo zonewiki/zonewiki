@@ -84,7 +84,19 @@ func TestTheShareLineIsForThePagesMembers(t *testing.T) {
 		t.Errorf("with the links damaged: %q, want that it can't be told", got)
 	}
 	outside("damaged")
-	wk.Store.Cfg.ShareLinks = false
+	// The two pages of a new password name share links only where they are on.
+	reset, err := wk.Spaces.MakeLink(wk.Store.Settings(), "reset", "alice", "", "dana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, on := range []bool{true, false} {
+		wk.Store.Cfg.ShareLinks = on
+		for user, at := range map[string]string{"alice": "/password", "": "/welcome/" + reset} {
+			if rec := do(user, "GET", at, nil); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "share links") != on {
+				t.Errorf("share links on %v: %s answers %d and names them %v", on, at, rec.Code, !on)
+			}
+		}
+	}
 	for _, at := range []string{"/page/zeta/f/x", "/edit/zeta/f/x", "/edit/zeta/f/new", "/folder/zeta/f"} {
 		if body := strings.ToLower(do("alice", "GET", at, nil).Body.String()); strings.Contains(body, "page-shared") || strings.Contains(body, "share link") || strings.Contains(body, "by link") {
 			t.Errorf("with share links off %s has a word of them", at)

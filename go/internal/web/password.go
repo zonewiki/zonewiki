@@ -29,6 +29,7 @@ type passwordView struct {
 	Shared         bool   // a shared account's: not changed here (SharedAccount)
 	Done           bool   // it was just changed
 	Error          string // why it wasn't
+	ShareLinks     bool   // the wiki has share links, for the words on what stays
 }
 
 // passwordOwner: whose password the request's is about, as the settings
@@ -112,6 +113,7 @@ func refusedStatus(err error) int {
 
 func (sv *Server) showPassword(w http.ResponseWriter, r *http.Request, status int, v *passwordView) {
 	v.BreadcrumbHTML = sv.breadcrumb(sv.newReq(r), sv.settingsCrumb(sv.newReq(r), "Password"), "", false, "", "")
+	v.ShareLinks = sv.wk.Store.Cfg.ShareLinks
 	title := "Change the password"
 	if v.User != "" {
 		title = "Change your password"

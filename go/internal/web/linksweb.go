@@ -132,6 +132,7 @@ type welcomeView struct {
 	Dead              bool   // the link doesn't work
 	Unread            bool   // the links can't be read: whether it works isn't known
 	Waiting           bool   // a sign-up done, waiting for an admin's approval
+	ShareLinks        bool   // the wiki has share links, for the words on what a reset ends
 }
 
 // welcomeLink: the link token opens, nil if none does, which counts as a
@@ -179,7 +180,7 @@ func (sv *Server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 		dead(http.StatusNotFound, "")
 		return
 	}
-	v, status := &welcomeView{User: link.User, Kind: link.Kind, Email: link.Email}, http.StatusOK
+	v, status := &welcomeView{User: link.User, Kind: link.Kind, Email: link.Email, ShareLinks: sv.wk.Store.Cfg.ShareLinks}, http.StatusOK
 	if r.Method == http.MethodPost {
 		password := r.PostFormValue("password")
 		if link.Kind == "signup" {
