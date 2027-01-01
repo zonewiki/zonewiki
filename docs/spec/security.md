@@ -305,7 +305,7 @@ A wiki sends at most 3 such links a user a day and 10 an hour, so the form is no
 An address set on the host is confirmed as it is; one that came with `zonewiki import --users-only` is not.
 With the mail folder (`ZONE_MAIL_SPOOL`, The mail folder in `docs/spec/deployment.md`) a mail waits in `.zone/outbox/`, owner-only and out of git as all of `.zone/`.
 
-A new password ends sessions, not assistants.
+A new password ends sessions, not assistants, nor the share links made with the account ([Share links](#share-links)): their maker, an owner of the space or an admin revokes those.
 An MCP token and the OAuth connections a user allowed go on working after Change password or `zonewiki user passwd`, as a token outlasts the session it was made in (Connect an assistant in `docs/spec/mcp.md`).
 The connections, not the token, end with any new password while a reset link for the user is open: a reset that was cut short is told by its link alone, and ending more is the safe side (A reset cut short in `docs/spec/users.md`).
 So whoever fears an account was taken over also ends its assistants:
@@ -872,7 +872,7 @@ No cookie is set or read.
 | The wiki is started with share links off, or named | every link ends |
 
 **A right lost** is asked at each request, and ends the link in the file besides: every set of settings put in effect is swept (`sweepShares` in `go/internal/access/sharelinks.go`), by a command that changes the settings or a space's list too, and at the start, before anything is served.
-A sweep that couldn't be written is held against every link until a later one is, so a failed one lets no link back.
+A sweep that couldn't be written is held against every link until a later one is, so a failed one lets no link back while Zonewiki runs; a start looks at the rights as they are then.
 A space's file that can't be read or is away for a moment ends nothing: the links open nothing until it is back.
 
 **A page or folder that goes or moves** has its links marked as moving in the file before anything else is written, and gets them back, under the new name, once it is done (`go/internal/shared/sharelanding.go`).
@@ -881,6 +881,8 @@ Where the file can't be read or written, the deletion or move is refused, nothin
 
 Not seen, as nothing looked:
 
+- **The host's clock set back** past a link's end, with no start and no change of the links' file since that end: the link opens again until its end comes again.
+- **A right given back after a sweep that failed**, and then a start: the link stays.
 - **A right taken away and given back by hand**, in `.zone/config` or a space's file, with no request or start in between: the link stays.
 - **A user replaced by hand** while Zonewiki is down, another person under the same name: the old one's links stay open on the new one's right.
   Revoke them, or start once with share links off; `zonewiki user remove` ends them.

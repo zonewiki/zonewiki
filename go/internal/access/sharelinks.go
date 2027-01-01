@@ -517,7 +517,7 @@ func (ac *Access) PlaceShares(lifted []ShareLink, names map[string]string) error
 func (ac *Access) sweepTaken(s *people.Settings) {
 	if n, err := ac.SweepShares(s); err != nil {
 		oplog.Logf("ending the share links whose makers lost the right to them: %v "+
-			"(they open nothing; the next change of the share links, or the next start, ends them)", err)
+			"(they open nothing; the next change of the share links ends them, or a start while their makers still lack it)", err)
 	} else if n > 0 {
 		oplog.Logf("share links ended, as their makers lost the right to them: %d", n)
 	}
