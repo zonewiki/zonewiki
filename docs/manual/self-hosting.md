@@ -282,7 +282,7 @@ For a Unix socket or systemd, see [A Unix socket](../spec/deployment.md#a-unix-s
 Settings live in two places:
 
 - **The environment**: how Zonewiki runs.
-  The wiki folder, the timezone, network access, mail, a public wiki.
+  The wiki folder, the timezone, network access, mail, a public wiki, share links.
   In a container these are lines in `.env`, beside `run.sh`; a change takes effect at the next `./run.sh up`.
   With the binary they are environment variables you start it with; a change takes a restart.
 - **`.zone/config`**, in the wiki folder: the wiki itself.
@@ -329,7 +329,7 @@ Remove users with `./run.sh user remove NAME` or on the Admin page, not in the f
 | `storage-max` | `.zone/config` | How much the wiki may hold (default: no limit; [Size limits](your-data.md#size-limits)) |
 | `external-content` | `.zone/config` | Sites pages may show images and frames from: `upload.wikimedia.org`. Name only sites you trust: a page's styles can tell them which pages link to it, the reader's private ones too, and an [HTML file](pages.md#html-files) on a page can send them what it holds |
 | `trusted-proxies` | `.zone/config` | A reverse proxy's address, when it isn't on the same machine |
-| `imprint`, `privacy` | `.zone/config` | Links to your imprint and privacy policy, under every page for visitors not signed in ([A public wiki](#a-public-wiki)) |
+| `imprint`, `privacy` | `.zone/config` | Links to your imprint and privacy policy, under every page for visitors not signed in ([A public wiki](#a-public-wiki)), and under what a share link shows |
 | `notice` | `.zone/config` | A line across the top of every page, for everyone: `Down for maintenance tonight at 22:00` |
 | `oauth-log` | `.zone/config` | `yes`: log each step of an assistant's connect ([When an assistant doesn't connect](assistants.md#when-an-assistant-doesnt-connect)) |
 
@@ -498,26 +498,33 @@ Write your imprint and privacy policy (a page of the wiki will do) and name them
 
 With `ZONE_SHARE_LINKS=on` in the environment, whoever writes in a space can make an address that shows one of its pages or folders to people without an account, for 90 days at most.
 It is off by default, and holds for the whole wiki.
+In a container, add the line to `.env` and run `./run.sh up`; with the binary, start it with the variable, each time ([Where settings live](#where-settings-live)).
 While it is on, Zonewiki's log says at each start how many links are open.
 What people can do with it: [Share links](teams.md#share-links).
 
 Before you turn it on:
 
 - Set `base-url`, so that the links start with the address others reach your wiki at.
+- Make sure strangers can reach your wiki at that address.
+  If a proxy in front of it asks for a login of its own, let addresses that start with `/share/` and `/public/` (the pages' styles) through without one.
+- If you have set `imprint` or `privacy`, give them an address strangers can open.
+  A page of the wiki asks them to sign in, unless the wiki is public.
 - Look at what your reverse proxy logs.
   The address is all it takes to open a link, so whoever reads the log can open the links in it until they end.
   Leave addresses that start with `/share/` out of the log, or keep it short.
   Zonewiki's own log never has the address.
 
 > [!WARNING]
-> Starting Zonewiki with share links off ends every link for good.
+> Starting Zonewiki with share links off ends every link for good, also when you only forgot the variable once.
 > Turning them on again brings none back.
 
-Two things Zonewiki can't see by itself:
+Three things Zonewiki can't see by itself:
 
 - **A user replaced by hand:** if you edit `.zone/config` while Zonewiki is stopped, and give the name of an old account to another person, the old account's share links stay open in the new one's name.
   Revoke them, or start Zonewiki once with share links off and then on again.
   `./run.sh user remove NAME` ends a user's links for you.
+- **A page renamed or deleted outside Zonewiki**, in the wiki's folder: its link stops showing it, but isn't ended.
+  A page made later under the old name is shown by it, so have an owner of the space or an admin revoke the link under **Manage…** on **Settings › Spaces**.
 - **An older Zonewiki:** a version from before share links ends none of them, and they may open again once you update.
   Delete `.zone/share-links` before you go back to one; that ends every link.
 

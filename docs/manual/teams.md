@@ -69,6 +69,7 @@ An account several people share has no **Password** tab ([A shared account](#a-s
 ## Where a page lives decides who sees it
 
 In Zonewiki the folder a page is in is the only thing that decides who sees it, not its tags, its links or its name.
+The one exception is a [share link](#share-links), where your wiki has them on: it shows a page to people without an account.
 
 | Where | Who sees and changes it | Mark |
 |-------|-------------------------|------|
@@ -149,7 +150,7 @@ An admin is not a superuser:
 
 ## Spaces
 
-A **space** is a folder `<name>/` with a member list: whoever is on it sees everything in it (pages, files, lists and history), and no one else does.
+A **space** is a folder `<name>/` with a member list: whoever is on it sees everything in it (pages, files, lists and history), and no one else does, but for what a member shows by a [share link](#share-links).
 **Settings › Spaces** lists the spaces you are in, each with how many people are in it and your role.
 To see who they are, click **Manage…** beside a space you own, or the number of people in any other.
 If the page says that the spaces couldn't all be read, some of yours may be missing for a moment: nothing is lost, so load it again a little later, and tell whoever runs Zonewiki if it stays.
@@ -393,6 +394,7 @@ You can make one for any page or folder in a space you write in, the main space 
 
 The address is shown only this once, and Zonewiki can't show it again.
 If you lose it, revoke the link and make another.
+**Share link…** isn't there while [Sharing mode](navigation.md#sharing-mode) is on.
 
 - **A page's link** shows that page alone.
 - **A folder's link** shows every page in the folder and its subfolders, also those added later.
@@ -413,13 +415,16 @@ They see the title, the summary, the text and the sources, with the pictures and
 | On the page | What strangers see |
 |---|---|
 | A link to a page that the share link shows too | a link that opens it |
-| A link to any other page | "(another page)", whether that page exists or not |
-| A task or a task list | "(a task)" |
-| A picture or file the page shows | the file, exactly as it was uploaded |
+| A `[[link]]` to any other page | "(another page)", whether that page exists or not, also where you gave the link words of its own |
+| A Markdown link `[words](address)` to any other page | the words alone, or "(another page)" where they only repeat the page's name |
+| A task or a task list embedded in the page | "(a task)" |
+| A checklist written in the page | its lines and ticks, but not when or by whom they were ticked |
+| A picture or file the page shows | the file, exactly as it was uploaded, with its name |
+| A picture kept in another space | "(an image)" |
 | Tags, history, comments, backlinks, who wrote it | nothing |
 | The names of the space and of the folders above | nothing; a shared folder's own subfolders are named |
 
-What you typed yourself stays: a colleague's name, an `@mention`, the words of a link, anything in code.
+What you typed yourself stays: a colleague's name, an `@mention`, a `#tag` in the text, the words of a Markdown link, anything in code.
 So read the page once with a stranger's eyes before you send the link.
 
 > [!WARNING]
@@ -429,7 +434,7 @@ So read the page once with a stranger's eyes before you send the link.
 
 A share link stops working
 
-- on the day it says;
+- on the day it says, at the time of day it was made;
 - when someone revokes it;
 - when the person who made it can no longer write in the space: they left it, only read there now, or their account was disabled or removed;
 - when the space is archived or closed;
@@ -439,6 +444,7 @@ A share link stops working
 
 It stays ended, also when the page is restored, the space is unarchived or the person may write again: make a new one.
 A page or folder renamed within its space keeps its link.
+A page moved out of a shared folder is no longer shown by the folder's link.
 Anyone who opens an ended link sees "This link doesn't work", without the reason.
 
 ### Seeing and revoking share links

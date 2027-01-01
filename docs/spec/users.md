@@ -120,6 +120,7 @@ Tests: `tests/test_notice.py`, `tests/e2e/test_notice.py`, `TestTheNotice` in `g
 
 `imprint` and `privacy` say where the wiki's imprint and its privacy policy are, and put the links **Imprint** and **Privacy** under the page for whoever isn't signed in:
 on the login page (and sign-up, an invite, a password reset) and for a public wiki's visitor.
+They are also under what a share link shows, signed in or not (`share.html`).
 They are for a wiki that strangers reach, where the law wants them to find who runs it: a public wiki, a hosted one, a demo.
 Whoever is signed in sees neither, and the editor has none.
 

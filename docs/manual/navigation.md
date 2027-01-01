@@ -313,7 +313,7 @@ Whoever runs your wiki can choose other tags or whole folders (see [Running Zone
 So tag a page `#noshare` to keep it out of a folder you share.
 
 > [!WARNING]
-> Taking the tag off a page in a shared folder opens the page to everyone who has the link, and nothing asks you first.
+> Taking the tag off a page that has a share link, or is in a shared folder, opens the page to everyone who has the link, and nothing asks you first.
 > So does a change of the tags or folders that are not for sharing.
 > The line above the page's title then says that it is shared.
 

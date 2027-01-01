@@ -817,11 +817,13 @@ None of its tags, history, comments, backlinks, tasks, nor who wrote it.
 | In the page | What strangers get |
 |---|---|
 | A wikilink, or an address of the wiki, to a page the link shows | a link below the share's own address |
-| One to any other page | "(another page)", the same whether the page is missing or hidden; the words an author gave the link stay, but not where they are only the page's or file's name |
+| A wikilink to any other page | "(another page)", the same whether the page is missing or hidden, and in place of the words an author gave it too (`[[secret\|words]]`) |
+| A Markdown or HTML link to any other page, or to a file the link doesn't show | its words without a link, the same whether it is missing or hidden; "(another page)" where they are only the page's or file's name. An address of the wiki in the text is "(another page)" |
 | An embed of a task or a list, of every kind | "(a task)" |
-| A picture or file the link doesn't show | neutral words ("(an image)") |
+| A picture the link doesn't show, one of another space's too | "(an image)", never its alt text |
 | An image on another host | a link, as for members, `external-content` or not |
-| HTML comments, a task line's dates and who ticked it | nothing |
+| A checklist's lines (`- [ ]`) | as typed, with their ticks |
+| HTML comments, such a line's dates and who ticked it among them | nothing |
 | `@anna`, names in the text, code | as typed |
 | A folder's start | its `index` where the link shows it, and the other pages by title, each with its subfolder; "Shared folder" above the list where there is no index; never a name above the shared folder, nor how many pages are left out |
 
