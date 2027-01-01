@@ -359,7 +359,8 @@ The settings file `.zone/config` holds password hashes and MCP tokens, the token
 - **Out of git**, with the rest of `.zone/` and the session key above all, also before a new wiki's first commit (Kept out of git in `docs/spec/users.md`).
   Zonewiki won't start where the wiki is named or its history has users but the settings name none (the file missing, as in a clone, or emptied; an old `no-login` changes nothing) (Settings that name no user in `docs/spec/users.md`).
 - **Never shown**: `CanSeePath` is false for `.zone/`, and `SafePath` refuses it to every page route.
-  `.zone/` also holds the editor's texts left in conflict (`.zone/drafts/<user>/`), shown only to their user in their editor: no history view, uncommitted list or MCP tool shows them.
+  `.zone/` also holds the editor's texts left in conflict (`.zone/drafts/<user>/`), shown only to their user in their editor: no history view, uncommitted list or MCP tool shows them;
+  and the changes assistants proposed to the wiki's guide (`.zone/guide-proposals/<user>/`), shown only to who may confirm them.
 - **Owner-only**: `zonewiki user`, `zonewiki config` and the Users tab write it 0600, and Zonewiki logs a warning when others may read it.
 - **A broken edit changes nothing**: a reload with an error keeps the settings from before, so it neither locks everyone out nor opens the wiki; so does removing the file while Zonewiki runs (Reloading in `docs/spec/users.md`).
   `GET /api/health` (no login, for the healthcheck) then answers 503.
@@ -579,7 +580,7 @@ A request's asker is `userOf(r)` / `rq.User`: the user, with what an assistant's
 | `Asker.NoPrivate` | Not the user's private place |
 | `Asker.OnlySpaces` | Only some of the user's spaces, by name (the main space's `main`), or none |
 | `Asker.ReadOnly` | Nothing written |
-| `Asker.ByToken` | Not the wiki's guide written (every token's asker, one given everything too) |
+| `Asker.ByToken` | Not the wiki's guide written, nor a proposed change of it seen, confirmed or dismissed (every token's asker, one given everything too) |
 
 **Name or asker.**
 A function that only needs to know who someone is takes `Asker.Name`: a commit's author, whose folder, a settings lookup.
@@ -627,7 +628,7 @@ A connection is only ever made narrower without the password.
 
 ### Guides are their owners' to write
 
-Only an admin writes the wiki's guide (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top), and only in the browser, never with a token (`writesGuide`, `Asker.ByToken`); only a space's owners its guides (a folder's `AGENTS.md`/`CLAUDE.md`: the main space's owners in its folders, a made space's owners in its), and a user their own (`GuideRefused` in `go/internal/access/guidepages.go`, Guides in `docs/spec/users.md`).
+Only an admin writes the wiki's guide (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top), and only in the browser, never with a token (`writesGuide`, `Asker.ByToken`; an admin's assistant proposes a change, which waits for an admin's Confirm there: `MayProposeGuide`, A proposed change of the wiki's guide in `docs/spec/users.md`); only a space's owners its guides (a folder's `AGENTS.md`/`CLAUDE.md`: the main space's owners in its folders, a made space's owners in its), and a user their own (`GuideRefused` in `go/internal/access/guidepages.go`, Guides in `docs/spec/users.md`).
 A guide is one by its name alone (`GuidePage`): no text is read to tell, so no failed read leaves it open who may write a page.
 A page a guide names in a line `@other.md` is no part of it: who writes in its space writes it, and only who sees it there reads it.
 Every assistant that reads a guide is told to follow it, so a member writing one, or an assistant that read a prompt injection, would steer the others'.

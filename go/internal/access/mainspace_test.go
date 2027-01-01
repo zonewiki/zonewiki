@@ -6,6 +6,7 @@ package access
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"runtime"
 	"slices"
@@ -505,7 +506,7 @@ func TestNoTokenWritesTheWikisGuide(t *testing.T) {
 			why       string
 			readsPast bool
 		}{
-			{dana, "writes it", "", true},
+			{dana, "writes it", "", true}, // and proposes none: who writes it saves it
 			{token(dana), "", msgGuideByToken.With().String(), true},
 			{token(reads), "", MsgReadOnlyConnection.With().String(), true},
 			{token(dana.WithSpaces(nil)), "", MsgGuide.With().String(), false},
@@ -517,6 +518,9 @@ func TestNoTokenWritesTheWikisGuide(t *testing.T) {
 			if got := ac.FindsPast(p, c.who); got != c.readsPast {
 				t.Errorf("%+v reads the past of %s: %v", c.who, slug, got)
 			}
+			if got := ac.MayProposeGuide(c.who, slug); got != (c.why == msgGuideByToken.With().String()) {
+				t.Errorf("%+v proposes %s: %v", c.who, slug, got)
+			}
 			if got := ac.ReadOnlyWhy(c.who, slug).String(); c.why != "" && got != c.why {
 				t.Errorf("%+v is told of %s: %s; want %s", c.who, slug, got, c.why)
 			}
@@ -524,6 +528,22 @@ func TestNoTokenWritesTheWikisGuide(t *testing.T) {
 	}
 	if !ac.CanWrite(token(dana), "~/dana/home/AGENTS") || !ac.CanWrite(token(AsUser("frank")), "devs/AGENTS") {
 		t.Error("a token doesn't write its user's own guide, or its space's")
+	}
+	for _, slug := range []string{"~/dana/home/AGENTS", "main/notes/AGENTS", "main/notes/x"} {
+		if ac.MayProposeGuide(token(dana), slug) {
+			t.Errorf("%s, not the wiki's guide, is proposed", slug)
+		}
+	}
+	// Under the settings the request was let in under, and those in effect.
+	was := *ac.Settings()
+	was.Users = maps.Clone(was.Users)
+	lowered := *was.Users["dana"]
+	lowered.Role = people.RoleEditor
+	was.Users["dana"] = &lowered
+	before := token(dana)
+	before.Since = &was
+	if ac.MayProposeGuide(before, "main/wiki-guide") {
+		t.Error("who was no admin as the request came in proposes the guide")
 	}
 }
 

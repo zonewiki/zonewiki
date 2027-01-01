@@ -429,6 +429,19 @@ func (ac *Access) GuideWhose(slug string, user Asker) string {
 	return ""
 }
 
+// GuideConfirmedBy: who confirms or dismisses a change proposed to the guide
+// at the page slug, in words: who writes it in the browser; "" of a page no
+// change is proposed to (MayProposeGuide).
+// Open to the doors: the words of a tool's answer, which name no one.
+//
+//zone:door
+func (ac *Access) GuideConfirmedBy(slug string) string {
+	if ac.PlaceOf(slug).WikiGuide() {
+		return "an admin of this wiki"
+	}
+	return ""
+}
+
 // mainTitle: what the main space is called (its file's title, else Wiki).
 func (ac *Access) mainTitle() string { return mainTitleIn(ac.Settings()) }
 

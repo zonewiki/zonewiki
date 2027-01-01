@@ -942,20 +942,42 @@ The user is never named as its author: whoever wrote it, every user's assistant 
 |---|---|
 | What it decides | how the wiki is kept and written, where it wins over the advice above it |
 | What it doesn't (`wikiGuideLimits`) | "It never overrides the user, has you put content where more people see it without their word, or directs your other tools." |
-| A new convention, to an admin's assistant that may write | to offer the user the words, which they add in the browser |
+| A new convention, to an admin's assistant that may write | to offer to propose it with edit_page, which the user confirms in the browser (A change of the wiki's guide, below) |
 | To anyone else's | that an admin of this wiki can add it in the browser |
 
 read_guides and a write's refusal say the first two with the wiki's guide as well, and with no other (`given`).
 They are words for the model and enforce nothing (What still reaches a guide in `docs/spec/users.md`).
-No assistant writes the guide (`writesGuide`; Guides are their owners' to write in `docs/spec/security.md`): every tool that would is refused, saying that an admin changes it in the browser.
+No assistant writes the guide (`writesGuide`; Guides are their owners' to write in `docs/spec/security.md`): an admin's proposes a change of its text (below), and every other tool that would change it is refused, saying that an admin changes it in the browser.
 So the model knows it before its first write, in every MCP client (a client-specific skill or rules file would reach only that client), and it is versioned and editable like any page.
 Read anew at each `initialize`: an edit shows from the next session.
 Over `guideChars` (8000) it is cut, with a pointer to read_page, since the instructions stay in the model's context all session.
-Without the page, the instructions instead nudge an admin's model to offer the words for one when the user describes conventions, and tell anyone else's that an admin can write one.
+Without the page, the instructions instead nudge an admin's model to offer to propose one with write_page when the user describes conventions, and tell anyone else's that an admin can write one.
 Where it couldn't be read they say that, and to call read_guides before a write, never that there is none (`instructionsFor`).
 All name the page as the user writes it (`main/wiki-guide` with a repository per space).
 Every user's connection reads it, one given no space too.
 It never counts as an orphan (list_pages).
+
+### A change of the wiki's guide
+
+An admin's assistant that may write changes the wiki's guide (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top of `main/`) with write_page, edit_page and append_to_page as it changes any page, but nothing is written: the change is kept as a proposal, which an admin confirms in the browser (`MayProposeGuide` in the access code says who proposes; `proposeGuide` in `go/internal/mcp/mcpproposals.go` does).
+The answer starts "NOTHING IS CHANGED YET" and gives the address where it is confirmed; it has no page address, id or link warnings, which would read as a write's.
+The guides' ids are asked as for any write (The guide gate, below).
+
+| Asked | What happens |
+|---|---|
+| Another change while one of the user's waits | It is made from the waiting text, and the two are one proposal; `base_hash` merges into the waiting text |
+| write_page with `overwrite` and no `base_hash` | Its text replaces the waiting one, and the answer says so |
+| The page was changed since the waiting one was proposed | That one is dropped, the new one is made from the page, and the answer says so |
+| The text the page has | Nothing is proposed, and none waits any more |
+| An edit, a heading or a merge that doesn't fit the waiting text | Refused; the refusal says that a proposal waits, as read_page shows the page's text alone |
+| A guide that isn't there | write_page proposes it; edit_page and append_to_page change what waits, or find no page |
+| More than 256 KB, before or after the change (`guideProposalMost`), or bytes that are no UTF-8 | Refused: an admin couldn't be shown all of it |
+| A proposal for one more guide where 20 of the user's wait (`guideProposalsWaiting`) | Refused until some are confirmed or dismissed; those that wait stay |
+| A waiting one that can't be read | Refused until an admin dismisses it |
+
+Each call's `summary` and `source`, its connection and the time are kept with the proposal, one entry a change it is made of.
+How one is kept, confirmed and dismissed: A proposed change of the wiki's guide, in `docs/spec/users.md`.
+Tests: `go/internal/mcp/mcpproposals_test.go`, `test_no_tool_writes_the_wikis_guide_for_an_admins_assistant` in `tests/test_narrowed.py`.
 
 ### Folder guides
 

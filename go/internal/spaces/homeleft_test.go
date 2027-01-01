@@ -29,7 +29,7 @@ func homeLeftFile(names ...string) string {
 // homeLeftWiki: deleteWiki where alice, who has a home and the closed space
 // journal, is removed, in effect and in the settings file; she and bob left
 // drafts of a shared page and one of journal, watch a page, have a mail kind
-// on and saw a task.
+// on, saw a task and had a change of the wiki's guide proposed.
 func homeLeftWiki(t *testing.T, sqlite bool) *spacesTestWiki {
 	t.Helper()
 	wk, _ := deleteWiki(t, sqlite, "~alice/journal")
@@ -43,6 +43,8 @@ func homeLeftWiki(t *testing.T, sqlite bool) *spacesTestWiki {
 				t.Fatal("no watch")
 			}
 			wk.MarkSeen(user, &access.Task{ID: "t1"})
+			mustDo(t, os.MkdirAll(wk.StatePath("guide-proposals", user), 0o700))
+			mustDo(t, os.WriteFile(wk.StatePath("guide-proposals", user, "wiki-guide.json"), []byte("{}"), 0o600))
 		}
 	})
 	delete(wk.Settings().Users, "alice")
@@ -60,11 +62,14 @@ func homeLeftOf(t *testing.T, wk *spacesTestWiki, user string) (left []string) {
 			left = append(left, name)
 		}
 	}
+	if _, err := os.Stat(wk.StatePath("guide-proposals", user)); err == nil {
+		left = append(left, "proposals")
+	}
 	slices.Sort(left)
 	return left
 }
 
-var homeLeftAll = []string{"drafts", "seen", "watch"}
+var homeLeftAll = []string{"drafts", "proposals", "seen", "watch"}
 
 // homeTitleWrite: alice's home titled Quillwort in its file, in effect.
 func homeTitleWrite(t *testing.T, wk *spacesTestWiki) {

@@ -916,8 +916,14 @@ func mcpMark(args jsonobj.Obj) (commitwords.Subject, error) {
 	return history.AssistantSuffix(via, source), err
 }
 
-func msgSuffix(args jsonobj.Obj) (commitwords.Subject, error) {
+// summaryArg: the summary of a write, on one line, cut at SourceMax; "" none.
+func summaryArg(args jsonobj.Obj) (string, error) {
 	s, err := strArg(args, "summary", false)
+	return tasksyntax.CutRunes(strings.Join(strings.Fields(s), " "), history.SourceMax, ""), err
+}
+
+func msgSuffix(args jsonobj.Obj) (commitwords.Subject, error) {
+	s, err := summaryArg(args)
 	if err != nil {
 		return "", err
 	}
@@ -925,7 +931,7 @@ func msgSuffix(args jsonobj.Obj) (commitwords.Subject, error) {
 	if err != nil {
 		return "", err
 	}
-	if s = tasksyntax.CutRunes(strings.Join(strings.Fields(s), " "), history.SourceMax, ""); s != "" {
+	if s != "" {
 		return commitwords.Subject(": "+s) + mark, nil
 	}
 	return mark, nil

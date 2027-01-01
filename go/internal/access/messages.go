@@ -88,8 +88,9 @@ const (
 		"follows. Ask an admin of this wiki."
 	// msgGuideByToken: what an admin's assistant is told when it tries to
 	// change the wiki's guide.
-	msgGuideByToken said.Message = "An assistant can't change this page: it is the wiki's guide, which every user's assistant " +
-		"follows, so an admin of this wiki changes it in the browser. Nothing was changed. Give the user, who is one, the change to make there."
+	msgGuideByToken said.Message = "An assistant can't change this page itself: it is the wiki's guide, which every user's assistant " +
+		"follows. Nothing was changed. A change of its text by write_page, edit_page or append_to_page waits for an admin to confirm it; " +
+		"for anything else an admin of this wiki changes it in the browser. The user is one: tell them what to change there."
 	// MsgSpaceGuide: the same of a space's guide (the main space's folder
 	// guides, a made space's), which only the space's owners change; its
 	// title.

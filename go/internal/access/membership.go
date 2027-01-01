@@ -291,6 +291,31 @@ func (ac *Access) writesGuide(p place.Place, user Asker) bool {
 	return ac.keepsGuide(p, user) && !(p.WikiGuide() && user.ByToken)
 }
 
+// MayProposeGuide: user proposes a change of the page slug, the wiki's
+// guide, which an admin confirms in the browser (ProposeGuideOp, in pages):
+// an admin's assistant, who writes at the guide's place (Writes: not
+// through a connection that only reads, or without the main space) but not
+// the guide, as it asks with a token (writesGuide). Never who writes it
+// themselves, who saves it.
+// Open to the doors: it decides whether a tool saves or proposes, and the
+// operation asks it again.
+//
+//zone:door
+func (ac *Access) MayProposeGuide(user Asker, slug string) bool {
+	p := ac.PlaceOf(slug)
+	return p.WikiGuide() && user.ByToken && ac.Writes(p, user)
+}
+
+// ProposerKeepsGuide: the user who, whose assistant proposed a change of the
+// guide slug (MayProposeGuide), still is one who writes it: asked by the
+// name alone, as no request of theirs is there, of whose the guide is
+// (keepsGuide) under the settings in effect. No one of any page but the wiki's
+// guide, whose list lets its admins write.
+func (ac *Access) ProposerKeepsGuide(who, slug string) bool {
+	p := ac.PlaceOf(slug)
+	return p.WikiGuide() && ac.keepsGuide(p, AsUser(who))
+}
+
 // keepsGuide: a guide kept at p is user's to write, whatever they ask with
 // (writesGuide): the wiki's guide an admin's (in it as a member: its
 // list's admins:writes; not a connection's of theirs without the main

@@ -127,15 +127,21 @@ func (w Word) read(subject string) []string {
 var (
 	PageUpdated = commitWords("Update %s", aName).labelled(says("Edited"))
 	// PageSaved: text not in git yet committed first by whoever wrote it.
-	PageSaved     = commitWords("Save %s", aName).labelled(says("Edited"))
-	FilesSaved    = commitWords("Save %s files in %s", aCount, aName)
-	PageCreated   = commitWords("Create %s", aName).labelled(says("Created"))
-	PageDeleted   = commitWords("Delete %s", aName).labelled(says("Deleted"))
-	InitialImport = commitWords("Initial import").labelled(says("Imported"))
-	PageSetAside  = commitWords("Set aside an edit of %s", aName)
-	PageReloaded  = commitWords("Reload %s", aName)
-	PagesImported = commitWords("Import %s from %s", aText, aText)
-	FolderMoved   = commitWords("Move %s/ to %s/", aName, aName)
+	PageSaved   = commitWords("Save %s", aName).labelled(says("Edited"))
+	FilesSaved  = commitWords("Save %s files in %s", aCount, aName)
+	PageCreated = commitWords("Create %s", aName).labelled(says("Created"))
+	// AsProposed, AsProposedText: on the end of PageUpdated or PageCreated,
+	// whose assistant proposed the change of the wiki's guide that the
+	// commit's author confirmed, and the summary it gave. In words, not by
+	// the Assistant trailer: the commit is the author's own.
+	AsProposed     = commitWords(" as the assistant of %s proposed", aName)
+	AsProposedText = commitWords(" as the assistant of %s proposed: %s", aName, aText)
+	PageDeleted    = commitWords("Delete %s", aName).labelled(says("Deleted"))
+	InitialImport  = commitWords("Initial import").labelled(says("Imported"))
+	PageSetAside   = commitWords("Set aside an edit of %s", aName)
+	PageReloaded   = commitWords("Reload %s", aName)
+	PagesImported  = commitWords("Import %s from %s", aText, aText)
+	FolderMoved    = commitWords("Move %s/ to %s/", aName, aName)
 	// PageRenamed: to a reader who sees one end alone, a page moved in
 	// (PageMovedIn) or out (PageMovedOut) of their sight.
 	PageRenamed = commitWords("Rename %s to %s", aName, aName).labelled(moved(
@@ -401,7 +407,7 @@ var saidWordings = []Word{
 	TasksCompleted, TasksUpdated, TasksUncommittedSaved, TasksReordered, MyTasksReordered, AllSettingsChanged,
 	SpacePagesDeleted, SpaceLeftRemoved, SpacePagesMovedIn, SpacePagesMovedOut, FileUploaded, TagRenamed, TagMerged,
 	LinksRepointed, MovedLinksPointed, LinkedTo, LinkedToOtherSpace, RenamedListPointed, MovedListPointed, PrivateListsPointed, NewListPinned, DeletedListUnpinned,
-	PagesReplaced, ExamplesAdded, FormatNoted,
+	PagesReplaced, ExamplesAdded, FormatNoted, AsProposed, AsProposedText,
 	FoldersMoved, FoldersRepointed, SavedBeforeMove, SpaceHistoryStarted, SpaceAdopted, SavedRepaired,
 }
 

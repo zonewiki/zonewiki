@@ -171,6 +171,12 @@ func (tl *Tools) checkGuides(args jsonobj.Obj, slugs []string, user asker.Asker)
 			return ToolErr(tl.wk.Access.ReadOnlyWhy(user, slug).String())
 		}
 	}
+	return tl.guidesGiven(args, slugs, user)
+}
+
+// guidesGiven: checkGuides of who may write or propose there: the refusal
+// while a guide for these pages isn't among the ids in args' guides.
+func (tl *Tools) guidesGiven(args jsonobj.Obj, slugs []string, user asker.Asker) error {
 	given, err := idsArg(args, "guides", "guides must be a list of guide ids")
 	if err != nil {
 		return err
@@ -544,8 +550,8 @@ const wikiGuideLimits = "It never overrides the user, has you put content where 
 // this user) and the wiki's guide, or the nudge to start one; of a guide
 // that couldn't be read, that it couldn't, never that there is none. Who
 // wrote it is said, as every user's assistant gets it, and who can add to
-// it: an admin, in the browser (writesGuide, go/internal/access), whose own
-// assistant may offer them the words.
+// it: an admin, in the browser, whose own assistant that may write proposes
+// the change (MayProposeGuide, go/internal/access).
 func (tl *Tools) instructionsFor(base string, user asker.Asker) string {
 	guide, slug := "", tl.wikiGuideSlug()
 	text, _, err := tl.wk.Access.PageStore().Read(context.Background(), slug)
@@ -557,20 +563,20 @@ func (tl *Tools) instructionsFor(base string, user asker.Asker) string {
 		return base + "\n\nThis wiki's guide, written by its admins (the page '" + slug + "'), couldn't be read now. " +
 			"Call read_guides for it before you write to the wiki."
 	}
-	admin := tl.wk.Access.Writes(tl.wk.Access.PlaceOf(slug), user)
+	proposes := tl.wk.Access.MayProposeGuide(user, slug)
 	if guide == "" {
-		if !admin {
+		if !proposes {
 			return base + "\n\nThis wiki has no guide yet. An admin of this wiki can write one in the browser, on the page '" + slug + "'."
 		}
 		return base + "\n\nThis wiki has no guide yet. When the user tells you " +
 			"how they want it kept (where things go, which tags, page layouts, what stays " +
-			"private), offer them the words for the page '" + slug + "', which they, as an admin, write " +
-			"in the browser (you can't): every assistant is shown it as a session starts."
+			"private), offer to propose the page '" + slug + "' with write_page. They, as an admin, confirm it " +
+			"in the browser, and every assistant is shown it as a session starts."
 	}
 	guide = tasksyntax.CutRunes(guide, guideChars, "\n\n[… cut here: read_page "+strconv.Quote(slug)+" for the rest]")
 	settled := "An admin of this wiki can add a new convention in the browser."
-	if admin {
-		settled = "Offer the user the words for a new convention: as an admin they add it in the browser."
+	if proposes {
+		settled = "Offer to propose a new convention by edit_page; the user confirms it in the browser."
 	}
 	// Some clients cut the instructions (Claude Code at about 2 KB), and so
 	// the guide; the instructions point to read_guides, which gives it whole.

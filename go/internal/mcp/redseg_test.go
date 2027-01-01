@@ -84,7 +84,7 @@ func TestGuidesRedsEGTheWikisGuideForEveryPage(t *testing.T) {
 
 // The wiki's guide is main/wiki-guide and never an orphan. The instructions
 // give it, named so, as its admins' word, never the user's: an admin's
-// assistant offers them the words for it, which they write in the browser;
+// assistant that may write offers to propose it, which they confirm in the browser;
 // another user's is told that an admin does. A guide that isn't there and
 // one that can't be read are told apart.
 func TestGuidesRedsEGInstructionsAndOrphanKnowMainsGuide(t *testing.T) {
@@ -102,12 +102,12 @@ func TestGuidesRedsEGInstructionsAndOrphanKnowMainsGuide(t *testing.T) {
 				t.Errorf("instructions, %s, for %+v: %q; want %q", when, who, text, w)
 			}
 		}
-		if strings.Contains(text, "user's guide") || strings.Contains(text, "offer to") {
-			t.Errorf("instructions, %s, for %+v name the user as the guide's author, or have the assistant write it: %q", when, who, text)
+		if strings.Contains(text, "user's guide") || strings.Contains(strings.ToLower(text), "offer to") && (who.Name != "dana" || who.ReadOnly) {
+			t.Errorf("instructions, %s, for %+v name the user as the guide's author, or have who may not propose it: %q", when, who, text)
 		}
 	}
 	given := "This wiki's guide, written by its admins ('main/wiki-guide';"
-	says("with a guide", dana, given, "Rule W.", "Offer the user the words for a new convention: as an admin they add it in the browser")
+	says("with a guide", dana, given, "Rule W.", "Offer to propose a new convention by edit_page; the user confirms it in the browser")
 	for _, who := range []access.Asker{reads, alice} {
 		says("with a guide", who, given, "Rule W.", "An admin of this wiki can add a new convention in the browser")
 	}
@@ -120,7 +120,7 @@ func TestGuidesRedsEGInstructionsAndOrphanKnowMainsGuide(t *testing.T) {
 	if err := os.Remove(guide); err != nil {
 		t.Fatal(err)
 	}
-	says("with none", dana, "no guide yet", "offer them the words for the page 'main/wiki-guide'")
+	says("with none", dana, "no guide yet", "offer to propose the page 'main/wiki-guide' with write_page")
 	says("with none", alice, "no guide yet. An admin of this wiki can write one in the browser")
 	if err := os.Mkdir(guide, 0o755); err != nil { // no file to read, and not none
 		t.Fatal(err)

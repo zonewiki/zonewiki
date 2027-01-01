@@ -650,7 +650,7 @@ Public wikis in `docs/spec/security.md` says what they reach and why it is set i
 
 | Guide | Written by | Read by |
 |-------|-----------|---------|
-| The wiki's (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top of `main/`, any case) | admins, in the browser alone | every signed-in user and their assistant |
+| The wiki's (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top of `main/`, any case) | admins, in the browser alone; their assistants propose a change | every signed-in user and their assistant |
 | A folder's in the main space (`AGENTS.md`, `CLAUDE.md`) | the main space's owners (at first the admins: `admins:owns`) | who is in the main space |
 | A made space's (`<name>/AGENTS.md`, a folder's in it) | the space's owners | its members |
 | A personal space's | its user | their assistant |
@@ -674,7 +674,8 @@ Whoever writes one steers every assistant that reads it: a member, or a member's
 An admin already decides who is a user, and a space's owners who is in it.
 
 **No assistant writes the wiki's guide, an admin's neither**: one that read a prompt injection would steer everyone's from then on.
-Whatever asks with a token (a connection, an MCP token, an upload ticket: `Asker.ByToken`) doesn't write it, by any tool, and is told that an admin changes it in the browser.
+Whatever asks with a token (a connection, an MCP token, an upload ticket: `Asker.ByToken`) doesn't write it, by any tool.
+An admin's assistant that may write proposes a change of its text instead, which an admin reads and confirms in the browser (below); any other way to change it is refused, saying that an admin changes it there.
 An admin's assistant still reads its past, and writes a space's guides and its user's own where that user does.
 
 **What the wiki's guide decides is how the wiki is kept and written**, and there it wins over Zonewiki's general advice.
@@ -685,9 +686,37 @@ That lowers a risk and enforces nothing, as an assistant may not heed it: what i
 
 The rule is `GuideRefused(user, slug)` in `CanWrite`: who doesn't write a guide can't edit, create, rename (from or to a guide's name), move (a folder with one in it), delete or restore it, undo a change to it, nor tick a box on it, by any route or MCP tool.
 They read it as a viewer reads a page (`readOnly`: no Edit, the editor a 403), and the refusal says why: **403** "Only an admin of this wiki can change this page: it is a guide, which every user's assistant follows.
-Ask an admin of this wiki." for the wiki's guide (`MsgGuide`; an admin's assistant "An assistant can't change this page … an admin of this wiki changes it in the browser", `msgGuideByToken`), "Only an owner of the space dev can change this page …" for a space's, the main space's title Wiki by default (`MsgSpaceGuide`; `ReadOnlyWhy`).
+Ask an admin of this wiki." for the wiki's guide (`MsgGuide`; an admin's assistant "An assistant can't change this page itself … an admin of this wiki changes it in the browser", `msgGuideByToken`), "Only an owner of the space dev can change this page …" for a space's, the main space's title Wiki by default (`MsgSpaceGuide`; `ReadOnlyWhy`).
 An MCP write is refused with it before the guides are asked for (`checkGuides`); `replace_in_pages` leaves the guides out.
 Tests: `TestNoTokenWritesTheWikisGuide` in `go/internal/access/mainspace_test.go`, `test_no_tool_writes_the_wikis_guide_for_an_admins_assistant` in `tests/test_narrowed.py` (every tool that writes), `TestGuidesAreAnAdmins` in `tests/test_roles.py`, `go/internal/wiki/mainspace_test.go`, `tests/test_main_space.py`.
+
+#### A proposed change of the wiki's guide
+
+What an admin's assistant makes of the wiki's guide (A change of the wiki's guide, in `docs/spec/mcp.md`) waits for an admin: any of them, the one whose assistant it was too.
+Nothing but an admin's Confirm writes the guide from it (`go/internal/pages/guideproposals.go`).
+
+It is kept in `.zone/guide-proposals/<user>/<page>.json` (`main/wiki-guide.json`; 0600, never in git), one a user and page: a random id, new at every change; whose assistant, and for each change its summary, source, connection and time; the whole text, and the whole text it was made from, or that there was no page.
+
+| | |
+|---|---|
+| Who is shown them (`WaitingGuides`) | who writes that guide, in the browser (`CanWrite` of its page); anyone else, and whatever asks with a token, is told of none |
+| Confirm (`ConfirmGuideOp`) | writes the text to the page and takes the proposal away, as one operation under the page lock |
+| Dismiss (`DismissGuideOp`) | takes the proposal away, and writes nothing |
+
+**Confirm asks everything again**, and refuses with its reason, nothing written and the proposal kept, unless:
+the id is the one that was shown, so a yes is never to a text that came after it;
+the admin may write the guide;
+the one whose assistant it was still is an admin, and not disabled (`ProposerKeepsGuide`);
+and the page reads as the text the proposal was made from, compared in the read the write rests on, so a change by hand between the two is never written over.
+The page changed since can't be confirmed, only dismissed: nothing is merged.
+Where the page has the proposal's text already (a stop between the write and the proposal's end, or an admin who wrote it themselves), Confirm writes nothing and takes the proposal away.
+
+The commit is the confirming admin's own, with no Assistant trailer: "Update main/wiki-guide as the assistant of alice proposed: <summaries>" (`AsProposed`).
+
+A proposal that can't be read (broken, cut off) is an error, never none: it is listed by its user and page, can only be dismissed, and its user's assistant can't propose for that page until it is.
+A folder that can't be listed is an error too.
+A removed user's proposals can't be confirmed, and go when their home is deleted for good (`DropUserProposals`).
+Tests: `go/internal/pages/guideproposals_test.go`.
 
 #### The wiki's guide's past outside the main space
 
@@ -729,8 +758,8 @@ A wiki with no admin (named before roles) has no one who writes the wiki's guide
 - A rename by who writes the guide re-points the links in it, and a tag's or a list's rename the `[[tasks: …]]` on it, in the renamer's commit; neither writes words of the renamer's own choosing beyond the new name.
   Anyone else's leaves it as it is, and an assistant's answer says that the wiki's guide keeps its links (`guideLeft`, `GuideLeft`; a tag's: that some pages keep the old tag).
   A list moved to another space by an assistant leaves them too, which its answer doesn't say.
-- An admin who writes in the browser what an assistant worded for them: they read it first, or it is the assistant's.
-- An assistant that drives an admin's own browser: it has the admin's session, and is the admin.
+- An admin who confirms a change an assistant proposed, or writes in the browser what it worded for them: they read it first, or it is the assistant's.
+- An assistant that drives an admin's own browser: it has the admin's session, is the admin, and can press Confirm.
 - Who changes the wiki's files themselves, by hand or through the host.
 - A guide that says more than how the wiki is kept: assistants are told not to follow it there, which nothing enforces (Why guides are their owners', above).
 

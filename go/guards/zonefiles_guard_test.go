@@ -225,7 +225,7 @@ var zoneFileOwners = map[string]string{
 	"outbox-": "internal/store/", // outbox-<name>.tmp, a spooled mail being written
 	"booted":  "internal/store/", "imported": "internal/store/",
 	"grants": "internal/access/", "share-links": "internal/access/", "unsaved-files.json": "internal/access/", "spaces": "internal/access/", "spaces.log": "internal/access/",
-	"watch": "internal/shared/", "seen": "internal/tasks/", "drafts": "internal/pages/", "last-change": "internal/pages/",
+	"watch": "internal/shared/", "seen": "internal/tasks/", "drafts": "internal/pages/", "guide-proposals": "internal/pages/", "last-change": "internal/pages/",
 	"index/tasks": "internal/tasks/",
 	"index":       "internal/search/", "queries.jsonl": "internal/search/",
 	"digest.json": "internal/news/", "wake": "internal/news/",

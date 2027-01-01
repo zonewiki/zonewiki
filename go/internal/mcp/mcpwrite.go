@@ -82,11 +82,11 @@ func (tl *Tools) writePage(ph shared.PagesHeld, args jsonobj.Obj, base string, u
 	}
 	slug := existing
 	if slug == "" {
-		if slug, err = tl.newSlug(raw, user); err != nil {
+		if slug, err = tl.newOrProposedSlug(raw, user); err != nil {
 			return "", err
 		}
 	}
-	if err := tl.checkGuides(args, []string{slug}, user); err != nil {
+	if err := tl.checkGuidesToPropose(args, slug, user); err != nil {
 		return "", err
 	}
 	path := tl.wk.Access.PagePathKey(slug)
@@ -96,20 +96,25 @@ func (tl *Tools) writePage(ph shared.PagesHeld, args jsonobj.Obj, base string, u
 		return "", err
 	}
 	pending, old, merged := "", "", ""
+	change := func(old string) (string, error) {
+		merged = "" // made again of a page changed meanwhile (ChangePageOp)
+		if baseHash != "" && baseHash != mdtext.ContentHash(old) {
+			merged = "\nThe page had changed since you read it; your changes were merged with the others (they touched different lines)."
+			return tl.mergeWrite(slug, path, old, content, baseHash, user)
+		}
+		return content, nil
+	}
+	if tl.wk.Access.MayProposeGuide(user, slug) {
+		answer, err := tl.proposeGuide(ph, args, base, user, slug, existing == "" || baseHash == "", change)
+		return answer + strings.Replace(merged, "The page", "The text it is made from", 1), err // the page's, or a waiting proposal's
+	}
 	if existing == "" {
 		if err = tl.wk.Pages.CreatePageOp(ph, user, slug, content, suffix); err != nil {
 			return "", err
 		}
 	} else {
 		var kept bool
-		old, content, kept, err = tl.wk.Pages.ChangePageOp(ph, user, slug, "Update", suffix, baseHash == "", func(old string) (string, error) {
-			merged = "" // made again of a page changed meanwhile (ChangePageOp)
-			if baseHash != "" && baseHash != mdtext.ContentHash(old) {
-				merged = "\nThe page had changed since you read it; your changes were merged with the others (they touched different lines)."
-				return tl.mergeWrite(slug, path, old, content, baseHash, user)
-			}
-			return content, nil
-		})
+		old, content, kept, err = tl.wk.Pages.ChangePageOp(ph, user, slug, "Update", suffix, baseHash == "", change)
 		if err != nil {
 			return "", overwriteRefused(err)
 		}
@@ -119,19 +124,24 @@ func (tl *Tools) writePage(ph shared.PagesHeld, args jsonobj.Obj, base string, u
 	if existing != "" {
 		out = "Replaced page " + slug + "." + merged + "\n" + tl.pageInfo(slug, base, user)
 	} else {
-		similar := tl.similarPages(slug, mdtext.PageTitle(content, slug), user)
-		named := map[string]bool{}
-		if len(similar) > 0 {
-			out += "\nNote: pages with similar names exist; if this one repeats one of them, " +
-				"merge it there (edit_page) and delete_page this one:"
-			for _, p := range similar {
-				out += "\n- " + p.Slug + " | " + p.Title
-				named[p.Slug] = true
-			}
-		}
-		out += tl.closeInContent(slug, content, named, user)
+		out += tl.similarNote(slug, content, user)
 	}
 	return out + pending + tl.unversionedPages(ph, slug).note() + tl.linkWarning(slug, old, content, user) + tl.guideNote(slug, user), nil
+}
+
+// similarNote: after write_page made the page slug: the pages with a name or
+// a content like its own.
+func (tl *Tools) similarNote(slug, content string, user asker.Asker) string {
+	out, named := "", map[string]bool{}
+	if similar := tl.similarPages(slug, mdtext.PageTitle(content, slug), user); len(similar) > 0 {
+		out = "\nNote: pages with similar names exist; if this one repeats one of them, " +
+			"merge it there (edit_page) and delete_page this one:"
+		for _, p := range similar {
+			out += "\n- " + p.Slug + " | " + p.Title
+			named[p.Slug] = true
+		}
+	}
+	return out + tl.closeInContent(slug, content, named, user)
 }
 
 // overwriteRefused: err of write_page's overwrite; one refused as git takes
@@ -413,11 +423,11 @@ func applyEdit(content, slug string, e textEdit) (string, int, error) {
 }
 
 func (tl *Tools) editPageTool(ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
-	slug, err := tl.existingPage(args, "slug", user)
+	slug, err := tl.existingOrProposed(args, user)
 	if err != nil {
 		return "", err
 	}
-	if err := tl.checkGuides(args, []string{slug}, user); err != nil {
+	if err := tl.checkGuidesToPropose(args, slug, user); err != nil {
 		return "", err
 	}
 	edits, several, err := editsArg(args)
@@ -431,7 +441,7 @@ func (tl *Tools) editPageTool(ph shared.PagesHeld, args jsonobj.Obj, base string
 	// All or nothing: each edit applies to the text the ones before it left,
 	// and the page is written only when every one of them matched.
 	total := 0
-	content, text, kept, err := tl.wk.Pages.ChangePageOp(ph, user, slug, "Update", suffix, false, func(text string) (string, error) {
+	change := func(text string) (string, error) {
 		total = 0 // made again of a page changed meanwhile (ChangePageOp)
 		for _, e := range edits {
 			var n int
@@ -442,7 +452,11 @@ func (tl *Tools) editPageTool(ph shared.PagesHeld, args jsonobj.Obj, base string
 			total += n
 		}
 		return text, nil
-	})
+	}
+	if tl.wk.Access.MayProposeGuide(user, slug) {
+		return tl.proposeGuide(ph, args, base, user, slug, false, change)
+	}
+	content, text, kept, err := tl.wk.Pages.ChangePageOp(ph, user, slug, "Update", suffix, false, change)
 	if err != nil {
 		return "", err
 	}
@@ -476,7 +490,7 @@ func (tl *Tools) appendAt(content, addition, heading string) (string, bool) {
 }
 
 func (tl *Tools) appendToPage(ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
-	slug, err := tl.existingPage(args, "slug", user)
+	slug, err := tl.existingOrProposed(args, user)
 	if err != nil {
 		return "", err
 	}
@@ -490,7 +504,7 @@ func (tl *Tools) appendToPage(ph shared.PagesHeld, args jsonobj.Obj, base string
 		return "", err
 	}
 	heading = strings.TrimSpace(heading)
-	if err := tl.checkGuides(args, []string{slug}, user); err != nil {
+	if err := tl.checkGuidesToPropose(args, slug, user); err != nil {
 		return "", err
 	}
 	suffix, err := msgSuffix(args)
@@ -498,7 +512,7 @@ func (tl *Tools) appendToPage(ph shared.PagesHeld, args jsonobj.Obj, base string
 		return "", err
 	}
 	where := ""
-	content, text, kept, err := tl.wk.Pages.ChangePageOp(ph, user, slug, "Append to", suffix, false, func(content string) (string, error) {
+	change := func(content string) (string, error) {
 		text, ok := store.TrimNewlines(content)+"\n\n"+addition+"\n", true
 		if heading != "" {
 			if text, ok = tl.appendAt(content, addition, heading); !ok {
@@ -508,7 +522,11 @@ func (tl *Tools) appendToPage(ph shared.PagesHeld, args jsonobj.Obj, base string
 			where = " under " + strconv.Quote(heading)
 		}
 		return text, nil
-	})
+	}
+	if tl.wk.Access.MayProposeGuide(user, slug) {
+		return tl.proposeGuide(ph, args, base, user, slug, false, change)
+	}
+	content, text, kept, err := tl.wk.Pages.ChangePageOp(ph, user, slug, "Append to", suffix, false, change)
 	if err != nil {
 		return "", err
 	}

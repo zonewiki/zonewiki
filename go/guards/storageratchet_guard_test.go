@@ -331,6 +331,7 @@ var storageReadsIn = map[string]string{
 	"internal/pages/merge.go CleanLeftDrafts":          zoneOwnFile,
 	"internal/pages/merge.go DraftLeft":                zoneOwnFile,
 	"internal/pages/merge.go DropDraft":                zoneOwnFile,
+	"internal/pages/guideproposals.go":                 zoneOwnFile,
 	"internal/pages/merge.go LeaveDraft":               zoneOwnFile,
 	"internal/pages/waitingdrafts.go":                  zoneOwnFile,
 	"internal/pages/moveuploads.go untrackedIn":        "whether a folder has a repository, before git is asked what it holds",

@@ -367,3 +367,16 @@ const (
 	msgShareChanged    message = "No link was made: your account or this space was changed at the same time. Try again."
 	msgShareFull       message = "This space has 50 open share links, the most it may have. Revoke one first."
 )
+
+// A change of a guide an assistant proposed (ProposeGuideOp), and what it is
+// answered with in the browser (ConfirmGuideOp, DismissGuideOp).
+const (
+	msgGuideProposalTooLarge  message = "Nothing was proposed: %s may have at most %s before and after a change that is to be confirmed in the browser."
+	msgGuideProposalNoText    message = "Nothing was proposed: %s holds bytes that are no text (UTF-8), before or after the change, so not all of it could be shown to who confirms it."
+	msgGuideProposalUnread    message = "Nothing was proposed: a change of %s proposed before couldn't be read. It has to be dismissed first, in the browser, by %s."
+	msgGuideProposalsFull     message = "Nothing was proposed: %d changes of guides already wait for this user, as many as may. Some have to be confirmed or dismissed first, in the browser."
+	msgGuideProposalGone      message = "Nothing was done: this proposal no longer waits. It was confirmed, dismissed, or replaced by a newer one."
+	msgGuideProposalThere     message = "%s already reads as this change proposes."
+	msgGuideProposalChanged   message = "Nothing was written: %s was changed since this change of it was proposed. Dismiss it, and have it proposed again."
+	msgGuideProposalNotTheirs message = "Nothing was written: %s, whose assistant proposed this change, may not change %s any more. Dismiss it."
+)

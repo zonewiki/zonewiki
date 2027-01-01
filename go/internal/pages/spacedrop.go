@@ -58,16 +58,39 @@ func (pg *Pages) DropUserDrafts(ph shared.PagesHeld, user string) error {
 	if err := pg.CheckHeld(ph, "DropUserDrafts"); err != nil {
 		return err
 	}
-	if user == "" || user != filepath.Base(user) || strings.HasPrefix(user, ".") {
-		return fmt.Errorf("%q has no folder of drafts: that is no user's name", user)
+	return pg.dropUserFolder(pg.LeftDraftsDir(), user, "drafts")
+}
+
+// DropUserProposals: DropUserDrafts for the changes of guides the
+// user's assistants proposed (ProposeGuideOp), so that no later user of
+// the name is taken for who proposed them. Under the page lock (ph).
+func (pg *Pages) DropUserProposals(ph shared.PagesHeld, user string) error {
+	if err := pg.CheckHeld(ph, "DropUserProposals"); err != nil {
+		return err
 	}
-	folder := filepath.Join(pg.LeftDraftsDir(), user)
+	return pg.dropUserFolder(pg.guideProposalsDir(), user, "proposals")
+}
+
+// folderUser: user can have a folder of their name in .zone/ (their drafts,
+// their proposals): one name, no step to another folder, no hidden one.
+func folderUser(user string) bool {
+	return user != "" && user == filepath.Base(user) && !strings.HasPrefix(user, ".")
+}
+
+// dropUserFolder: user's folder in dir, one in .zone/ with a folder a user,
+// deleted with all in it (DropUserDrafts); what: what it holds, for the
+// error.
+func (pg *Pages) dropUserFolder(dir, user, what string) error {
+	if !folderUser(user) {
+		return fmt.Errorf("%q has no folder of %s: that is no user's name", user, what)
+	}
+	folder := filepath.Join(dir, user)
 	err := os.RemoveAll(folder)
 	if err == nil {
 		err = atomicfile.SyncDirs(pg.Cfg.Data, folder)
 	}
 	if err != nil {
-		return fmt.Errorf("the drafts %s left can't be deleted: %w", user, atomicfile.WithoutPath(err)) // the path may name a page
+		return fmt.Errorf("the %s %s left can't be deleted: %w", what, user, atomicfile.WithoutPath(err)) // the path may name a page
 	}
 	return nil
 }

@@ -109,12 +109,12 @@ func (sps *Spaces) dropRemovedUsersFiles(ph shared.PagesHeld, key storage.StoreK
 	defer h.Unlock()
 	switch there, err := sps.userThere(user); {
 	case err != nil:
-		return fmt.Errorf("whether %s is a user again can't be told, so their drafts, watches and tasks seen stay: %w", user, err)
+		return fmt.Errorf("whether %s is a user again can't be told, so their drafts, proposals, watches and tasks seen stay: %w", user, err)
 	case there:
-		oplog.Logf("the home of %s is deleted for good, but %s is a user again: the drafts, watches and tasks seen under the name stay, and are theirs", user, user)
+		oplog.Logf("the home of %s is deleted for good, but %s is a user again: the drafts, proposals, watches and tasks seen under the name stay, and are theirs", user, user)
 		return nil
 	}
-	return errors.Join(sps.DropUserDrafts(ph, user), sps.DropWatchFile(user), sps.DropSeenFile(user))
+	return errors.Join(sps.DropUserDrafts(ph, user), sps.DropUserProposals(ph, user), sps.DropWatchFile(user), sps.DropSeenFile(user))
 }
 
 // homeUser: whose home the space key is; false for any other space.
