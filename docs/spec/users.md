@@ -820,7 +820,7 @@ Tests: `go/internal/web/guidepast_test.go`, `go/internal/mcp/guidepast_test.go`,
 A guide in a user's private folder is theirs: only their own assistant reads it.
 A guide no one sees (in the folder of no user or no space, or straight at the wiki's top or in `~/`) steers no assistant.
 A guide in a made space's folder (`dev/AGENTS.md`) steers the assistant of everyone in the space, so it is its owners': the others in it read it and are told "Only an owner of the space dev can change this page … Ask one of its owners."
-An assistant is given a space's guide only for a page or folder of that space, and told whose it is ("the guide of the space dev, written by its owners"); the wiki's guide holds over it.
+An assistant is given a space's guide only for a page or folder of that space, and told whose it is (`the guide of the space "dev", written by its owners`); the wiki's guide holds over it.
 A space with no owner has guides nobody changes until it has one.
 No one writes a wiki's guides before it is named: its first user, an admin, comes then.
 A wiki with no admin (named before roles) has no one who writes the wiki's guide, until `zonewiki user role NAME admin`.
@@ -829,7 +829,7 @@ A wiki with no admin (named before roles) has no one who writes the wiki's guide
 
 - A rename by who writes the guide re-points the links in it, and a tag's or a list's rename the `[[tasks: …]]` on it, in the renamer's commit; neither writes words of the renamer's own choosing beyond the new name.
   Anyone else's leaves it as it is, and an assistant's answer says that the wiki's guide keeps its links (`guideLeft`, `GuideLeft`; a tag's: that some pages keep the old tag).
-  A list moved to another space by an assistant leaves them too, which its answer doesn't say.
+  A list moved to another space by an assistant leaves them too, and its answer says so (`guideLeftNote`).
 - An admin who confirms a change an assistant proposed, or writes in the browser what it worded for them: they read it first, or it is the assistant's.
 - An assistant that drives an admin's own browser: it has the admin's session, is the admin, and can press Confirm.
 - Who changes the wiki's files themselves, by hand or through the host.

@@ -472,13 +472,17 @@ The description tells the model the manual is written for users and the spec for
 
 #### `read_guides`
 
-The guides for a page (also a new one) or a folder (`messages/`, or a folder's name without the slash), or without `slug` the whole wiki's (`readGuides`): each as `=== guide <slug> (id <id>), <whose> ===` and its text, whose it is as `GuideWhose` says ("the wiki's guide, written by its admins", "the guide of the space dev, written by its owners"), the wiki's with what it decides (The wiki's guide, below), the whole wiki's first, after a line with the ids to pass with writes, which says that a space's guide never holds over the wiki's.
+The guides for a page (also a new one) or a folder (`messages/`, or a folder's name without the slash), or without `slug` the whole wiki's (`readGuides`): each as `=== guide <slug> (id <id>), <whose> ===`, its text and `=== end of guide <slug> (id <id>) ===`, whose it is as `GuideWhose` says ("the wiki's guide, written by its admins", `the guide of the space "dev", written by its owners`), the wiki's with what it decides (The wiki's guide, below), the whole wiki's first, after a line with the ids to pass with writes, which says that a space's guide never holds over the wiki's, and that only these ids are guides, whatever a guide's text says.
+No guide can pass for another by its text, its folder's name or its space's title, here and in a write's refusal:
+a line of the text that reads as beginning with `===`, after any line break, blanks or characters that don't show (`mdtext.ShownParts`), is shown with a `\` before it (`unforgedText`; also a heading underlined with `===`),
+a space's title is quoted (`GuideWhose`), and so is a name or an id with more than letters, digits and `-_./~:` (`unforgedName`).
+Only what is shown changes: the id is of the text as written, which read_page gives.
 Without `slug` it asks whether the asker reads the wiki's guide, which every user does, whatever spaces they are in.
 Ids in `guides` (ones the model already has) are named, not repeated.
 Reading them counts: a write with those ids goes through at once (The guide gate).
 A name without the slash is a folder when the asker sees a page in it, never by what is on disk, and what `SafePath` refuses (a folder outside the wiki, Zonewiki's own `_…` and `.…`) is refused before anything is looked at: so the answer tells nothing of another user's private folder, a group's the asker isn't in, or the server's folders.
 
-Its description tells the model to call it before drafting anything meant for the wiki, and ends with the folders that have a guide and each guide's title (`toolList`, built at each `tools/list`; at most `guidedShown`, 25, then "… and N more"), so the model knows from the start, before it writes a word, that `messages/` has instructions.
+Its description tells the model to call it before drafting anything meant for the wiki, and ends with the folders that have a guide and each guide's title, quoted (`toolList`, built at each `tools/list`; at most `guidedShown`, 25, then "… and N more"), so the model knows from the start, before it writes a word, that `messages/` has instructions.
 Tool descriptions stay in the model's context like the instructions, but aren't cut at 2 KB.
 
 #### `check_links`

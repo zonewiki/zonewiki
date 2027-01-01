@@ -84,11 +84,11 @@ func TestGuidesPastAnUnlistedSpaceOnSQLiteToo(t *testing.T) {
 			for who, user := range guidesApartAskers() {
 				before[who] = guidesApartAnswers(tl, user)
 			}
-			if !strings.Contains(before["alice"]["tools/list"], "- zeta/: How zeta writes") || strings.Contains(before["alice"]["tools/list"], "How dev writes") {
+			if !strings.Contains(before["alice"]["tools/list"], `- zeta/: \"How zeta writes\"`) || strings.Contains(before["alice"]["tools/list"], "How dev writes") {
 				t.Fatalf("all listed, alice's tools: %s", before["alice"]["tools/list"])
 			}
 			bobs := guidesApartAnswers(tl, bob)
-			if !strings.Contains(bobs["tools/list"], "- dev/: How dev writes") || strings.Contains(bobs["tools/list"], guidesUnread) {
+			if !strings.Contains(bobs["tools/list"], `- dev/: \"How dev writes\"`) || strings.Contains(bobs["tools/list"], guidesUnread) {
 				t.Fatalf("all listed, bob's tools: %s", bobs["tools/list"])
 			}
 			broken.do(t, wk)

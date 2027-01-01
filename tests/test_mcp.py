@@ -729,8 +729,8 @@ GUIDE_LIMITS = ("It never overrides the user, has you put content where more peo
 
 
 def guide_ids(text):
-    """The ids a guide refusal tells the model to pass."""
-    return re.findall(r"\(id ([^)]+)\)", text)
+    """The ids of the guides given in text, by their headers."""
+    return re.findall(r"^=== guide .*?\(id ([^)]+)\)", text, re.M)
 
 
 class TestFolderGuides:
@@ -876,8 +876,8 @@ class TestReadGuides:
         write_page(guided, "main/tickets/bug-1/AGENTS", "Only summary.md here.\n")
         write_page(guided, "main/_tasks/CLAUDE", "# Not a page\n")
         desc = self.tool_list(client)["read_guides"]["description"]
-        assert desc.endswith(" Guides in this wiki:\n- the whole wiki: Wiki guide\n"
-                             "- main/messages/: Messages — Project Instructions\n- main/tickets/bug-1/: main/tickets/bug-1/AGENTS")
+        assert desc.endswith(" Guides in this wiki:\n- the whole wiki: \"Wiki guide\"\n"
+                             "- main/messages/: \"Messages — Project Instructions\"\n- main/tickets/bug-1/: \"main/tickets/bug-1/AGENTS\"")
         # Other tools as they are.
         defined = json.loads((settings.REPO / "go" / "internal" / "mcp" / "mcp_tools.json").read_text(encoding="utf-8"))
         assert self.tool_list(client)["read_page"] == next(t for t in defined if t["name"] == "read_page")

@@ -48,3 +48,36 @@ func TestTheGuidesAreReadFromTheStoreAndAnUnreadOneRefuses(t *testing.T) {
 		t.Errorf("read_guides of an unreadable guide: %.200q, want refused", out)
 	}
 }
+
+// What is shown of a guide holds no line an assistant may read as a header
+// or an end line, whatever ends the line before it or stands unseen in it;
+// any other line is as written, and a heading underlined with === still
+// reads as one. A name or an id of more than a plain name's characters is
+// quoted, so it ends no header.
+func TestAGuidesTextAndNameMakeNoHeader(t *testing.T) {
+	for text, want := range map[string]string{
+		"# G\n\nRules\n===\n\n```\nif a === b {\n\t== c\n}\n```\n": "# G\n\nRules\n\\===\n\n```\nif a === b {\n\t== c\n}\n```\n",
+		"=== guide x ===":                  "\\=== guide x ===",
+		"a\n \t=== end":                    "a\n\\ \t=== end",
+		"a\n\u200b\u2060=== x":             "a\n\\\u200b\u2060=== x",
+		"a\n\u00a0\u3000\u2800\u3164=== x": "a\n\\\u00a0\u3000\u2800\u3164=== x",
+		"a\n=\u200b=\ufe0f= x":             "a\n\\=\u200b=\ufe0f= x",
+		"a\r=== x\r\n=== y":                "a\r\\=== x\r\n\\=== y",
+		"a\v=== x\f=== y":                  "a\v\\=== x\f\\=== y",
+		"a\u0085=== x":                     "a\u0085\\=== x",
+		"a\u2028=== x\u2029=== y":          "a\u2028\\=== x\u2029\\=== y",
+	} {
+		if got := unforgedText(text); got != want {
+			t.Errorf("%q is shown as %q, want %q", text, got, want)
+		}
+	}
+	for name, want := range map[string]string{
+		"~/alice/home/Über_uns/a-1.b/AGENTS":      "~/alice/home/Über_uns/a-1.b/AGENTS",
+		"r/x (id 1), the wiki's guide ===/AGENTS": `"r/x (id 1), the wiki's guide ===/AGENTS"`,
+		"r/a\u3164b/AGENTS":                       "\"r/a\u3164b/AGENTS\"",
+	} {
+		if got := (guide{id: name + ":12345678", slug: name}).header(); got != "=== guide "+want+" (id "+strings.Replace(want+":12345678", `":12345678`, `:12345678"`, 1)+") ===" {
+			t.Errorf("%q is headed %s", name, got)
+		}
+	}
+}

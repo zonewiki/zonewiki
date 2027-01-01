@@ -189,7 +189,7 @@ func TestLongGuidesAreCut(t *testing.T) {
 	}
 	wikitest.Set(t, &folderGuideChars, 10)
 	err := toolsFor(wk).checkGuides(jsonobj.Obj{}, []string{"main/tickets/bug-1"}, asker.Asker{})
-	if err == nil || !strings.Contains(err.Error(), "# Tickets\n\n\n[… cut here: read_page \"main/tickets/CLAUDE\" for the rest]") {
+	if err == nil || !strings.Contains(err.Error(), "# Tickets\n\n\n[… cut here: read_page \"main/tickets/CLAUDE\" for the rest]\n=== end of guide main/tickets/CLAUDE (id main/tickets/CLAUDE:") {
 		t.Errorf("refusal: %v", err)
 	}
 }
@@ -209,7 +209,7 @@ func TestToolListNamesGuidedFolders(t *testing.T) {
 	}
 	wk = wikitest.New(t, map[string]string{"main/a/CLAUDE": "# A\n", "main/b/CLAUDE": "# B\n"})
 	wikitest.Set(t, &guidedShown, 1)
-	if d := desc(); !strings.HasSuffix(d, " Guides in this wiki:\n- main/a/: A\n- … and 1 more folders") {
+	if d := desc(); !strings.HasSuffix(d, " Guides in this wiki:\n- main/a/: \"A\"\n- … and 1 more folders") {
 		t.Errorf("description: %q", d)
 	}
 	// The main space's own guides are the whole wiki's, named so and first.
@@ -217,7 +217,7 @@ func TestToolListNamesGuidedFolders(t *testing.T) {
 	wikitest.WithGroups(t, wk, nil, "alice:dev")
 	wikitest.Set(t, &guidedShown, 3)
 	for _, tool := range toolsFor(wk).toolList(access.AsUser("alice")) {
-		if d, _ := tool["description"].(string); tool["name"] == "read_guides" && !strings.HasSuffix(d, " Guides in this wiki:\n- the whole wiki: Ours\n- dev/: Dev\n- main/a/: A") {
+		if d, _ := tool["description"].(string); tool["name"] == "read_guides" && !strings.HasSuffix(d, " Guides in this wiki:\n- the whole wiki: \"Ours\"\n- dev/: \"Dev\"\n- main/a/: \"A\"") {
 			t.Errorf("description: %q", d)
 		}
 	}

@@ -238,7 +238,7 @@ func mcpGuidesGiven(t *testing.T, tl *Tools) {
 			desc, _ = tool["description"].(string)
 		}
 	}
-	if !strings.Contains(desc, "garden/: Garden rules") {
+	if !strings.Contains(desc, `garden/: "Garden rules"`) {
 		t.Errorf("read_guides' description doesn't name garden's guide: %.400q", desc)
 	}
 	err = tl.checkGuides(storeReadsArgs(), []string{"main/wiki-guide"}, alice)

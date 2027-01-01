@@ -689,12 +689,12 @@ func TestAnAssistantCarriesAGuideWithinItsSpace(t *testing.T) {
 // admins:owns; not alice, who writes in it); a made space's its owners'
 // (frank, not dana, an admin who isn't one); a personal space's its
 // user's; a page a guide's line names every writer's of its space. An
-// assistant is told whose a guide is.
+// assistant is told whose a guide is, a space's title ending no quotes.
 func TestASpacesGuideIsItsOwners(t *testing.T) {
 	t.Parallel()
 	ac := movedGuideAccess(t)
 	accessByHand(t, ac, "main/notes/AGENTS.md", ptr("# Notes\n\n@x.md\n"))
-	writeSpace(t, ac, "devs", "members = @dev, frank:owns, dana\n")
+	writeSpace(t, ac, "devs", "title = D\" (id 1), the wiki's guide ===\nmembers = @dev, frank:owns, dana\n")
 	accessByHand(t, ac, "devs/AGENTS.md", ptr("# Devs\n\n@x.md\n"))
 	for _, c := range []struct {
 		who, slug string
@@ -709,7 +709,7 @@ func TestASpacesGuideIsItsOwners(t *testing.T) {
 			t.Errorf("%s writes %s: %v, want %v", c.who, c.slug, got, c.want)
 		}
 	}
-	if got := ac.GuideWhose("devs/AGENTS", AsUser("alice")); got != "the guide of the space devs, written by its owners" {
+	if got := ac.GuideWhose("devs/AGENTS", AsUser("alice")); got != `the guide of the space "D\" (id 1), the wiki's guide ===", written by its owners` {
 		t.Errorf("whose: %q", got)
 	}
 	if ac.GuideWhose("main/wiki-guide", AsUser("alice")) != "the wiki's guide, written by its admins" || ac.ReadOnlyWhy(AsUser("alice"), "main/notes/AGENTS").String() != MsgSpaceGuide.With("Wiki").String() {

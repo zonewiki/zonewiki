@@ -26,6 +26,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/people"
@@ -407,7 +408,8 @@ func (ac *Access) SpaceOrder(user Asker) []string {
 
 // GuideWhose: whose a guide kept at the page slug is, for an assistant
 // that is given it: "the wiki's guide, written by its admins", "the guide
-// of the space Recipes, written by its owners" for a space's, "your own guide" in a
+// of the space "Recipes", written by its owners" for a space's (its title
+// quoted, so that it can't end these words), "your own guide" in a
 // personal space. Of a space user doesn't see (any more: SpaceTitleTo) it
 // names none: "the guide of a space, written by its owners".
 // Open to the doors: the words that head a guide for an assistant, with no
@@ -420,7 +422,7 @@ func (ac *Access) GuideWhose(slug string, user Asker) string {
 		return "the wiki's guide, written by its admins"
 	case place.OfEveryone, place.OfSpace:
 		if title := ac.SpaceTitleTo(p, user); title != "" {
-			return "the guide of the space " + title + ", written by its owners"
+			return "the guide of the space " + strconv.Quote(title) + ", written by its owners"
 		}
 		return "the guide of a space, written by its owners"
 	case place.OfUser:

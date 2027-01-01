@@ -58,7 +58,7 @@ func TestWhoIsTakenOffASpaceIsToldNothingOfIt(t *testing.T) {
 	for who, want := range map[string][]string{
 		"bob": {"\nseen by: others, not the user any more. Not for any other page or task", "others, not the user any more", "the guide of a space, written by its owners"},
 		"frank": {"\nseen by: the space Secret now (alice, frank: alice and frank; its folder is dev/). Not for a page or task outside the space",
-			"the space Secret now (dev) (alice, frank: alice and frank)", "the guide of the space Secret now, written by its owners"},
+			"the space Secret now (dev) (alice, frank: alice and frank)", `the guide of the space "Secret now", written by its owners`},
 	} {
 		user := AsUser(who)
 		if got := []string{ac.PageSeenBy("dev/x", user), ac.ListSeenBy(dev, user), ac.GuideWhose("dev/AGENTS", user)}; !reflect.DeepEqual(got, want) {

@@ -911,7 +911,7 @@ What a list's write changes in users' own registries (a new list's pin, pins re-
 It is kept at the wiki's top, but who is in the main space says nothing about it: it is read when the main space is narrowed or off, and by a connection given only some spaces.
 It is in no search result or list of someone outside the main space, and only an admin there sees its history (The wiki's guide's past outside the main space, in `docs/spec/users.md`).
 A guide is written, renamed, moved, deleted, or made by a rename or a move, only by who may write that guide, and in the browser: an owner's assistant proposes a change of a space's guide, which an owner confirms (A proposed change of a guide, in `docs/spec/users.md`).
-**A space's guide is its owners'**: an assistant is given it for a page or folder of that space, and never for work elsewhere, and is told whose it is ("the guide of the space Recipes, written by its owners").
+**A space's guide is its owners'**: an assistant is given it for a page or folder of that space, and never for work elsewhere, and is told whose it is (`the guide of the space "Recipes", written by its owners`).
 It still steers an assistant that reaches everything its user does, so a space's guide is read as its owners' word, not the wiki's: what the wiki's guide says holds over it.
 
 ## Assistants and spaces
