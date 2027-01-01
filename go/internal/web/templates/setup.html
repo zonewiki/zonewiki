@@ -1,6 +1,8 @@
 {{- /* /setup (setup.go): the first-run page, where a wiki without users
     asks for its first, the admin, before it shows anything. Refused: why it
-    can't be named here, in place of the form. */ -}}
+    can't be named here, in place of the form. Asks: who the wiki is for,
+    neither answer chosen for them; what is wrong with the answer is said at
+    the question, and read with it. */ -}}
 {{define "setup.html/crumbs"}}{{end}}
 {{define "setup.html/body"}}
 <div class="login-wrap">
@@ -13,6 +15,16 @@
     <input type="text" name="username" placeholder="User name" value="{{.Username}}" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username"{{if not .Username}} autofocus{{end}} required>
     <input type="password" name="password" placeholder="Password (at least 8 characters)" autocomplete="new-password"{{if .Username}} autofocus{{end}} required>
     <input type="password" name="again" placeholder="Again" autocomplete="new-password" required>
+    {{- if .Asks}}
+    <fieldset class="setup-for" role="radiogroup"{{if .ForError}} aria-invalid="true" aria-describedby="setup-for-error"{{end}}>
+      <legend>Who is this wiki for?</legend>
+      <label><input type="radio" name="for" value="me"{{if eq .For "me"}} checked{{end}} required> <span><strong>Just me.</strong> Your pages are private. You can add a shared space whenever you want one.</span></label>
+      <label><input type="radio" name="for" value="others"{{if eq .For "others"}} checked{{end}} required> <span><strong>Me and others.</strong> You get your private pages and a shared space, Wiki, that everyone you invite can read and change, unless you make them a viewer.</span></label>
+      {{- with .ForError}}
+      <p class="login-error" id="setup-for-error" role="alert">{{.}}</p>
+      {{- end}}
+    </fieldset>
+    {{- end}}
     {{- with .Error}}
     <p class="login-error">{{.}}</p>
     {{- end}}

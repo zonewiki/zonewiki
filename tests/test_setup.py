@@ -225,6 +225,24 @@ class TestSettingTheLogin:
                            headers=HOST).status_code == 200
 
 
+class TestWhoTheWikiIsFor:
+
+    def test_a_new_wiki_asks_and_just_me_keeps_the_main_space_closed(self, client, git_wiki_dir):
+        """A wiki with nothing in it but its home page asks who it is for:
+        sent without an answer the form comes back and nothing is written;
+        "Just me" leaves nobody in the main space, and the first user lands
+        on their private home. (Each condition: go/internal/web/setupfor_test.go.)"""
+        write_page(git_wiki_dir, "main/index", "# Home\n\n")
+        assert "Who is this wiki for?" in client.get("/setup", headers=HOST).get_data(as_text=True)
+        resp = client.post("/setup", data=FORM, headers=HOST)
+        assert resp.status_code == 400 and "Choose who this wiki is for." in resp.get_data(as_text=True)
+        assert config(git_wiki_dir) == "" and not (git_wiki_dir / layout.member_list("main")).exists()
+        assert client.post("/setup", data={**FORM, "for": "me"}, headers=HOST).status_code == 303
+        assert (git_wiki_dir / layout.member_list("main")).read_text() == "members = \n"
+        assert client.get("/page/main/index", headers=HOST).status_code == 404
+        assert client.get("/", headers=HOST).headers["Location"].endswith("/private")
+
+
 class TestWhenThereIsNoPage:
 
     def test_wherever_the_port_is_published(self, client, fresh, monkeypatch):

@@ -92,7 +92,7 @@ func savedOverChanges() map[string]savedOverChange {
 			func(f *settingsfile.File) { f.Set("alice", "groups", "dev, ops") }, has(),
 			notChanged, mayHold},
 		"include a group": {"bob", "/groups/includes", url.Values{"group": {"all"}, "includes": {"dev"}, "new": {"1"}}, in, has("all", "dev"), notChanged, mayHold},
-		"setup": {"", "/setup", url.Values{"username": {"alice"}, "password": {"new-pw-123"}, "again": {"new-pw-123"}}, nil,
+		"setup": {"", "/setup", url.Values{"username": {"alice"}, "password": {"new-pw-123"}, "again": {"new-pw-123"}, "for": {"others"}}, nil,
 			hasNew, "you aren't in effect: send the form again.", "so the wiki may not be named"},
 	}
 }

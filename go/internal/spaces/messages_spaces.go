@@ -26,7 +26,7 @@ type said = saidpkg.Said
 // is told where their answer can't be kept, and for the host why it can't.
 const (
 	msgWhoForGone message = "Your choice of who this wiki is for couldn't be kept, so you weren't added. " +
-		"If the form doesn't ask for it again, sending it sets the wiki up without that choice, and everyone who uses the wiki may then be in its main space."
+		"If the form doesn't ask for it again, sending it may set the wiki up without that choice, and everyone who uses the wiki may then be in its main space."
 	msgWhoForNotWritten message = "Who this wiki is for couldn't be written down, so you weren't added. The server's log says why."
 	msgWhoForNotKept    message = "Who this wiki is for can't be chosen: %s."
 	msgWhoForNamed      message = "it has a user, or had one"

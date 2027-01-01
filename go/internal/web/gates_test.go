@@ -640,8 +640,8 @@ func setupCookie(w *httptest.ResponseRecorder) *http.Cookie {
 	return nil
 }
 
-// setupAlice: the setup form for alice.
-var setupAlice = url.Values{"username": {"alice"}, "password": {"alice-pw-1"}, "again": {"alice-pw-1"}}
+// setupAlice: the setup form for alice and others.
+var setupAlice = setupForForm("others")
 
 // The form names the wiki: its first user, an admin, signed in; a name is
 // needed.
@@ -910,14 +910,15 @@ func TestSetupADiskErrorIsntShown(t *testing.T) {
 
 // Two forms at once: the second reads the file before the first's write
 // and writes after it. It is told to sign in (the first named the wiki),
-// not a server error, and names no one.
+// not a server error, and names no one; its answer who the wiki is for isn't
+// written either.
 func TestSetupSecondFormAtOnce(t *testing.T) {
 	wk, path := wikitest.ConfigWiki(t, "")
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	sv := web(wk)
 	var w *httptest.ResponseRecorder
 	wikitest.SetupFileRace(t, wk, func() {
-		w = setupSend(t, sv, url.Values{"username": {"mallory"}, "password": {"mallory-pw"}, "again": {"mallory-pw"}})
+		w = setupSend(t, sv, url.Values{"username": {"mallory"}, "password": {"mallory-pw"}, "again": {"mallory-pw"}, "for": {"me"}})
 	}, func() {
 		if err := settingsfile.Write(path, "[user alice]\npassword = "+people.HashPassword("alice-pw-1")+"\nrole = admin\n"); err != nil {
 			t.Error(err)
@@ -925,5 +926,8 @@ func TestSetupSecondFormAtOnce(t *testing.T) {
 	})
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/login" || strings.Contains(wikitest.FileText(t, path), "mallory") {
 		t.Errorf("the second form: %d to %q %s, file %q", w.Code, w.Header().Get("Location"), w.Body, wikitest.FileText(t, path))
+	}
+	if list := setupForList(t, wk); list != setupForFirst {
+		t.Errorf("the second form's answer is the main space's list: %q", list)
 	}
 }

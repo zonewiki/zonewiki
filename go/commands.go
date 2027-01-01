@@ -11,6 +11,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"path"
@@ -32,6 +33,8 @@ import (
 const userUsage = `Usage: zonewiki user COMMAND
   add NAME [--mcp-token]  add a user (asks for the password; --mcp-token makes them a token);
     [--role ROLE]         admin, editor (the default) or viewer; the first user is an admin
+    [--just-me]           for a new wiki's first user: the wiki is for them alone, nobody is in
+                          its main space until an admin adds it (Spaces)
   passwd NAME             set a user's password (asks for it)
   token NAME [--read]     give a user a new MCP token (the old one stops working); --read: their
                           token that only reads, beside it
@@ -229,6 +232,7 @@ type userCommand struct {
 	groupArgs  []string // group NAME's +GROUP and -GROUP words
 	roleFlag   bool
 	tokenFlag  bool // --mcp-token (add)
+	justMe     bool // --just-me (add): nobody in the main space (spaces.JustMe)
 	readFlag   bool // --read (token): the token that only reads
 	removeFlag bool // --remove (email)
 	f          *settingsfile.File
@@ -246,7 +250,7 @@ func (c *userCommand) fail(format string, a ...any) int {
 // parse reads the command and its arguments; false when they aren't one
 // of the usage's forms.
 //
-//zone:complex 36
+//zone:complex 28
 func (c *userCommand) parse(cmd string, args []string) bool {
 	c.cmd = cmd
 	// group NAME +dev -hiring: what follows the name are groups, no flags.
@@ -263,7 +267,7 @@ func (c *userCommand) parse(cmd string, args []string) bool {
 		args = slices.DeleteFunc(args, is)
 		return found
 	}
-	c.tokenFlag = flag("--mcp-token")
+	c.tokenFlag, c.justMe = flag("--mcp-token"), flag("--just-me")
 	c.removeFlag, c.readFlag = flag("--remove"), flag("--read")
 	if i := slices.IndexFunc(args, func(a string) bool { return a == "--role" || a == "-role" }); i >= 0 && i+1 < len(args) {
 		c.role, c.roleFlag = strings.ToLower(args[i+1]), true
@@ -282,7 +286,7 @@ func (c *userCommand) parse(cmd string, args []string) bool {
 	}
 	if !slices.Contains([]string{"add", "passwd", "token", "role", "email", "group", "disable", "enable", "shared", "invite",
 		"reset", "remove", "list"}, cmd) ||
-		len(args) != wantArgs || c.removeFlag && cmd != "email" && cmd != "shared" || c.tokenFlag && cmd != "add" || c.readFlag && cmd != "token" || c.roleFlag && cmd != "add" && cmd != "invite" ||
+		len(args) != wantArgs || !c.flagsFit() ||
 		slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "-") }) {
 		return false
 	}
@@ -298,6 +302,13 @@ func (c *userCommand) parse(cmd string, args []string) bool {
 	return true
 }
 
+// flagsFit: the command takes every flag given.
+func (c *userCommand) flagsFit() bool {
+	takes := func(given bool, cmds ...string) bool { return !given || slices.Contains(cmds, c.cmd) }
+	return takes(c.removeFlag, "email", "shared") && takes(c.tokenFlag, "add") && takes(c.justMe, "add") &&
+		takes(c.readFlag, "token") && takes(c.roleFlag, "add", "invite")
+}
+
 // save writes the settings file; false (said) when it can't.
 func (c *userCommand) save(wk *wiki.Wiki) bool {
 	if err := c.written(wk); err != nil {
@@ -307,10 +318,14 @@ func (c *userCommand) save(wk *wiki.Wiki) bool {
 	return true
 }
 
-// written: SaveConfig's error, but where the change is made and share links
+// written: SaveConfigFor's error (--just-me the answer), but where the change is made and share links
 // are left (SharesLeft): the command goes on, and change says so at its end.
 func (c *userCommand) written(wk *wiki.Wiki) error {
-	err := wk.Spaces.SaveConfig(c.f)
+	answer := spaces.NotSaid
+	if c.justMe {
+		answer = spaces.JustMe
+	}
+	err := wk.Spaces.SaveConfigFor(c.f, answer)
 	if spaces.SharesLeft(err) {
 		c.sharesLeft, err = err, nil
 	}
@@ -381,10 +396,8 @@ func (c *userCommand) link(wk *wiki.Wiki) int {
 func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 	add := c.cmd == "add"
 	firstUser := add && len(c.f.Users) == 0
-	if firstUser {
-		if err := wk.Spaces.NamingRefused(); err != nil {
-			return c.fail("%v", err)
-		}
+	if err := c.addRefused(wk, firstUser); err != nil {
+		return c.fail("%v", err)
 	}
 	password, ok := people.AskPassword(c.stdin, c.stderr)
 	if !ok {
@@ -393,7 +406,7 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 	c.f.Set(c.name, "password", people.HashPassword(password))
 	firstAdmin := c.setAddedRole(add)
 	lost, links := false, 0
-	if firstUser {
+	if firstUser && !c.justMe { // with --just-me the save writes the main space's list, under its lock
 		var err error
 		if lost, links, err = wk.Spaces.ReadyForFirstUser(c.f.Read); err != nil {
 			return c.fail("%v", err)
@@ -408,8 +421,8 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 		return 1
 	}
 	c.sayPasswordSet(add, firstAdmin)
-	if lost {
-		c.sayLostWiki(wk, links)
+	if firstUser {
+		c.sayFirstUser(wk, lost, links)
 	}
 	if token != "" {
 		fmt.Fprintf(c.stdout, "%s's MCP token (shown only now): %s\n", c.name, token)
@@ -417,16 +430,48 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 	return 0
 }
 
-// sayLostWiki: what user add says after the first user of a named wiki
-// that lost its users' file: that the links from before ended, where there
-// were any (links), and where the main space lets no user in, as its list
-// was lost too, named only who is gone or can't be read
-// (MainSpaceNoOnes, asked after the save): it is no one's until the
-// host writes who is in it, never opened here.
-func (c *userCommand) sayLostWiki(wk *wiki.Wiki, links int) {
+// addRefused: why add can't be done, asked before the password is: what
+// every naming asks of a wiki's first user (firstUser), and of --just-me
+// that it is for them, an admin, on a wiki still new. nil where it can, and
+// for passwd. The save asks it again under its lock.
+func (c *userCommand) addRefused(wk *wiki.Wiki, firstUser bool) error {
+	if firstUser {
+		if err := wk.Spaces.NamingRefused(); err != nil {
+			return err
+		}
+	}
+	switch {
+	case !c.justMe:
+		return nil
+	case !firstUser:
+		return errors.New("--just-me is for a new wiki's first user, and this wiki has users. No user was added.")
+	case c.roleFlag && c.role != people.RoleAdmin:
+		return errors.New("with --just-me the first user is an admin, who can add the main space later: leave --role out. No user was added.")
+	}
+	return wk.Spaces.JustMeRefused()
+}
+
+// sayFirstUser: what user add says after a wiki's first user: on one that
+// lost its users' file (lost) that the links from before ended, where there
+// were any (links); and where the main space lets no user in, how it is
+// opened, never done here. Nobody in it by its list (NobodyInMainNow: --just-me
+// wrote it, now or in an add stopped before its user) is no fault, and an
+// admin adds it in the browser; else sayMainNoOnes.
+func (c *userCommand) sayFirstUser(wk *wiki.Wiki, lost bool, links int) {
 	if links > 0 {
 		fmt.Fprintf(c.stdout, "The wiki had lost its users: this ended every invite and reset link from before (%d). Make new ones for who still needs one.\n", links)
 	}
+	if !lost && wk.Spaces.NobodyInMainNow(c.f.Text()) {
+		fmt.Fprintln(c.stdout, "No one is in the main space. To share pages later: Spaces, Add the main space…")
+		return
+	}
+	c.sayMainNoOnes(wk)
+}
+
+// sayMainNoOnes: where the main space lets no user in, as its list was
+// lost, named only who is gone or can't be read (MainSpaceNoOnes, asked
+// after the save): that it is no one's until the host writes who is in it.
+func (c *userCommand) sayMainNoOnes(wk *wiki.Wiki) {
 	noOnes, there, err := wk.Spaces.MainSpaceNoOnes(c.f.Text())
 	if !noOnes {
 		return

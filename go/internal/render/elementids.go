@@ -62,7 +62,7 @@ promote-keep-date promote-link-from promote-name promote-slug
 same-name-banner same-name-new
 save-dot save-failed search-modal search-mode search-mode-help section-end-char section-file-hash
 section-heading section-idx section-start-char shared-new-banner
-shared-new-keep share-link-dialog share-link-label space-new-banner shortcuts-modal shortcuts-title
+shared-new-keep setup-for-error share-link-dialog share-link-label space-new-banner shortcuts-modal shortcuts-title
 tell-groups tell-people tell-people-field tag-rename-btn tag-rename-cancel tag-rename-dialog tag-rename-input tag-rename-kept tag-renamed-in-part
 tag-rename-submit task-add-btn task-closed-link task-cut
 task-deadline-cancel task-deadline-confirm task-deadline-modal

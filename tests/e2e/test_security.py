@@ -341,6 +341,43 @@ def test_a_wiki_without_a_login_asks_for_one_first(no_users, page, wiki, monkeyp
     expect(page.locator("#logout-form, .logout-btn, form[action='/logout']").first).to_be_attached()
 
 
+def test_a_new_wiki_asks_who_it_is_for_by_keyboard(no_users, page, wiki):
+    # Neither answer is chosen; the browser asks for one before it sends.
+    # What is wrong with the answer is read with the question, and the keys
+    # go from the passwords through the answers to the button.
+    wiki.write("main/index", "# Home\n\n")
+    page.goto("/setup")
+    question = page.get_by_role("radiogroup", name="Who is this wiki for?")
+    answers = question.get_by_role("radio")
+    expect(answers).to_have_count(2)
+    expect(question.locator("input:checked")).to_have_count(0)
+    assert not page.locator("form.login-form").evaluate("form => [...form.elements.for].some(e => e.checkValidity())")
+
+    def fill():
+        for text in ("correct horse", "correct horse"):
+            page.keyboard.type(text)
+            page.keyboard.press("Tab")
+    expect(page.locator("input[name=username]")).to_be_focused()
+    page.keyboard.type("alice")
+    page.keyboard.press("Tab")
+    fill()
+    expect(answers.first).to_be_focused()
+    page.locator("form.login-form").evaluate("form => { form.noValidate = true; }")   # as a browser that doesn't ask
+    page.keyboard.press("Tab")
+    expect(page.get_by_role("button", name="Set the login")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(question).to_have_accessible_description("Choose who this wiki is for.")
+    expect(page.locator("input[name=password]")).to_be_focused()
+    fill()
+    page.keyboard.press("ArrowDown")   # from the first answer to the second
+    expect(answers.nth(1)).to_be_checked()
+    page.keyboard.press("ArrowUp")
+    expect(answers.first).to_be_checked()
+    page.keyboard.press("Enter")
+    expect(page).not_to_have_url(re.compile("/setup"))
+    assert (wiki.root / layout.member_list("main")).read_text() == "members = \n"
+
+
 def test_a_wiki_on_localhost_asks_for_its_first_user_too(no_users, page, wiki, monkeypatch):
     # On localhost alone too a wiki without users shows nothing before its
     # first user is set: the first run's form, with nothing to go back to.

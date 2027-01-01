@@ -124,6 +124,13 @@ func (sps *Spaces) MainSpaceNoOnes(text string) (noOnes, there bool, err error) 
 	return true, there, err
 }
 
+// NobodyInMainNow: people's NobodyInMain by the main space's file as it is
+// now and the settings text, for a command, which has no settings in effect
+// after its save: what zonewiki user add says then is how an admin opens it.
+func (sps *Spaces) NobodyInMainNow(text string) bool {
+	return sps.WithSpaceFiles(SettingsOf(text)).NobodyInMain()
+}
+
 // mainUnread: why whom the main space lets in can't be told by s, as its
 // file, or the spaces' files' folder, can't be read; "" where it is read,
 // isn't there or is empty: only then may who runs the wiki be told to

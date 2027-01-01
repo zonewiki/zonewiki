@@ -100,7 +100,7 @@ func startNoteSyncSave(sock string) error {
 		path string
 		form url.Values
 	}{
-		{"/setup", url.Values{"username": {"alice"}, "password": {"correct horse"}, "again": {"correct horse"}}},
+		{"/setup", url.Values{"username": {"alice"}, "password": {"correct horse"}, "again": {"correct horse"}, "for": {"others"}}},
 		{"/api/save/main/index", url.Values{"done": {"1"}, "content": {"# Home\n\nChanged.\n"}}},
 	} {
 		resp, err := client.PostForm("http://localhost"+post.path, post.form)

@@ -289,7 +289,7 @@ func TestAnAdminRouteAsksAgainAsItWrites(t *testing.T) {
 	}
 	s, found := readSource(t), map[string][]string{}
 	for where, at := range s.outside(nil, func(n ast.Node) bool {
-		return s.of(n, "Spaces", "ChangeSettings", "SaveConfig", "MakeLink", "RevokeLink", "NoteRemoved") || s.of(n, "Access", "RevokeGrants", "RevokeGrantsOf", "EndSharesOf") || s.of(n, "Wiki", "BeginRemoval")
+		return s.of(n, "Spaces", "ChangeSettings", "NameWikiFor", "SaveConfig", "SaveConfigFor", "MakeLink", "RevokeLink", "NoteRemoved") || s.of(n, "Access", "RevokeGrants", "RevokeGrantsOf", "EndSharesOf") || s.of(n, "Wiki", "BeginRemoval")
 	}) {
 		if strings.HasPrefix(where, "internal/web/") {
 			found[where] = at

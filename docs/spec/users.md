@@ -318,7 +318,7 @@ With `run.sh` they are `./run.sh user …`, `./run.sh group …` and `./run.sh c
 
 | Command | Does |
 |---------|------|
-| `user add NAME [--mcp-token] [--role ROLE]` | Adds a user, asking for their password twice; `--mcp-token` also makes them an MCP token, shown once; `--role`: `admin`, `editor` (the default) or `viewer`, and the first user is an admin |
+| `user add NAME [--mcp-token] [--role ROLE] [--just-me]` | Adds a user, asking for their password twice; `--mcp-token` also makes them an MCP token, shown once; `--role`: `admin`, `editor` (the default) or `viewer`, and the first user is an admin; `--just-me`: a new wiki's first user, with nobody in the main space (Who a new wiki is for, below) |
 | `user passwd NAME` | A new password, asked twice |
 | `user token NAME [--read]` | A new MCP token, shown once; the old one stops working at once. `--read`: their token that only reads, which replaces only that one |
 | `user role NAME ROLE` | Changes a role |
@@ -2121,7 +2121,10 @@ One function answers whether it is so, `Settings.NobodyInMain` (`go/internal/peo
 It doesn't say that somebody chose it: an import that found the list lost and the last entry taken out leave the same.
 
 **Who a new wiki is for** (`go/internal/spaces/whofor.go`) is an answer the operation that adds the first user can be handed (`NameWikiFor` for the browser, `SaveConfigFor` for a command): `JustMe` writes `members =`, `MeAndOthers` the first list.
-No page or command asks it yet.
+The first-run page asks it (`/setup`, The form in `docs/spec/security.md`), and `zonewiki user add NAME --just-me` gives the first answer.
+The command refuses `--just-me` before it asks for the password, with the reason: for a second user, with a role other than admin, or where the answer can't be kept (`JustMeRefused`); the save asks again.
+It then says "No one is in the main space. To share pages later: Spaces, Add the main space…".
+A plain `user add` of the first user says the same where a `--just-me` or a "Just me" stopped before its user left the list with nobody in it, which it keeps; where the list is lost it says the line to write, as on a wiki that lost its users (`sayFirstUser`).
 It may be asked, and is kept, only where it opens and hides nothing (`WhoForAsked`; `JustMeRefused`, which doesn't ask the last, as a command may not have the server's environment):
 
 - the wiki isn't named and wasn't imported (`.zone/imported`);

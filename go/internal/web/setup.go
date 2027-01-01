@@ -50,10 +50,15 @@ func setupExempt(r *http.Request) bool {
 }
 
 // setupView: the first-run page (setup.html); Refused: why the wiki can't
-// be named here, said in place of the form.
+// be named here, said in place of the form. Asks: the form asks who the wiki
+// is for (spaces.WhoForAsked); For: the answer sent (setupAnswer), kept on a
+// form that comes back; ForError: what is wrong with it, said at the
+// question.
 type setupView struct {
 	view
 	Username, Error, Refused string
+	Asks                     bool
+	For, ForError            string
 }
 
 // setupRoute: GET /setup shows the form, POST /setup names the wiki: its
@@ -65,24 +70,59 @@ func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	v := &setupView{}
 	if r.Method == http.MethodPost {
-		name := strings.ToLower(strings.TrimSpace(r.PostFormValue("username")))
-		password := r.PostFormValue("password")
-		v.Username = name
-		if v.Error = setupFormError(r, name, password); v.Error == "" {
-			if err := sv.wk.Spaces.NamingRefused(); err != nil {
-				v.Error = setupRefusalSaid(err.Error())
-			} else if sv.setLogin(w, r, v, name, password) {
-				return
-			}
+		if sv.setupSent(w, r, v) {
+			return
 		}
 	} else {
 		v.Refused = sv.setupRefused()
 	}
+	v.Asks = v.Refused == "" && sv.wk.Spaces.WhoForAsked() == nil
+	if !v.Asks && v.ForError != "" {
+		v.Error = v.ForError // no question to say it at
+	}
 	status := http.StatusOK
-	if v.Error != "" || v.Refused != "" {
+	if v.Error != "" || v.ForError != "" || v.Refused != "" {
 		status = http.StatusBadRequest
 	}
 	sv.page(w, sv.newReq(r), status, "setup.html", "Set a login", shell{noActions: true}, v)
+}
+
+// setupSent: the form sent: its fields checked, then the wiki named
+// (setLogin); done: the answer is sent, else v says what is wrong.
+func (sv *Server) setupSent(w http.ResponseWriter, r *http.Request, v *setupView) (done bool) {
+	name := strings.ToLower(strings.TrimSpace(r.PostFormValue("username")))
+	password := r.PostFormValue("password")
+	v.Username, v.For = name, r.PostFormValue("for")
+	if v.Error = setupFormError(r, name, password); v.Error != "" {
+		return false
+	}
+	if err := sv.wk.Spaces.NamingRefused(); err != nil {
+		v.Error = setupRefusalSaid(err.Error())
+		return false
+	}
+	answer, known := setupAnswer(v.For)
+	if answer == spaces.NotSaid {
+		why := sv.wk.Spaces.WhoForAsked()
+		if !known || why == nil {
+			v.ForError = "Choose who this wiki is for."
+			return false
+		}
+		oplog.Logf("who the wiki is for isn't asked (/setup): %v", why)
+	}
+	return sv.setLogin(w, r, v, name, password, answer)
+}
+
+// setupAnswer: the form's answer to who the wiki is for, as spaces takes it;
+// known: it is one the form sends, or none. Whether one is needed or can be
+// kept isn't asked here: one sent is always handed on, never dropped.
+func setupAnswer(sent string) (answer spaces.WhoFor, known bool) {
+	switch sent {
+	case "me":
+		return spaces.JustMe, true
+	case "others":
+		return spaces.MeAndOthers, true
+	}
+	return spaces.NotSaid, sent == ""
 }
 
 // setupRefused: why the wiki can't be named in the browser now, "" when it
@@ -137,17 +177,22 @@ func setupFormError(r *http.Request, name, password string) string {
 // (setupErrorSaid). The user must be in effect after, with this password
 // (TookEffect): a reload that took the file first and refused it (the
 // naming), or a host's save over it, leaves none, and the form says why
-// (setupNotInEffect), with no session.
-func (sv *Server) setLogin(w http.ResponseWriter, r *http.Request, v *setupView, name, password string) (done bool) {
+// (setupNotInEffect), with no session. An answer that can't be kept
+// (spaces.AnswerNotKept) is said at once, not tried again: that it isn't
+// kept is logged, and a second try could keep it after all.
+func (sv *Server) setLogin(w http.ResponseWriter, r *http.Request, v *setupView, name, password string, answer spaces.WhoFor) (done bool) {
 	hash := people.HashPassword(password)
 	edit := firstLogin(name, hash)
 	before := sv.wk.Store.SettingsError()
-	err := sv.wk.Spaces.ChangeSettings(name, edit)
+	err := sv.wk.Spaces.NameWikiFor(name, answer, edit)
 	var refused *spaces.SettingsRefused
-	if err != nil && !errors.Is(err, errHasLogin) && !errors.As(err, &refused) {
-		err = sv.wk.Spaces.ChangeSettings(name, firstLoginAgain(err, name, hash, edit))
+	if err != nil && !errors.Is(err, errHasLogin) && !errors.As(err, &refused) && !spaces.AnswerNotKept(err) {
+		err = sv.wk.Spaces.NameWikiFor(name, answer, firstLoginAgain(err, name, hash, edit))
 	}
 	switch {
+	case spaces.AnswerNotKept(err):
+		v.ForError = err.Error() // for whoever is at the form; why is logged
+		return false
 	case errors.Is(err, errHasLogin):
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return true

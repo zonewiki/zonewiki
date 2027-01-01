@@ -582,7 +582,7 @@ Shared, pages and tasks run single tests on SQLite instead (`TestOnSQLite…`, a
 | `tests/test_semantic.py` | search.md | Semantic search through the server with the fake embedder |
 | `tests/test_settings_pages.py` | navigation.md | The menu's Settings and the settings pages' tabs |
 | `tests/test_usage.py` | users.md | Usage: who sees the page, each count through its door, the files in `.zone/usage/` |
-| `tests/test_setup.py` | security.md | The first-run page (`/setup`) |
+| `tests/test_setup.py` | security.md | The first-run page (`/setup`), who a new wiki is for asked there (each condition: `go/internal/web/setupfor_test.go`; `user add --just-me`: `go/userjustme_test.go`) |
 | `tests/test_signup.py` | users.md | Sign-up against `FakeSMTP`, approval |
 | `tests/test_socket.py` | deployment.md | Zonewiki on a Unix socket and one handed over, idle exit |
 | `tests/test_task_app_wiring.py` | rendering.md | Guard (above) |

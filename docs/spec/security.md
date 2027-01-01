@@ -331,6 +331,9 @@ So the gate asks the wiki's state, not the network.
 
 **The form** (`GET`/`POST /setup`, `setup.html`) takes a user name and a password twice (at least 8 characters, `PasswordMin`): the wiki's first user, an admin (as `zonewiki user add`). The naming writes the main space's first list, `everyone:writes, admins:owns`, before the user is in effect (`nameWiki`; The main space's member list in `docs/spec/users.md`).
 
+- Below the password it asks "Who is this wiki for?", **Just me** or **Me and others**, neither chosen, while the wiki is new (`WhoForAsked`; Who a new wiki is for in `docs/spec/users.md`). Just me leaves nobody in the main space. Sent without an answer, or with one it doesn't have, it comes back with "Choose who this wiki is for." (400) and nothing is written.
+  Where it isn't asked the page says nothing of it, and the log says why once the form is sent. An answer sent all the same is handed on, never dropped: one that can't be kept is refused in one sentence for every reason and both answers, not tried again, and no user is added.
+  The problem is said at the question and tied to it (`aria-describedby`), an answer chosen stays on a form that comes back.
 - `setupRoute` decides by the users: once a user is in effect it sends home (302).
 - With a `password`, `mcp-token` or `mcp-read-token` outside a user's section in the file, nobody names the wiki in the browser: a start refuses the line, and where it is written into the file of a running wiki the reload refuses it, the page says so in place of the form, and the form writes nothing (`firstLogin` takes no line out).
 - Where the wiki can't be named (`NamingRefused`: a user's commit in the history, a format that can't be read), the page says so in place of the form, and the form asks again before it writes. A naming refused as it is taken is taken back and the form says so (400).
