@@ -1237,8 +1237,8 @@ Where the connections' file or the share links' can't be read or written the res
 - **An ordinary password change ends the assistants' connections and the share links too while a reset link is open** (Change password, `zonewiki user passwd`, the settings file edited by hand), since the link doesn't tell who changed the password: an open reset link means someone thought the account needed one.
   The assistants connect again; a share link is made anew.
   An open link is not rare: where Zonewiki has mail, anyone can have one mailed to a user with a confirmed address, up to 3 times a day (Forgot your password, below), and it is open for 24 hours.
-- An expired link is no record.
-  So a connection or share link made with the old password in that time stays if the 24 hours of the link end before the new password takes effect, or before Zonewiki starts again: End the connection on Connect an assistant, revoke the share link.
+- An expired or revoked link is no record.
+  So a connection or share link made with the old password in that time stays if the link is revoked or its 24 hours end before the new password takes effect, or before Zonewiki starts again: End the connection on Connect an assistant, revoke the share link.
 
 ### How links are kept
 

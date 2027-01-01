@@ -893,8 +893,8 @@ Not seen, as nothing looked:
 
 - **The host's clock set back** past a link's end, with no start and no change of the links' file since that end: the link opens again until its end comes again.
 - **A right given back after a sweep that failed**, and then a start: the link stays.
-- **A share link made while a reset link's new password was being written**, where ending it afterwards failed, the links' file shut just then: it opens again once the file can be read, until the next change of the settings or start ends it.
-  If the reset link was revoked or ran out meanwhile, nothing ends it but revoking it by hand or its own end date.
+- **A share link made while a reset link's new password was being written**, where ending it afterwards failed (the links' file couldn't be read or written just then): it opens, as soon as the file can be read, until the next change of the settings or start ends it.
+  If the reset link was revoked or ran out before that, the reset no longer ends it: revoke it, or it stays as any other link.
 - **A right taken away and given back by hand**, in `.zone/config` or a space's file, with no request or start in between: the link stays.
 - **A user replaced by hand** while Zonewiki is down, another person under the same name: the old one's links stay open on the new one's right.
   Revoke them, or start once with share links off; `zonewiki user remove` ends them.
@@ -907,7 +907,7 @@ What can't be told is never "no links" to members, nor a page to strangers.
 
 | What fails | Strangers get | Members are told |
 |---|---|---|
-| `.zone/share-links` is damaged or can't be read | 503, whatever the token | that it can't be told whether strangers read the page, nor which links there are; no link can be made; deleting and moving pages is refused |
+| `.zone/share-links` is damaged or can't be read | 503, whatever the token | that it can't be told whether strangers read the page, nor which links there are; no link can be made; deleting and moving pages is refused, and no reset link sets a password |
 | The file isn't there | 404 | nothing: there are no links |
 | The shared folder can't be read | 503 | |
 | One page's text or tags can't be read | 404 for it, and no line in the folder's list | no link can be made to it |
