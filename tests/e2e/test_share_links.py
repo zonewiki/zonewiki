@@ -5,7 +5,7 @@ import base64
 
 from playwright.sync_api import expect
 
-from conftest import PHONE, TOUCH_PHONE, box_of
+from conftest import PHONE, TOUCH_PHONE, box_of, wait_until
 from tests import layout, settings
 from tests.conftest import share_link
 
@@ -125,6 +125,22 @@ def test_a_share_link_is_made_opened_and_revoked(page, new_page, wiki, monkeypat
     expect(copy).to_be_visible()
     revoke.click()
     expect(copy).to_have_count(0)
+
+    # Closed before the answer, the dialog opens again with it.
+    held = []
+    for route, press, answer, shown, links in (
+            ("**/spaces/main/links", make, lambda r: r.abort(), dialog.get_by_role("alert"), 0),
+            ("**/spaces/main/links", make, lambda r: r.continue_(), copy, 1),
+            ("**/revoke", revoke, lambda r: r.abort(), dialog.get_by_role("alert"), 1)):
+        page.route(route, lambda r: held.append(r))
+        press.click()
+        page.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
+        wait_until(page, lambda: held, settled=False)
+        answer(held.pop())
+        expect(shown).to_be_visible()
+        expect(revoke).to_have_count(links)
+        page.unroute(route)
 
 
 def test_a_folder_offers_its_share_link_on_a_phone(new_page, wiki, monkeypatch):
