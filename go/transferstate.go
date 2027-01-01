@@ -420,6 +420,9 @@ type spaceFiles struct {
 	// none there the naming of a wiki not named yet would write its first
 	// list, everyone's. Else none.
 	shut map[string]string
+	// nobody: shut is the archive's own list, which has no entry at all:
+	// nothing is left out, and the report says it as it is.
+	nobody bool
 	// logUnread: why the archive's log of the spaces' changes can't be read;
 	// nil where it is read, or isn't there.
 	logUnread error
@@ -596,14 +599,24 @@ func (f *spaceFiles) readMade(dir, name string, s *wiki.Settings) {
 	}
 	if main && in.NoOnes {
 		f.shut = map[string]string{name: in.Text}
-		f.left = append(f.left, "who is in the main space, as its list in the archive is empty (an export leaves one over 1 MB so) or names no one here: "+
-			"the space is no one's until an admin says who is in it")
+		f.left = append(f.left, mainNamesNoOne(in)...)
+		f.nobody = len(in.Left) == 0
 		return
 	}
 	f.files[name] = in.Text
 	if in.Erased {
 		f.erased[name] = true
 	}
+}
+
+// mainNamesNoOne: what is left out with the main space's list in, which
+// takes in no one: who is in it, where the archive's names somebody, none
+// of them here; nothing where it has no entry (nobody).
+func mainNamesNoOne(in spaces.ImportedFile) []string {
+	if len(in.Left) == 0 {
+		return nil
+	}
+	return []string{"who is in the main space, as its list in the archive names no one here: the space is no one's until an admin says who is in it"}
 }
 
 // refuse: name, a space's file of the archive that can't be read (why)

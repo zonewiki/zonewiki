@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -16,14 +18,50 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/spaces"
+	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
+
+// Where nobody is in the main space and its file says so, the instructions
+// say that the wiki has none yet, and how it gets one; a list that names
+// somebody else, or a file that is a fault, is told as not reached.
+func TestTheInstructionsSayNobodyIsInTheMainSpace(t *testing.T) {
+	const notYet, notReached = "This wiki has no shared main space yet: until an admin adds it on the Spaces page, only the wiki's guide is reached in main/.",
+		"The main space (main/) is not: nothing there is read or written."
+	wk := wikitest.New(t, nil)
+	main := filepath.Join(store.StateDirIn(wk.Store.Cfg.Data), people.SpaceFilesDir, place.MainSpaceFile)
+	if err := os.MkdirAll(filepath.Dir(main), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ name, text, says, not, none string }{
+		{"nobody", "members =\n", notYet, "The main space", "No space of this wiki is reached here, and it has no shared main space yet: only"},
+		{"bob alone", "members = bob:owns\n", notReached, "no shared main space", "No space of this wiki is reached here, the main space neither: only"},
+		{"an empty file", "", notReached, "no shared main space", "No space of this wiki is reached here, the main space neither: only"},
+	} {
+		if err := os.WriteFile(main, []byte(c.text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		wikitest.WithUsers(t, wk, "alice", "bob") // the file taken up
+		tl, alice := toolsFor(wk), access.AsUser("alice")
+		note := tl.GroupsNote(alice)
+		if !strings.Contains(note, "Only these spaces are reached here: ~/alice/home/. "+c.says+" Where a page is kept") || strings.Contains(note, c.not) {
+			t.Errorf("%s: %q", c.name, note)
+		}
+		if !strings.Contains(tl.instructionsWithGuide(alice), note) {
+			t.Errorf("%s: the note isn't in the instructions", c.name)
+		}
+		if got := tl.GroupsNote(access.Less{NoPrivate: true}.Asker("alice")); !strings.Contains(got, c.none) {
+			t.Errorf("%s, no space reached: %q", c.name, got)
+		}
+	}
+}
 
 // An asker that only reads (an assistant's read-only connection) changes
 // nothing: the operations refuse, not only the doors, and it is given no

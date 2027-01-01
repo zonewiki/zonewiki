@@ -113,27 +113,29 @@ func TestTransferUnnamedKeepsMainsBrokenFileClosed(t *testing.T) {
 // without, taken with --users-only too: a list that can be read comes with
 // its entries that name someone here, so a later user is in nothing by a
 // name alone; one that names no one here, or was over 1 MB, arrives
-// empty, which the import says. Naming the wiki leaves each as it is.
+// empty, which the import says, as left out only where the archive's named
+// somebody. Naming the wiki leaves each as it is.
 // Without a file the naming writes the first list, everyone's.
 func TestTransferUnnamedMainsListNeverWider(t *testing.T) {
 	userAddLostSkip(t)
 	hash := people.HashPassword("p")
 	config := "[user alice]\npassword = " + hash + "\nrole = admin\n[user bob]\npassword = " + hash + "\n"
 	main := people.SpaceFileName(place.MainSpaceFile)
-	const closed = "the space is no one's until an admin says who is in it"
+	const closed = "Left out: who is in the main space, as its list in the archive names no one here: the space is no one's until an admin says who is in it"
+	const nobody = "Nobody is in the main space, as in the archive (an export leaves a list over 1 MB so): an admin says who is in it on Spaces."
 	type arrives struct{ file, alice, bob string } // what each may do in the main space: "", reads, writes
 	for name, tc := range map[string]struct {
 		text              string
 		users, without    arrives
-		shut, shutWithout bool
+		shut, shutWithout string // what the import says of a list that takes in no one
 	}{
-		"narrowed":         {"members = admins:owns\n", arrives{"members = admins:owns", "writes", ""}, arrives{"members = admins:owns", "writes", ""}, false, false},
-		"all read":         {"members = everyone:reads\n", arrives{"members = everyone:reads", "reads", "reads"}, arrives{"members = everyone:reads", "reads", "reads"}, false, false},
-		"bob and admins":   {"members = bob:writes, admins:reads\n", arrives{"members = bob:writes, admins:reads", "reads", "writes"}, arrives{"members = admins:reads", "reads", ""}, false, false},
-		"bob alone":        {"members = bob:writes\n", arrives{"members = bob:writes", "", "writes"}, arrives{"members =", "", ""}, false, true},
-		"no one":           {"members =\n", arrives{"members =", "", ""}, arrives{"members =", "", ""}, true, true},
-		"over 1 MB":        {"members = admins:owns\n#" + strings.Repeat("x", 1<<20) + "\n", arrives{"members =", "", ""}, arrives{"members =", "", ""}, true, true},
-		"no file, as ever": {"", arrives{"", "writes", "writes"}, arrives{"", "writes", "writes"}, false, false},
+		"narrowed":         {"members = admins:owns\n", arrives{"members = admins:owns", "writes", ""}, arrives{"members = admins:owns", "writes", ""}, "", ""},
+		"all read":         {"members = everyone:reads\n", arrives{"members = everyone:reads", "reads", "reads"}, arrives{"members = everyone:reads", "reads", "reads"}, "", ""},
+		"bob and admins":   {"members = bob:writes, admins:reads\n", arrives{"members = bob:writes, admins:reads", "reads", "writes"}, arrives{"members = admins:reads", "reads", ""}, "", ""},
+		"bob alone":        {"members = bob:writes\n", arrives{"members = bob:writes", "", "writes"}, arrives{"members =", "", ""}, "", closed},
+		"no one":           {"members =\n", arrives{"members =", "", ""}, arrives{"members =", "", ""}, nobody, nobody},
+		"over 1 MB":        {"members = admins:owns\n#" + strings.Repeat("x", 1<<20) + "\n", arrives{"members =", "", ""}, arrives{"members =", "", ""}, nobody, nobody},
+		"no file, as ever": {"", arrives{"", "writes", "writes"}, arrives{"", "writes", "writes"}, "", ""},
 	} {
 		for _, flags := range [][]string{nil, {"--users-only"}} {
 			for users, want := range map[string]arrives{config: tc.users, "": tc.without} {
@@ -150,9 +152,17 @@ func TestTransferUnnamedMainsListNeverWider(t *testing.T) {
 				if code := importMain(wiki.NewWiki(), append(flags, file), transferSpacesEnv(to), strings.NewReader(""), &out, &errs); code != 0 {
 					t.Fatalf("%s: the import: %d %s", at, code, errs.String())
 				}
-				shut := tc.shut || users == "" && tc.shutWithout
-				if said := strings.Contains(out.String(), closed); said != shut {
-					t.Errorf("%s: said closed: %v, want %v: %s", at, said, shut, out.String())
+				shut := tc.shut
+				if users == "" {
+					shut = tc.shutWithout
+				}
+				for _, words := range []string{closed, nobody} {
+					if said := strings.Contains(out.String(), words); said != (shut == words) {
+						t.Errorf("%s: says %q: %v: %s", at, words, said, out.String())
+					}
+				}
+				if shut == nobody && strings.Contains(out.String(), "Left out: who is in the main space") {
+					t.Errorf("%s: said to be left out: %s", at, out.String())
 				}
 				got, err := os.ReadFile(filepath.Join(to, filepath.FromSlash(main)))
 				if strings.TrimSpace(string(got)) != want.file || (err != nil) != (want.file == "") {
@@ -299,7 +309,8 @@ func TestImportALinkForMainsFile(t *testing.T) {
 }
 
 // A named wiki whose one list, the main space's, is empty: the import says
-// that it is no one's, not that the archive holds no list.
+// that nobody is in it, as in the archive, not that anything was left out
+// or that the archive holds no list.
 func TestImportSaysMainsEmptyListOnce(t *testing.T) {
 	data := transferSpacesWiki(t, nil)
 	files := filepath.Join(data, people.StateDirName, people.SpaceFilesDir)
@@ -313,7 +324,7 @@ func TestImportSaysMainsEmptyListOnce(t *testing.T) {
 	if code := importMain(wiki.NewWiki(), []string{transferSpacesExport(t, data)}, transferSpacesEnv(filepath.Join(t.TempDir(), "w")), strings.NewReader(""), &out, &errs); code != 0 {
 		t.Fatalf("the import: %d %s", code, errs.String())
 	}
-	if got := out.String(); !strings.Contains(got, "the space is no one's until") || strings.Contains(got, "holds no space's member list") {
+	if got := out.String(); strings.Count(got, "Nobody is in the main space, as in the archive") != 1 || strings.Contains(got, "Left out") || strings.Contains(got, "holds no space's member list") {
 		t.Errorf("the import said %s", got)
 	}
 }

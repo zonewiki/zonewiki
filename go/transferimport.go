@@ -408,6 +408,9 @@ func (r *importRun) report(wk *wiki.Wiki) {
 	if n := r.spaces.privateSpaces(); n > 0 {
 		fmt.Fprintf(r.stdout, "Private spaces came along (%s).\n", history.Counted(n, "private space", "private spaces"))
 	}
+	if r.spaces.nobody {
+		fmt.Fprintln(r.stdout, "Nobody is in the main space, as in the archive (an export leaves a list over 1 MB so): an admin says who is in it on Spaces.")
+	}
 	for _, l := range r.spaces.left {
 		fmt.Fprintf(r.stdout, "Left out: %s.\n", l)
 	}

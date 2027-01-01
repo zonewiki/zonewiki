@@ -433,7 +433,7 @@ func (tl *Tools) instructionsWithGuide(user asker.Asker) string {
 // reads it, and that a space only read takes no page or list. It names
 // the spaces the asker reaches (a connection given less, only those, and
 // what it may do there) and no other, and says so where the main space
-// isn't among them. Of many folders it names the first (namesSaid), and
+// isn't among them (mainNotReached). Of many folders it names the first (namesSaid), and
 // the tool that shows the rest. One who reaches the main space and no
 // made space, has no private space beside their own folder, and writes
 // wherever they reach is told the folders alone.
@@ -469,11 +469,25 @@ func (tl *Tools) GroupsNote(user asker.Asker) string {
 		}
 		return places + " " + rule + rolesNote(roles)
 	case len(where) == 0:
-		return "\n\nNo space of this wiki is reached here, the main space neither: only the wiki's guide is read, and nothing can be written."
+		neither, _ := tl.mainNotReached()
+		return "\n\nNo space of this wiki is reached here, " + neither + ": only the wiki's guide is read, and nothing can be written."
 	}
-	return "\n\nOnly these spaces are reached here: " + namesSaid(roles) +
-		". The main space (" + mainAt + ") is not: nothing there is read or written. " +
-		"Where a page is kept is who sees it: " + strings.Join(where, ", ") + ". " + rule + rolesNote(roles)
+	_, nor := tl.mainNotReached()
+	return "\n\nOnly these spaces are reached here: " + namesSaid(roles) + ". " + nor +
+		" Where a page is kept is who sees it: " + strings.Join(where, ", ") + ". " + rule + rolesNote(roles)
+}
+
+// mainNotReached: how GroupsNote says that the main space isn't reached,
+// where no other space is either (neither) and beside those that are (nor):
+// where nobody is in it, that the wiki has no shared one yet, which is no
+// fault of the connection's.
+func (tl *Tools) mainNotReached() (neither, nor string) {
+	mainAt := notYoursWordsOf().main
+	if tl.wk.Store.Settings().NobodyInMain() {
+		return "and it has no shared main space yet",
+			"This wiki has no shared main space yet: until an admin adds it on the Spaces page, only the wiki's guide is reached in " + mainAt + "."
+	}
+	return "the main space neither", "The main space (" + mainAt + ") is not: nothing there is read or written."
 }
 
 // rolesNote: what the user may do in each space reached here (rolesSaid),
