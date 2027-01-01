@@ -525,26 +525,52 @@ func TestShareLinksAreNotSweptWithoutLists(t *testing.T) {
 	}
 }
 
-// A link made beside the loss of its maker's right never stays: made after
-// the settings changed, though asked for before, it is refused; written by
+// A link made beside the loss of its maker's right, or a new password of
+// theirs, never stays: made after the settings changed, though asked for
+// before, it is refused (another's new password refuses nothing); written by
 // one who still might, it is in the file before the sweep looks for it, also
 // where it is the wiki's first.
 func TestAShareLinkMadeBesideASweep(t *testing.T) {
 	t.Parallel()
 	ac, _ := shareWiki(t)
 	had := ac.Settings()
-	ac.sharesMu.Lock()
-	made := make(chan error)
-	go func() {
-		_, _, err := ac.MakeShare(AsUser("bob"), "main/a", false, 7)
-		made <- err
-	}()
-	lost := shareUser(ac, "bob", nil)
-	ac.sharesMu.Unlock()
-	if err := <-made; !errors.Is(err, ErrShareRefused) {
-		t.Errorf("made after the change: %v", err)
+	without := had.WithUsers(map[string]*people.User{"alice": had.Users["alice"]})
+	changed := func(name string) *people.User { return &people.User{Name: name, PasswordHash: "another"} }
+	for name, c := range map[string]struct {
+		letIn *people.Settings // nil: no request
+		whose string
+		now   *people.User
+		want  error
+	}{
+		"removed":                {nil, "bob", nil, ErrShareRefused},
+		"a new password":         {had, "bob", changed("bob"), ErrShareRefused},
+		"no user when let in":    {without, "bob", had.Users["bob"], ErrShareRefused},
+		"another's new password": {had, "alice", changed("alice"), nil},
+		"made outside a request": {nil, "bob", changed("bob"), nil},
+	} {
+		ac.Current.Store(had)
+		ac.sharesMu.Lock()
+		made := make(chan error)
+		go func() {
+			bob := AsUser("bob")
+			if c.letIn != nil {
+				bob.Since = c.letIn
+			}
+			_, _, err := ac.MakeShare(bob, "main/a", false, 7)
+			made <- err
+		}()
+		shareUser(ac, c.whose, c.now)
+		ac.sharesMu.Unlock()
+		if err := <-made; !errors.Is(err, c.want) {
+			t.Errorf("%s: made after the change: %v, want %v", name, err, c.want)
+		}
+	}
+	if _, err := ac.EndAllShares(); err != nil {
+		t.Fatal(err)
 	}
 
+	ac.Current.Store(had)
+	lost := shareUser(ac, "bob", nil)
 	ac.Current.Store(had)
 	shareMade(t, ac, "bob", "main/a", false)
 	path := ac.StatePath("share-links")

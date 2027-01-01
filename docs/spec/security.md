@@ -873,7 +873,7 @@ No cookie is set or read.
 | Its day comes | opens nothing from then on |
 | It is revoked | ends at once |
 | Its maker leaves the space, only reads there, becomes a viewer, is disabled or removed; the space is archived, closed or deleted for good | ends as the change takes effect; the right given back doesn't bring it back |
-| Its maker gets a new password by a reset link, or any while a reset link for them is open | ends, one that is moving too; an ordinary new password leaves it ([A new password](#a-new-password)) |
+| Its maker gets a new password by a reset link, or any while a reset link for them is open | ends, one that is moving too; an ordinary new password leaves it ([A new password](#a-new-password)). A request let in before any new password makes none after it (`MakeShare`) |
 | The page or folder is renamed within its space | follows |
 | The page or folder is deleted, or moved to another space; the page's making is undone | ends; restored, the page has no link |
 | The shared folder moves into one that holds a page, or can't be listed | ends, as strangers would read those pages too |
@@ -894,7 +894,6 @@ Not seen, as nothing looked:
 - **The host's clock set back** past a link's end, with no start and no change of the links' file since that end: the link opens again until its end comes again.
 - **A right given back after a sweep that failed**, and then a start: the link stays.
 - **A right taken away and given back by hand**, in `.zone/config` or a space's file, with no request or start in between: the link stays.
-- **A request let in before a reset's new password** and still running after it (its form sent slowly): a link it makes stays. Revoke it.
 - **A user replaced by hand** while Zonewiki is down, another person under the same name: the old one's links stay open on the new one's right.
   Revoke them, or start once with share links off; `zonewiki user remove` ends them.
 - **A page renamed or deleted by hand** on disk: its link answers 404, and would show a page made later under that name. **Manage…** says that the page isn't there, and an owner or an admin can revoke it there; its maker can't, without the page's menu.

@@ -364,5 +364,6 @@ const (
 	msgShareNoPage     message = "There is no page in %s that a share link could show."
 	msgShareNotThere   message = "No share link shows this: it isn't a page or a folder of a space."
 	msgShareDays       message = "A share link holds for 7, 30 or 90 days."
+	msgShareChanged    message = "No link was made: your account or this space was changed at the same time. Try again."
 	msgShareFull       message = "This space has 50 open share links, the most it may have. Revoke one first."
 )

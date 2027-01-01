@@ -389,6 +389,10 @@ func (pg *Pages) MakeShareOp(ctx context.Context, ph shared.PagesHeld, user acce
 	switch {
 	case errors.Is(err, access.ErrShareDays):
 		return "", made, refusal.Refuse(msgShareDays)
+	case errors.Is(err, access.ErrShareRefused) && pg.MayMakePageIn(user, shareFolderOf(t)):
+		// Not the right: a new password since the request was let in, or a
+		// right given back by now.
+		return "", made, refusal.RefuseAs(refusal.RefusedConflict, msgShareChanged)
 	case errors.Is(err, access.ErrShareRefused): // the right went meanwhile
 		return "", made, pg.shareNotWritten(user, t)
 	case errors.Is(err, access.ErrSharesFull):

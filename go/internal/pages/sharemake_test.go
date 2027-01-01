@@ -142,6 +142,14 @@ func TestWhoMakesAShareLink(t *testing.T) {
 		}
 	}
 	cn.Clock = nil
+	late := access.AsUser("alice") // let in with the password she had before
+	late.Since = cn.Settings().WithUsers(map[string]*people.User{"alice": {Name: "alice", PasswordHash: "before"}})
+	cn.WithPagesLocked(func(ph shared.PagesHeld) {
+		_, _, err := cn.MakeShareOp(t.Context(), ph, late, "main", ShareTarget{"main/p", false}, 7)
+		if got := shareMakeSaid(err); got != "No link was made: your account or this space was changed at the same time. Try again." {
+			t.Errorf("a new password meanwhile: %q", got)
+		}
+	})
 	cn.Cfg.ShareLinks = false
 	if _, err := shareMakeAs(t, cn, "alice", "main", "main/p", 7); shareMakeSaid(err) != "404" {
 		t.Errorf("switched off: %v", err)

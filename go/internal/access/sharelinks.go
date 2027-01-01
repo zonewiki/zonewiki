@@ -116,7 +116,8 @@ var (
 	//
 	//zone:door
 	ErrNoShare = errors.New("no such share link")
-	// ErrShareRefused: who asks may not make a link there, or nothing there
+	// ErrShareRefused: who asks may not make a link there, or has another
+	// password since their request was let in, or nothing there
 	// can be shown by one.
 	ErrShareRefused = errors.New("no share link may be made there by who asks")
 	// ErrShareDays: a link is made for 7, 30 or 90 days, not for those asked.
@@ -248,11 +249,27 @@ func (ac *Access) changeShares(edit func(links []ShareLink) ([]ShareLink, error)
 	return n, nil
 }
 
+// passwordStill: under s, whose users it has, user has the password they had
+// as their request was let in (Asker.Since): the same hash, whose salt makes
+// even the same password set again another. No for who is in only one of the
+// two. An asker of no request, without a Since, has none to compare.
+func passwordStill(s *people.Settings, user Asker) bool {
+	was := since(user)
+	if was == nil {
+		return true
+	}
+	had, has := was.Users[user.Name], s.Users[user.Name]
+	return had != nil && has != nil && had.PasswordHash == has.PasswordHash
+}
+
 // MakeShare: a new link of user's to the page or folder target, for days
 // (7, 30 or 90): its token, to show once, and the link. Whether user writes
 // there, as they ask and as the link's maker, is asked under the links'
 // lock: a right lost meanwhile is seen here, or the link is in the file
-// before the sweep that follows the loss reads it. The caller holds the
+// before the sweep that follows the loss reads it. So is a new password since
+// the request was let in (passwordStill): a reset ends the user's links once
+// more after its password is in effect (UseLink in spaces), under this lock,
+// so a link is refused here or in the file by then. The caller holds the
 // pages' lock and has seen that target is there and may be shown: that is
 // not asked here. Refused: ErrShareDays, ErrShareRefused, ErrSharesFull. No
 // token comes with an error.
@@ -270,7 +287,8 @@ func (ac *Access) MakeShare(user Asker, target string, folder bool, days int) (t
 			may = ac.MayMakePageIn
 		}
 		p, ok := ac.SharePlace(target, folder)
-		if !ok || !may(user, target) || !ac.makerWrites(ac.Settings(), l) {
+		now := ac.Settings()
+		if !ok || !may(user, target) || !ac.makerWrites(now, l) || !passwordStill(now, user) {
 			return nil, ErrShareRefused
 		}
 		open := 0
