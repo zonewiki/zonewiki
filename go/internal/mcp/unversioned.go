@@ -113,15 +113,11 @@ func shownFiles(files []string) string {
 	return shown
 }
 
-// deleted: what delete_page says of a way back. seen: who deletes sees the
-// page's history (SeesPast), else (an admin outside the main space, of the
-// wiki's guide) Deleted Pages doesn't show it to them.
-func (u unversioned) deleted(seen bool) string {
-	switch {
-	case len(u.files) > 0:
+// deleted: what delete_page says of a way back: who may delete a page
+// sees its history (SeesPast).
+func (u unversioned) deleted() string {
+	if len(u.files) > 0 {
 		return " Its text can't be restored: git ignores the page (.gitignore), or it lies in a git repository of its own, so Zonewiki kept no version of that text."
-	case !seen:
-		return " It can be restored from Deleted Pages (the wiki's history) only by who is in the main space."
 	}
 	return " It can be restored from Deleted Pages (the wiki's history)."
 }

@@ -156,7 +156,7 @@ func (sv *Server) frameEditor(rq *shared.Req, a *editAsked, v *editView) error {
 		sv.menuRename(rq, slug, a.q, f.Menu)
 	}
 	if f.Menu.Renamable {
-		f.DeleteDialogHTML = sv.buildDeleteDialog(rq, slug, a.title, facts)
+		f.DeleteDialogHTML = sv.buildDeleteDialog(slug, a.title, facts)
 	}
 	v.pageFrame = f
 	return nil

@@ -857,9 +857,8 @@ func pasteLink(slug, title string) string {
 
 // buildDeleteDialog: the page view's delete confirmation; none for the home
 // page. It promises a way back only where facts, what git says of the page
-// (fileRow's), leave one, and to rq's user only where they see its history
-// (SeesPast: an admin outside the main space doesn't see the guide's).
-func (sv *Server) buildDeleteDialog(rq *shared.Req, slug, title string, facts wiki.ChangeFacts) template.HTML {
+// (fileRow's), leave one: who may delete it sees its history (SeesPast).
+func (sv *Server) buildDeleteDialog(slug, title string, facts wiki.ChangeFacts) template.HTML {
 	if sv.wk.Pages.IsProtected(slug) {
 		return ""
 	}
@@ -867,8 +866,7 @@ func (sv *Server) buildDeleteDialog(rq *shared.Req, slug, title string, facts wi
 		Slug, Title string
 		Git         bool
 		Facts       wiki.ChangeFacts
-		Seen        bool
-	}{slug, title, sv.wk.Store.Cfg.Caps.History, facts, sv.wk.Pages.SeesPast(rq, slug)})
+	}{slug, title, sv.wk.Store.Cfg.Caps.History, facts})
 }
 
 // pageMenuView: the page view's ⋯ menu and the dialogs behind it
