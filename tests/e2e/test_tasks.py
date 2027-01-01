@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 import pytest
 from playwright.sync_api import expect
 
-from conftest import PHONE, TABLET, TOUCH_PHONE, _new_page, add_tab_menu, box_of, card, edit_lines, filter_field, has_icon, line_tick, list_page, make_list, more_menu, open_edit, open_list_settings, open_tab, pick_date, rank, say_yes, settle, sign_in, still, today_tabs, wait_until
+from conftest import PHONE, TABLET, TOUCH_PHONE, _new_page, add_tab_menu, box_of, card, edit_lines, filter_field, has_icon, line_pin, line_tick, list_page, make_list, more_menu, open_edit, open_list_settings, open_tab, pick_date, rank, say_yes, settle, sign_in, still, today_tabs, wait_until
 from editor_driver import END, task_comment, task_notes
 from test_format_bar import hint_scrolls
 from test_layout import large_text_browser  # noqa: F401 (a fixture)
@@ -7731,7 +7731,7 @@ def test_rename_and_delete_list_dialogs(page, wiki):
 
 
 def test_a_pin_is_a_pill_and_no_more(team15b_mate, page, wiki):
-    """Pinned in the sidebar's edit mode, a list has its pill; unpinned there
+    """Pinned in the sidebar's menu, a list has its pill; unticked in edit mode
     it has none. A pin is a pill and no more: it says nothing about where a new task goes. The
     first one keeps the other list's line, so that is pinned too."""
     for name in ("shop", "work"):
@@ -7745,10 +7745,12 @@ def test_a_pin_is_a_pill_and_no_more(team15b_mate, page, wiki):
 
     tasks = page.locator(".sidebar .module-link[data-module=tasks]")
     expect(tasks).to_have_attribute("href", "/tasks?list=shop")   # the view shown, pinned or not
-    # The first change keeps both lines: work unticked, then ticked again, is last.
+    # The first change keeps both lines: work unticked, then pinned again, is last.
     tick("work")
     expect(page.locator('.tasks-place-pinned[data-place="list:work"]')).to_have_count(0)
-    tick("work")
+    line_pin(page, "tasks", "work").click()
+    expect(line_pin(page, "tasks", "work")).to_be_checked()
+    page.keyboard.press("Escape")
     expect(page.locator('.tasks-place-pinned[data-place="list:shop"]')).to_have_count(1)
     expect(tasks).to_have_attribute("href", "/tasks?list=shop")
     page.goto("/tasks?list=work")

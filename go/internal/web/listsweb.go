@@ -723,18 +723,23 @@ func (sv *Server) followListRoute(w http.ResponseWriter, r *http.Request) {
 // A form's goes back to the list; the sidebar's edit mode (drawn=1) gets what
 // the pin changes of the page it is on (pinnedLists). shown: the lists ticked
 // there, each a ref, which the first change pins with it (PinListOp); without
-// them it is those with a line (linedLists).
+// them it is those with a line (linedLists). With view=all it is the line All
+// tasks (1 or 0; PinAllTasksOp), and back to it.
 func (sv *Server) pinListRoute(w http.ResponseWriter, r *http.Request) {
 	if !formRead(w, r) {
 		return
 	}
 	ref := tasksyntax.CleanList(r.PostFormValue("list"))
 	drawn := r.PostFormValue("drawn") != ""
-	pin, shown := r.PostFormValue("pin"), r.PostForm["shown"]
+	pin, shown, back := r.PostFormValue("pin"), r.PostForm["shown"], tasksyntax.ListHref(ref)
 	if len(shown) == 0 {
 		shown = sv.linedLists(r)
 	}
-	if err := sv.wk.Tasks.PinListOp(userOf(r), ref, pin, shown...); err != nil {
+	change := func() error { return sv.wk.Tasks.PinListOp(userOf(r), ref, pin, shown...) }
+	if r.PostFormValue("view") == "all" {
+		back, change = "/tasks", func() error { return sv.wk.Tasks.PinAllTasksOp(userOf(r), pin) }
+	}
+	if err := change(); err != nil {
 		listPinFailed(w, r, err, drawn)
 		return
 	}
@@ -742,7 +747,7 @@ func (sv *Server) pinListRoute(w http.ResponseWriter, r *http.Request) {
 		sv.pinnedLists(w, r)
 		return
 	}
-	http.Redirect(w, r, tasksyntax.ListHref(ref), http.StatusFound)
+	http.Redirect(w, r, back, http.StatusFound)
 }
 
 // listPinFailed answers a change of the pinned lists that wasn't made: to the

@@ -282,7 +282,7 @@ export function showToast(msg, undo, label) {
 // doesn't fit below, or beside the element `beside`, as high as anchor, where
 // there is room; the narrow screens' bottom sheet is pure CSS and ignores
 // the place. ↑/↓ go round its lines, a find field among them and a row of
-// buttons (.task-menu-row) one line, entered at its first, along which →/← go.
+// buttons (.task-menu-row), or a link and its pin (.spaces-menu-row), one line, entered at its first, along which →/← go.
 // Esc closes and returns the focus; tabLeaves: Tab closes too and goes on
 // from there. Returns close(refocus), which calls gone().
 export function openMenu(menu, backdrop, anchor, { at, left = false, beside = null, tabLeaves = false, gone }) {
@@ -295,8 +295,8 @@ export function openMenu(menu, backdrop, anchor, { at, left = false, beside = nu
   menu.style.left = `${aside ? by : Math.max(4, Math.min(at || left ? r.left : r.right - m.width, window.innerWidth - m.width - 4))}px`;
 
   // Those that show: a find field hides some, a phone's menu has its own.
-  const ROW = '.task-menu-row';
-  const cells = row => [...row.querySelectorAll('button')];
+  const ROW = ':is(.task-menu-row, .spaces-menu-row)';
+  const cells = row => [...row.querySelectorAll('a, button')];
   const lines = () => [...menu.querySelectorAll(`input[type="search"], ${ROW}, :is([role="menuitem"], [role="menuitemcheckbox"]):not(${ROW} *)`)]
     .filter(el => el.getClientRects().length);
   const enter = (line, how) => (line?.matches(ROW) ? cells(line)[0] : line)?.focus(how);

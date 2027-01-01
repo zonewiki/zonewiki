@@ -90,14 +90,15 @@
 .lists-more-head { margin: .35rem .6rem .1rem; font-size: var(--text-xs); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .lists-more-filter { margin: .1rem .1rem .3rem; padding: .3rem .5rem; font: inherit; font-size: var(--text-input); }
 /* A list this browser hasn't shown before (someone else made it): "new"
-   beside its name, and a dot on More and the sidebar's last line until it has been seen. */
+   beside its name, and a dot on More and the ⋯ at the sidebar's heading until it has been seen. */
 .lists-more-new {
   margin-left: auto; padding: 0 .4rem; border-radius: var(--radius-round); font-size: var(--text-xs); font-weight: 600;
   color: var(--accent);
 }
-:is(.lists-more-btn, .nav-more).has-new::after {
+:is(.lists-more-btn, .nav-dots).has-new::after {
   content: ""; width: .4rem; height: .4rem; border-radius: 50%; background: var(--accent);
 }
+.nav-dots.has-new::after { position: absolute; top: .2rem; right: .1rem; }
 /* A pinned pill being dragged to another place in the row. */
 .tasks-places[data-reorder] .tasks-place[draggable="true"] { cursor: grab; }
 .tasks-places .tasks-place.is-dragging { opacity: .45; }

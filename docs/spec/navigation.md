@@ -213,13 +213,12 @@ A visitor has Wiki alone; a viewer has Wiki and Tasks, and Spaces when in a made
 The sidebar has, from the top (`sidebar` in `templates/partials/sidebar.html`):
 
 1. **Notes**, alone;
-2. the section **Spaces**: Private and your other private spaces (The Private line), a thin line, the wiki by the main space's title and the made spaces' lines (The Spaces line), last "⋯ 5 more", which opens those without a line (More, and choosing the lines);
-3. the section **Lists**, last, as its lines are the ones that change: what stands above it is in the same place on every view (The Lists section); it ends as Spaces does.
+2. the section **Spaces**: Private and your other private spaces (The Private line), the wiki by the main space's title and the made spaces' lines (The Spaces line);
+3. the section **Lists**, last, as its lines are the ones that change: what stands above it is in the same place on every view (The Lists section).
 
-The headings of both have a ⋯ at the column's right edge, over the right end of the lines, to choose the lines (More, and choosing the lines).
+The headings of both have a ⋯ at the column's right edge, over the right end of the lines, which opens those that aren't pinned (More, and choosing the lines).
 
-The thin line (`.nav-sep`), short and from where the names start, so it isn't taken for a section's, is there only with lines on both sides of it: not for a viewer, who has no private spaces, nor for who sees no Wiki and is in no made space.
-The folded section and the strip don't show it, and a screen reader doesn't read it.
+The folded section and the strip don't show it.
 A public wiki's visitor has the wiki's line alone, in no section.
 The phone's tab bar has two groups by kind, a divider between them: the pages, **Wiki · Spaces · Private**, and your tools, **Tasks · Notes** (`module_tabs` in `templates/partials/modules.html`; `Apart`).
 Private and Notes each carry a lock (`.module-lock` in the line): Private's icon is it (The Private line), Notes has a small one beside its own (tooltip "Notes: only you see it"; `notesLine`).
@@ -231,19 +230,19 @@ Tasks is in neither a shared nor a private group: it shows the shared tasks and 
 **With several, or one beside private ones, each has a line** (`.nav-space`, `nav_spaces` in `templates/partials/modules.html`), called by its title, with its name only where another space you are in has that title, the main space's counting only if you are in it (`MarkLabel`, as its breadcrumb), and going to its home, in the order of their names, so a line keeps its place from one page to the next.
 **Until you choose, up to ten spaces besides the personal and the main one, private and made together, each have a line, over ten (`spacesFew`) at most five private and five made ones** (`linesMost`): of the made ones the space on screen always, then the ones this browser opened last, the rest by name (`shownOf`).
 **You can pin the ones you want, however few they are, or none**: from your first choice on the lines are exactly the pinned ones, in the order you gave them, and after them the one on screen, private and made ones each in their half.
-With none pinned there is no line but the fixed ones and the last, "⋯ 5 more".
+With none pinned there is no line but the fixed ones.
 Which have a line is said in one place, for spaces and lists alike: `withLines` in `go/internal/web/sidebar.go`, given each half of a section (`named`); it says too which are ticked in edit mode.
-**Those without a line are behind the section's last line, and which have one you choose from the ⋯ at the right of the heading** (More, and choosing the lines, below), the private ones first, a thin line, the made ones; from its menu **Manage spaces…** goes to Spaces.
+**Those that aren't pinned are in the menu of the ⋯ at the right of the heading, where you pin them; Edit in it unpins and puts in order** (More, and choosing the lines, below), the private ones first, a thin line, the made ones; from its menu **Manage spaces…** goes to Spaces.
 Neither the wiki nor the default private space is in either: their lines always show.
 A made space is called in both by its title with its name where they differ ("The garden (garden)": `SpaceLabel`; a title is anyone's to give, so two of one title are told apart), a private one as on its line; its lock is read out as Private.
 A tick sends `POST /api/pin-space`, a new order `POST /api/pin-space-order` (`go/internal/web/spacepins.go`), whose answer is the section from the server's own templates (`pinned_lines`).
 The pins are yours alone, a viewer's too, and are kept in your watch file (`pins`, in their order; without it you never chose, `[]` is none chosen; How watching works, below) by the space's folder, so your private `journal` (`~/anna/journal`) and a made space `journal` are two.
-What can be pinned is what edit mode has a row for, so an archived space can't be; every other name is answered alike, whether there is such a space or not.
+What can be pinned is what the menu or edit mode has a row for, so an archived space can't be; every other name is answered alike, whether there is such a space or not.
 A pin of a space you left, or that is closed or archived, shows nowhere; it is kept, and works again when you are back.
 A space deleted for good takes its pins along.
 Where none of your pins is of a space you are in any more, no space has a line: the lines from before your choice don't come back.
-With one made space beside private ones its line can go too (the strip keeps its icon, `data-strip`), and the thin line hides where nothing shared stands under the private ones (`Parted`).
-With one such space, until you choose, there is its line alone, and nothing to choose: the heading's ⋯ has Manage spaces… only.
+With one made space beside private ones its line can go too (the strip keeps its icon, `data-strip`).
+With one such space, until you choose, there is its line alone, and the heading's ⋯ has Edit, to take that away, and Manage spaces….
 The strip has one icon for the made ones, Spaces (`.module-link[data-module="spaces"]`): with one the line itself, with several an icon the strip alone shows, which opens a menu of the made ones, each leading to its home, called as in edit mode, and last **Manage spaces…** (`.spaces-menu` with `data-module="spaces"`, in the same code; without JavaScript the link goes to `/spaces`; tooltip "Your spaces").
 The menus list exactly the made spaces you are in, but the archived ones (`MenuSpaces`): those you only read too, never a closed space (Closed on Spaces lists it to who may reopen it), nor one of others' for an admin outside it (Spaces shows those); a made space's line is always one of theirs.
 An archived space is named by the breadcrumb of its pages alone, on those too.
@@ -252,7 +251,7 @@ How it works: viewing a page of a made space, its home or one of its folders (`/
 Signing out, signing in, and the first request with a session that ended elsewhere (signed out on another browser, run out, its user removed), or with none left at all, a public wiki's too (the browser drops the session cookie after 30 days, these live longer) clear it and `zone-tasks-place` (`forgetRemembered`): both name spaces, which the next person on the browser may not be in.
 The cookie is the browser's word, not the server's: it only orders, and chooses for a line, spaces `MenuSpaces` gives you in that request, so a name in it of a space you left, one ended, one of another user signed in on the same browser, or one that doesn't exist changes nothing in the menu or the lines and is never said back (writing it keeps only names of spaces you see); a cookie with a name no space can have (`SpaceNameOf`), or more than eight, is ignored whole.
 The server orders the menu, so the order is the same without JavaScript.
-**The menu of the spaces without a line opens on a find field ("Find a space…"), the strip's and the phone's menus with more than ten spaces in them** (`spacesFew`; as More on the Tasks page does with lists): typing keeps the spaces whose title or name has what is typed, in any case (**Manage spaces…** stays, the line between the halves goes once one has nothing left), ↓ goes to the first left and ↑ to the last (the field is in the arrows' round, to type again), **Enter** opens the first, Esc closes; the field is empty at each opening, and a long menu scrolls under it.
+**The menus of spaces, the ⋯'s, the strip's and the phone's, open on a find field ("Find a space…") with more than ten spaces in them** (`spacesFew`; as More on the Tasks page does with lists): typing keeps the spaces whose title or name has what is typed, in any case (**Manage spaces…** stays, the line between the halves goes once one has nothing left), ↓ goes to the first left and ↑ to the last (the field is in the arrows' round, to type again), **Enter** opens the first, Esc closes; the field is empty at each opening, and a long menu scrolls under it.
 With several made ones the link itself goes to `/spaces`, the list of your spaces with their member lists (`spacesRoute`, `spaces.html`): what Ctrl+click, **g g**, the phone's tab and a browser without JavaScript get; with one they all go to that space's home, as the line does.
 A page in a space's folder, and Spaces, make it the current module (Groups, which is people, is no module's); the phone's tab bar has the tab too, always under the word Spaces.
 
@@ -268,25 +267,26 @@ The phone's Private tab opens the same menu; without JavaScript both go to `/pri
 
 ### More, and choosing the lines
 
-Going to a space or list and choosing which stand in the sidebar are two things, in two places; both are one template and one script for spaces and lists (`moreMenu` in `go/internal/web/sidebar.go`; `nav_more`, `nav_dots`, `more_menus` in `templates/partials/modules.html`; `js/navedit.js`).
+The ⋯ at the right of a section's heading opens its one menu: the spaces or lists that aren't pinned, then Edit, for the pinned ones.
+Both are one template and one script for spaces and lists (`moreMenu` in `go/internal/web/sidebar.go`; `nav_dots`, `more_menus`, `nav_more` in `templates/partials/modules.html`; `js/navedit.js`).
 
-**To go to one without a line, click the section's last line, "⋯ 5 more"** (`.nav-more`): shaped as the others, but smaller and lighter, the dots where their icons are, the number that of the spaces or lists without a line.
-It isn't there when each has one, nor in a folded section or on the strip.
-It opens a menu of just those (`.spaces-menu` with `data-module="more-spaces"` or `"more-lists"`): a find field, which has the focus, and the names, each a link.
-The menu opens beside the sidebar where there is room (`beside` in `openMenu`, `js/util.js`), else under or over the line, and never past the window's edge.
-↓ and Space open it as Enter does; ↑/↓ go from name to name; Enter in the find field opens the first left; Esc closes and returns the focus.
+**The ⋯** (`.nav-dots`) is in sight, light, while some aren't pinned (`data-left`), its tooltip their number ("5 more lists"); else with a mouse only on the heading's line, with the focus and while its menu is open.
+It isn't there in a folded section, on the strip, or where its menu would be empty; that of Spaces always has **Manage spaces…**.
 
-**To choose the lines, click the ⋯ at the right of the heading, then Edit** (`.nav-dots`; with a mouse it shows on the heading's line, with the focus and while its menu is open, on a touch screen always, lighter).
-The menu opens under the ⋯, right-aligned with it, so it stays within the column.
-The menu of Spaces has **Manage spaces…** too.
-Edit is there from two spaces or lists on, and once you have chosen also with one, so that its line can come back; for who may pin: lists not for a viewer, nor for anyone in sharing mode, where Lists has no ⋯.
+**Its menu has each that isn't pinned, the one on screen too** (`.spaces-menu` with `data-module="more-spaces"` or `"more-lists"`): a click on the name goes there, the pin at the row's end, for who may pin, gives it a line (lists: not a viewer, nor anyone in sharing mode).
+With more than ten (`spacesFew`) a find field stands over them and has the focus; **Edit** and **Manage spaces…** stay in sight under a menu that scrolls.
+The menu opens beside the sidebar where there is room (`beside` in `openMenu`, `js/util.js`), else under or over the ⋯, and never past the window's edge.
+↓ and Space open it as Enter does; ↑/↓ go from row to row, →/← to its pin and back; Enter in the find field opens the first left; Esc closes and returns the focus.
 
-**In edit mode the section's lines give way to a row for each space or list** (`.nav-edit`, `.is-editing` on the section): a find field, **Done**, then the rows, none a link, a tick on those with a line of their own.
-The ticked ones come first, in their order, the others after them by name; of spaces the private ones stand above the thin line, each half in an order of its own.
-Private, Wiki, My tasks, the Inbox and All tasks aren't in it: they always have their line.
-A ticked row is moved by its handle: dragged with the mouse or a finger, or with ↑ and ↓ on it. While something is typed in the find field the handles are gone.
+**A pinned row stays where it is until the menu closes, one unticked in edit mode until Done** (`keepRows`), so no row moves from under the pointer and a slip is undone on the spot.
+
+**In edit mode the section's lines give way to a row for each that is pinned** (`.nav-edit`, `.is-editing` on the section), none a link, each ticked, under **Done**: to untick, and to put in order.
+Of spaces the private ones stand above a thin line, each half in an order of its own; of lists **All tasks** does, a view that can be unticked and not moved (All tasks, in `docs/spec/tasks.md`).
+Private, Wiki, My tasks and the Inbox aren't in it: they always have their line.
+A row is moved by its handle: dragged with the mouse or a finger, or with ↑ and ↓ on it; one ticked again has the place it stands at.
 A row stays in its half, and the sidebar scrolls along at its ends.
 Done stays in sight in a long list.
+Edit is there while something is pinned, or has a line before a choice, for who may pin.
 **Done** and Esc leave edit mode (Esc first lets go of a row being dragged), and so do folding the section, a window in which the names no longer show, and Edit in the other section: one is open at a time.
 The heading's ⋯ isn't there meanwhile.
 While it is open the task keys do nothing, wherever the focus is (`js/taskkeys.js`).
@@ -294,7 +294,7 @@ While it is open the task keys do nothing, wherever the focus is (`js/taskkeys.j
 **Before the first change the lines you have are ticked, and the first change pins them with it**, so no line goes that you didn't untick.
 The page sends the ticked ones along (`shown`), and the server takes them only while you never chose (`PinsBegun` in `go/internal/shared/pins.go`), in the one write that makes the change: of two tabs the second changes what the first saved.
 With the last one unticked none is pinned, and it stays so: no line is left but the fixed ones.
-A list made in the browser keeps the lines the same way (Pins in `docs/spec/tasks.md`); else a space is pinned in edit mode alone, a list there or with **Pinned** in its **List settings…**, a phone's only place for it.
+A list made in the browser keeps the lines the same way (Pins in `docs/spec/tasks.md`); else a space is pinned in the menu alone, a list there or with **Pinned** in its **List settings…**, a phone's only place for it.
 
 **Each change is saved at once and shows on the page without a reload**: its answer is the lines, the number, the menu and the rows as the server draws them for the view the page is on, so an open editor and the view of the tasks last shown stay as they are.
 What was pinned, made or deleted elsewhere shows with the next answer.
@@ -306,7 +306,7 @@ A first change is refused meanwhile: a line that can't be shown would be lost by
 Once you have chosen a change is made: a pin of what can't be read stays.
 Where your watch file can't be read, Spaces says "Your pinned spaces can't be read now" (`PinsUnread` in `go/internal/shared/watchfile.go`), has the lines from before a choice, and no Edit until it can.
 
-**Without JavaScript the last line is a link**, that of spaces to `/spaces` (as the heading's ⋯ of Spaces is; Lists has none), that of lists to `/tasks`, where the row of pills then shows at every width (`@media (scripting: none)`), as its More has every list; the strip's Tasks icon is its link then too.
+**Without JavaScript the ⋯ is a link**, that of spaces to `/spaces`, that of lists to `/tasks`, where the row of pills then shows at every width (`@media (scripting: none)`), as its More has every list; the strip's Tasks icon is its link then too.
 
 ### The Tasks link
 
@@ -332,7 +332,7 @@ Your other lists and all tasks are one click from there, in the task app's **lis
 
 ### The Lists section
 
-**The section Lists has the same lines on every view**: My tasks, the Inbox and All tasks, then the lists that have a line, and last the ⋯ with them all (`tasksLine` in `go/internal/web/sidebar.go`, `lists_rail` in `templates/partials/task_lists.html`; The lists in the sidebar in `docs/spec/tasks.md`), in sharing mode too, but for the Inbox.
+**The section Lists has the same lines on every view**: My tasks, the Inbox and All tasks (unless you unticked it), then the lists that have a line (`tasksLine` in `go/internal/web/sidebar.go`, `lists_rail` in `templates/partials/task_lists.html`; The lists in the sidebar in `docs/spec/tasks.md`), in sharing mode too, but for the Inbox.
 A viewer has no My tasks and no Inbox, and All tasks has the count there; a wiki without lists has All tasks alone, with the count, and no ⋯.
 **Which lists have a line goes by the rule for spaces** (`withLines`): once you have chosen, be it none, the pinned ones and the one on screen; before, all up to ten, over ten five, the one on screen always, then the one this browser showed last, then the first.
 The Tasks link itself (`.module-link[data-module="tasks"]`) is the strip's icon, and what **g t** follows; where the sidebar shows its names these lines stand for it.
@@ -343,7 +343,7 @@ It has exactly what that row and its More have, for a viewer and in sharing mode
 With Ctrl or the middle button, and without JavaScript, the icon is the link to the view shown last; so it is in a wiki without lists, which has nothing to switch to.
 The phone's tab opens no menu: its Tasks page has the row of pills.
 
-How it works: it is the menu of the last line ("⋯ 5 more", `data-module="more-lists"`), which has a row for the lists with a line too (`switchRows`; `.has-line`, hidden there), so a page carries each list's link once more only where it has a line.
+How it works: it is the menu of the heading's ⋯ (`data-module="more-lists"`), which has the pinned lists and the views too (`switchRows`; `.has-line`, hidden there), so a page carries each list's link once more only where it is pinned.
 Opened by the icon (`data-all`) it shows them all.
 A pin or a list made on the page draws it again with the lines.
 Opened by the icon it scrolls to the current row (`toCurrent` in `js/chrome.js`), the focus staying on the find field or the first row.

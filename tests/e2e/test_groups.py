@@ -256,7 +256,7 @@ def test_one_space_in_the_switcher_leads_to_its_home(alice, wiki):
     alice.goto("/page/main/index")
     switch = alice.locator(".module-switch .module-link")
     expect(switch).to_have_text(["Notes", "Private", "Wiki", "dev", "Tasks"])
-    expect(alice.locator(".nav-edit-row")).to_have_count(0)
+    expect(alice.locator(".nav-edit-row")).to_have_count(1)
     switch.nth(3).click()
     alice.wait_for_url(f"**/page/{layout.space("dev", "index")}")
     expect(alice.locator("h1")).to_contain_text("dev")

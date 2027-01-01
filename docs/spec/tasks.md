@@ -2379,7 +2379,7 @@ A private list is its user's.
 | Change its settings | its owners and its space's owners (a private list: its user) | List settings… | `POST /api/tasks/settings` (`{list, set}`) | — |
 | Move it to everyone or a group | who manages a shared list and writes in that group's space | List settings…, Change… beside Who sees it | `POST /tasks/list-for` | `rename_task_list` with a `new_name` that names the space (`recipes/todo`) |
 | Make it shared | a private list's user | List settings…, Make shared… (everyone, or a group of theirs) | `POST /tasks/share-list` | `rename_task_list` with a `new_name` that names the space (`recipes/todo`) |
-| Pin or unpin it, for yourself | whoever sees it and may write tasks | List settings…, Pinned, or the sidebar's edit mode (Pins) | `POST /tasks/pin-list` (`pin`: `1`, `first`, `0`) | — (`create_task_list` pins the list it makes) |
+| Pin or unpin it, for yourself | whoever sees it and may write tasks | List settings…, Pinned, or the sidebar's menu and edit mode (Pins) | `POST /tasks/pin-list` (`pin`: `1`, `first`, `0`) | — (`create_task_list` pins the list it makes) |
 | Show its unassigned tasks in your My tasks (a shared or group's list) | whoever sees it and has My tasks | List settings…, Show its unassigned tasks in My tasks | `POST /tasks/mine-unassigned` (`show`: `1`, `0`) | — |
 | Follow it, for yourself (a shared or group's list) | whoever sees it and may write tasks | List settings…, Follow this list | `POST /tasks/follow-list` (`follow`: `1`, `0`) | `watch_page` with `#name` |
 | Reorder the pins | whoever may write tasks | dragging the pills, or the rows of the sidebar's edit mode | `POST /tasks/pin-order` | — |
@@ -2666,7 +2666,7 @@ From the top:
 **the views**, My tasks, the Inbox and All tasks (no list of their own);
 **the pinned lists** in their order;
 **the list on screen**, where it isn't pinned; and until you have chosen every list, over ten five of them (The Lists section in `docs/spec/navigation.md`), the main space's first;
-**⋯ 5 more**, the menu of the lists without a line (Pins, below).
+The ⋯ of the heading opens the menu of the lists that aren't pinned (Pins, below).
 The current view's line is shaded, and it alone.
 Lines are the sidebar's own;
 the names start in one line with the other lines', with no pin (their place says it), and a list's lock or people after its name (the Inbox, always yours, has none there).
@@ -2675,17 +2675,17 @@ in the text's colour, as the sidebar's other icons (masks in CSS, `.lists-rail-i
 The row of pills has the views' icons alone (a list's pill is its name): The list switcher, above.
 My tasks, the Inbox and the pins carry the pills' counts, kept current with them (`js/chrome.js` refreshes `.lists-rail-place` by `data-place` too), from the counts the wiki keeps (`KeptCountsFor`), so a page reads no task for them while none changed; the other lists none, as under More.
 The lines can't be dragged: their order is changed in edit mode (Pins, below).
-A list new to this browser has "new" beside its name there and in the menu of the last line as under More, and counts as seen once its line, More or that menu has shown it; until then the last line has the dot too.
+A list new to this browser has "new" beside its name there and in the menu of the heading's ⋯ as under More, and counts as seen once its line, More or that menu has shown it; until then the ⋯ has the dot too.
 A sidebar longer than the window scrolls, the current line brought into view, the user button at its end.
 
 ### Pins
 
 **A pin is a shortcut**: the list is a pill of your list switcher, a line of your sidebar and among the first in the strip's menu, and nothing else (`PinnedLists`, `PinListOp`; `POST /tasks/pin-list` with `list` and `pin`: `1`, `first` or `0`, anything else refused).
 It doesn't say what is in My tasks (that is whose a task is), nor where a new task goes (the Inbox, or the list in view).
-You pin and unpin in the sidebar's edit mode (below) or with **Pinned** in the list's **List settings…** (Settings), also on a phone, which has no sidebar: a tick puts the list last (the first with the lists that have a line), an unticked one goes;
+You pin in the menu of the sidebar's ⋯ and unpin in its edit mode (below), or with **Pinned** in the list's **List settings…** (Settings), also on a phone, which has no sidebar: a pin puts the list last (the first with the lists that have a line), an unticked one goes;
 **Pinned** is ticked only for a list you pinned, so until you have chosen it isn't, though the list may have a line; the pills can be dragged (Dragging the pills); `pin=first` puts it first ("Pin list #shop first"), which no menu sends.
-**Edit, from the ⋯ at the right of the heading Lists, has every list you see, to pin and to put in order**, on every page (More, and choosing the lines, in `docs/spec/navigation.md`), for who may pin (not a viewer, nor in sharing mode); the last line, "⋯ 5 more", opens those without a line.
-The lists are called as on their lines ("Recipes / todo"), with their lock or people, the main space's first, then the others by space and name (`listPlaces`, which More takes the unpinned ones from), in edit mode after the pinned ones.
+**The ⋯ at the right of the heading Lists has every list you see that isn't pinned, to go to and to pin, and Edit the pinned ones, to unpin and to put in order**, on every page (More, and choosing the lines, in `docs/spec/navigation.md`), for who may pin (not a viewer, nor in sharing mode, who have the names alone).
+The lists are called as on their lines ("Recipes / todo"), with their lock or people, the main space's first, then the others by space and name (`listPlaces`, which More takes the unpinned ones from).
 A tick sends `POST /tasks/pin-list`, a new order `POST /tasks/pin-order`, with `drawn=1`, the path it is on (`at`) and the view of the tasks shown there (`place`), so a new pin goes last; the answer (`pinnedLists`, `lists_drawn`) is the lines, the menu (the strip's too) and edit mode's rows, and on `/tasks` the row of pills, which `js/listsrow.js` puts in the old ones' places; **Pinned** in the shown list's settings follows.
 It doesn't make a list the view last shown.
 While some of the lists can't be read the section says so ("Some lists can't be read now"), and the lines are drawn without them.
@@ -2697,7 +2697,14 @@ Until you have chosen which are pinned, the lists that have a line in your sideb
 A list an assistant makes for you (`create_task_list`) is pinned, last, once you have a pin, also of a list its connection doesn't see or that is gone.
 While you never chose it isn't, as the assistant doesn't know your sidebar: up to ten lists it has a line anyway; nor where you chose none, so an assistant gives you no line.
 
-**Never chosen and none chosen are two**: a registry without `pinned` is of who never chose, whose sidebar has the lines above; `"pinned": []` of who unpinned the last one, or whose last pinned list was deleted: no list has a line then but the one on screen, and all are under More and behind "⋯ 5 more" (`PinsChosen`).
+**Never chosen and none chosen are two**: a registry without `pinned` is of who never chose, whose sidebar has the lines above; `"pinned": []` of who unpinned the last one, or whose last pinned list was deleted: no list has a line then but the one on screen, and all are under More and in the ⋯'s menu (`PinsChosen`).
+
+#### All tasks
+
+**The line All tasks can go from the sidebar**: unticked in edit mode, it is in the ⋯'s menu, whose pin brings it back (`PinAllTasksOp`, `POST /tasks/pin-list` with `view=all`).
+On its own page it has its line all the same, in the strip's menu and under the phone's More always, and where there is no list it is the only line and stays.
+It is kept in your registry (`"all_hidden": true`, no key while it shows) and is no choice of lists: who never chose still has the lines above.
+A viewer has the line even where the registry says so, from when they could pin: they couldn't get it back; in sharing mode it stays hidden, as that ends.
 Who may not pin, a viewer or anyone in sharing mode, has no Edit to get a line back with: while none of their pins gives a line, their sidebar has the lines of who never chose, whatever the registry says, and nothing is written (`newTasksLine` in `go/internal/web/sidebar.go`).
 
 **Pins are the user's own**: in their registry (`pinned`, in order); one with no private folder has none, and pins nothing (400).
@@ -3125,6 +3132,7 @@ A list's shared set of tabs, `tabs`, is the one part of its entry on lines of it
 | `lists` | The lists, a line each |
 | `pinned` | A user's pins in theirs (Pins); the shared one's from before the wiki was named is read by no one |
 | `mine_unassigned` | The shared lists whose unassigned tasks a user has in their My tasks (Show unassigned in My tasks), spelled, renamed and dropped as pins are |
+| `all_hidden` | `true`: the user took the line All tasks out of their sidebar (All tasks) |
 | `mine` | The settings of My tasks (a user's own) |
 | `all` | The settings of All tasks (the shared one) |
 | `order` | The manual order of My tasks, as task ids (the same owner as `mine`) |

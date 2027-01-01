@@ -283,7 +283,7 @@ A tag sorts tasks; a list holds them.
 A task is in one list and can have any number of tags.
 
 On a computer the lists stand in the sidebar, under **Lists**, on every page: **My tasks**, **Inbox**, **All tasks** and your pinned lists, or all of them while you haven't chosen any and they are few.
-The last line under them, such as **⋯ 5 more**, opens the others, with a field to find one.
+The **⋯** beside **Lists** opens the others, to go to or to pin.
 Where the sidebar is a strip of icons, click its **Tasks** icon: a menu has them all.
 On a phone, the row of pills at the top of the Tasks page has **My tasks**, **Inbox**, your pinned lists, and **More ▾** with every other list and **All tasks**.
 The number beside a list is what is due today or overdue there. What is new for you is behind the **bell** in the sidebar ([News about your tasks](#news-about-your-tasks)).
@@ -357,7 +357,7 @@ On a wide screen, click the **⋯** at the right of **Lists** in the sidebar and
 Or open the list, choose **List settings…** in its ⋯ menu and tick **Pinned**: on a phone, which has no sidebar, that is the place.
 Your first pin keeps the lists that have a line in the sidebar: they are pinned with it.
 With the last one unpinned no list has a line.
-Pins are your own: a list you make is pinned for you (one an assistant makes, while you have any pinned), and a list someone else made is under **More**, or behind the last line in the sidebar, until you pin it.
+Pins are your own: a list you make is pinned for you (one an assistant makes, while you have any pinned), and a list someone else made is under **More**, or in the **⋯** menu beside **Lists** in the sidebar, until you pin it.
 
 **List settings…**, first in the ⋯ menu, has what belongs to the list and, under **Only for you**, what is your own choice about it.
 Under **The list**, for the list's owners (who made it) and the owners of its space (in the main space at first the admins), are its name (**Rename…**), who sees it (**Change…**), and how it behaves for everyone who looks at it:

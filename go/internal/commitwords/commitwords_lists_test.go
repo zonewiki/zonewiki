@@ -88,6 +88,8 @@ func TestOtherSubjectsAreSpelledAsBefore(t *testing.T) {
 		"Re-point links and pins to a moved list":                       MovedListPointed.Say(),
 		"Pin a new list":                                                NewListPinned.Say(),
 		"Unpin a deleted list":                                          DeletedListUnpinned.Say(),
+		"Show All tasks in the sidebar":                                 AllTasksShown.Say(),
+		"Hide All tasks from the sidebar":                               AllTasksHidden.Say(),
 		"Add the example pages":                                         ExamplesAdded.Say(),
 		"Note the format of the wiki's files":                           FormatNoted.Say(),
 		"Move the users' and the groups' folders into spaces/":          FoldersMoved.Say(),

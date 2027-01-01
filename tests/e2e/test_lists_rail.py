@@ -11,7 +11,7 @@ from datetime import date
 import pytest
 from playwright.sync_api import expect
 
-from conftest import PHONE, TABLET, box_of, drag_line, edit_lines, line_tick, lines_ticked, list_page, make_list, open_list_settings, settle, sign_in, still
+from conftest import PHONE, TABLET, box_of, drag_line, edit_lines, line_pin, line_tick, lines_ticked, list_page, make_list, open_list_settings, settle, sign_in, still
 from editor_driver import page_editor
 from tests import layout, settings
 from tests.conftest import own_tasks_file
@@ -218,11 +218,8 @@ def test_the_strips_many_lists_have_a_find_field_and_marks(new_page, wiki, monke
     page.keyboard.press("b")
     more_lists(page).click()
     expect(menu).to_have_accessible_name("More lists")
-    expect(rows).to_have_text(["fresh", *(f"list{i}" for i in range(1, 8))])
-    find.fill("list0")                                     # has a line
-    find.press("Enter")
-    page.wait_for_timeout(300)
-    assert page.url.endswith("/notes")
+    expect(rows).to_have_text(["fresh", *(f"list{i}" for i in range(1, 8)), "Edit"])
+    expect(find).to_be_hidden()                            # those left are few
     assert page.request.post("/spaces", form={"for": "me", "name": "shelf", "title": "Shelf"}).ok
     unread = wiki.root / layout.lists_file(f"~/{settings.TEST_USER}/shelf")
     unread.parent.mkdir(parents=True, exist_ok=True)
@@ -341,44 +338,44 @@ def test_a_lists_lock_stands_after_its_name(new_page, wiki, monkeypatch):
 
 
 def test_edit_mode_chooses_the_lines_and_their_order(new_page, wiki):
-    """Beside the heading, Edit puts a row for each list in the place of the
-    lines, those with a line ticked: the first change keeps them. The ticked ones
-    are dragged by a handle, or moved with the arrows; Done and Esc leave."""
+    """Beside the heading, Edit puts a row for each list with a line in its
+    place, ticked: the first change keeps them. They are dragged by a handle, or
+    moved with the arrows; one unticked stays where it is, to be ticked again,
+    until Done or Esc leaves."""
     page = new_page(viewport=BIG)
     for name in ("a", "b", "c", "d"):
         make_list(page, name)
     page.goto("/tasks")
     file = own_tasks_file(wiki.root, "lists.json")
     pinned = lambda: json.loads(file.read_text()).get("pinned", []) if file.exists() else []  # noqa: E731
-    dots, more = page.locator(".nav-dots[data-of=edit-lists]"), more_lists(page)
+    dots = more_lists(page)
     expect(page.locator(".lists-rail [draggable=true]")).to_have_count(0)
     clear = "el => getComputedStyle(el).color === 'rgba(0, 0, 0, 0)'"
     page.mouse.move(800, 400)
     assert dots.evaluate(clear)
-    # Each heading's ⋯ ends where the lines do, and so does its menu.
+    # Each heading's ⋯ ends where the lines do, its menu opens beside the sidebar.
     line = box_of(rail_names(page).first.locator("xpath=ancestor::a"))
     for of in ("spaces", "lists"):
-        there = page.locator(f".nav-dots[data-of=edit-{of}]")
+        there = page.locator(f".nav-dots[data-of=more-{of}]")
         there.click()
-        for what in (there, page.locator(f".spaces-menu[data-module=edit-{of}]")):
-            at = box_of(what)
-            assert at["x"] >= line["x"] and abs(at["x"] + at["width"] - line["x"] - line["width"]) <= 1, (of, at, line)
+        at, menu, side = box_of(there), box_of(page.locator(f".spaces-menu[data-module=more-{of}]")), box_of(page.locator(".sidebar"))
+        assert abs(at["x"] + at["width"] - line["x"] - line["width"]) <= 1 and menu["x"] >= side["x"] + side["width"], (of, at, line, menu)
         page.keyboard.press("Escape")
     box = edit_lines(page, "tasks")
-    find = box.get_by_role("searchbox")
-    expect(find).to_be_focused()
+    expect(line_tick(box, "All tasks")).to_be_focused()
     expect(page.locator(".lists-rail")).to_be_hidden()
-    expect(more).to_be_hidden()
     expect(dots).to_be_hidden()
     expect(box.get_by_role("link")).to_have_count(0)
     assert lines_ticked(box) == ["a", "b", "c", "d"] and pinned() == []
     with page.expect_response("**/tasks/pin-list"):
         line_tick(box, "b").click()
-    expect(box.locator(".nav-edit-row")).to_have_text(["a", "c", "d", "b"])
+    expect(box.locator(".nav-edit-row:not([data-fixed])")).to_have_text(["a", "b", "c", "d"])
     assert lines_ticked(box) == pinned() == ["a", "c", "d"]
     line_tick(box, "b").press("Space")
     expect(box.locator(".nav-edit-handle")).to_have_count(4)
     expect(line_tick(box, "b")).to_be_focused()
+    settle(page)
+    assert lines_ticked(box) == pinned() == ["a", "b", "c", "d"]           # where it was, not last
     with page.expect_response("**/tasks/pin-order"):
         drag_line(box, "b", "a")
     assert lines_ticked(box) == pinned() == ["b", "a", "c", "d"]
@@ -397,9 +394,7 @@ def test_edit_mode_chooses_the_lines_and_their_order(new_page, wiki):
         settle(page)
         expect(handle).to_be_focused()
         assert lines_ticked(box) == pinned() == now
-    find.fill("c")
-    expect(box.locator(".nav-edit-row:visible")).to_have_text(["c"])
-    expect(box.locator(".nav-edit-handle:visible")).to_have_count(0)
+    line_tick(box, "a").focus()
     page.keyboard.press("ArrowDown")
     expect(line_tick(box, "c")).to_be_focused()
     with page.expect_response("**/tasks/pin-list"):
@@ -409,11 +404,13 @@ def test_edit_mode_chooses_the_lines_and_their_order(new_page, wiki):
     expect(dots).to_be_focused()
     assert not dots.evaluate(clear)
     expect(rail_names(page)).to_have_text(["My tasks", "Inbox", "All tasks", "b", "d", "a"])
-    expect(more).to_have_text("1 more")
-    # Folded, neither ⋯ is there, and edit mode is over.
+    page.mouse.move(800, 400)
+    expect(dots).to_have_attribute("title", "1 more list")
+    # Folded, the ⋯ isn't there, and edit mode is over.
     box = edit_lines(page, "tasks")
+    expect(box.locator(".nav-edit-row:not([data-fixed])")).to_have_text(["b", "d", "a"])
     page.get_by_role("button", name="Lists", exact=True).click()
-    for gone in (box, dots, more):
+    for gone in (box, dots):
         expect(gone).to_be_hidden()
     page.get_by_role("button", name="Lists", exact=True).click()
     expect(rail_names(page).last).to_be_visible()
@@ -433,7 +430,7 @@ def _pins(page, copy):
 def test_a_list_is_pinned_in_its_settings(new_page, wiki, size, copy):
     """Pinned, in List settings: a phone has no sidebar to pin in. The first pin
     keeps the lines there are, the private list's too; the lines and the pills
-    are right after the save, and the box after a tick in edit mode."""
+    are right after the save, and the box after a pin in the menu."""
     page = new_page(viewport=size)
     for name, private in (("shed", False), ("shop", False), ("shop", True)):
         make_list(page, name, private=private)
@@ -454,11 +451,10 @@ def test_a_list_is_pinned_in_its_settings(new_page, wiki, size, copy):
     save("shop", False)
     assert _pins(page, copy) == ["shed", "private/shop"]
     if size == BIG:
-        box = edit_lines(page, "tasks")
         with page.expect_response("**/tasks/pin-list"):
-            line_tick(box, "shop").click()
+            line_pin(page, "tasks", "shop").click()
         settle(page)
-        box.get_by_role("button", name="Done").click()
+        page.keyboard.press("Escape")
         expect(open_list_settings(page).get_by_label("Pinned")).to_be_checked()
 
 
@@ -512,14 +508,13 @@ def test_changes_of_the_pins_are_saved_one_at_a_time(new_page, wiki):
     drawn only once none waits: no older one undoes what shows, nor takes a row
     from the hand. A refused one gives back what is kept."""
     page = new_page(viewport={"width": 1280, "height": 900})
-    for name in ("a", "b", "c"):
+    for name in ("a", "b", "c", "d"):
         make_list(page, name, pin=True)
-    make_list(page, "d")
     page.goto("/tasks")
     held = []
     page.route(re.compile("/tasks/pin-(order|list)$"), lambda route: held.append(route))
     box = edit_lines(page, "tasks")
-    shown = lambda: box.locator(".nav-edit-row").all_inner_texts()  # noqa: E731
+    shown = lambda: box.locator(".nav-edit-row:not([data-fixed])").all_inner_texts()  # noqa: E731
 
     def answer(n, how=lambda route: route.continue_()):
         page.wait_for_timeout(300)
@@ -539,15 +534,19 @@ def test_changes_of_the_pins_are_saved_one_at_a_time(new_page, wiki):
     assert shown() == ["a", "b", "c", "d"]
     page.mouse.up()
     answer(4, lambda route: route.fulfill(status=500))
-    expect(box.locator(".nav-edit-row")).to_have_text(["b", "c", "a", "d"])
-    assert lines_ticked(box) == ["b", "c", "a", "d"]
+    expect(box.locator(".nav-edit-row:not([data-fixed])")).to_have_text(["b", "c", "d", "a"])   # d under c, as in the hand
+    assert lines_ticked(box) == ["b", "c", "a"]
+    line_tick(box, "d").click()                                             # the tick, then its place
+    answer(5)
+    answer(6)
+    expect(box.locator(".nav-edit-handle")).to_have_count(4)
     # A list made on the page while an order is on its way.
     drag_line(box, "d", "b", held=True)
     made = page.request.post("/api/tasks/lists", data={"name": "e"}).json()
     page.evaluate("list => document.dispatchEvent(new CustomEvent('zone:list-made', { detail: list }))", made)
-    answer(5)
-    answer(6)
-    expect(box.locator(".nav-edit-row")).to_have_text(["d", "b", "c", "a", "e"])
+    answer(7)
+    answer(8)
+    expect(box.locator(".nav-edit-row:not([data-fixed])")).to_have_text(["d", "b", "c", "a", "e"])
     page.reload()
     assert _pins(page, ROW) == _pins(page, LINES) == ["d", "b", "c", "a", "e"]
 
@@ -556,18 +555,17 @@ MORE = '.spaces-menu[data-module="more-lists"]'
 
 
 def more_lists(page):
-    return page.locator(".nav-more[data-of=more-lists]")
+    return page.locator(".nav-dots[data-of=more-lists]")
 
 
 def test_the_first_lists_made_on_a_page_bring_edit(new_page, wiki):
     """On a page and on the Tasks page, whose row comes too: the first is pinned, so there is something to choose."""
     page = new_page(viewport={"width": 1280, "height": 800})
     page.goto("/notes")
-    dots = page.locator(".nav-dots[data-of=edit-lists]")
+    dots = more_lists(page)
     for path, name, names in (("/notes", "shop", ["shop"]), ("/tasks", "attic", ["shop", "attic"])):
         page.goto(path)
         expect(dots).to_be_visible(visible=name == "attic")
-        expect(more_lists(page)).to_be_hidden()
         new_here(page, name)
         expect(rail_names(page)).to_have_text(["My tasks", "Inbox", "All tasks", *names])
         expect(page.locator(".tasks-places-group > a.tasks-place-pinned")).to_have_count(len(names) if path == "/tasks" else 0)
@@ -616,13 +614,13 @@ def test_a_tick_is_drawn_by_its_answer(new_page, wiki):
     assert page.request.post("/api/tasks/lists", data={"name": "attic"}).ok
     row("shop").click()
     expect(row("shed")).not_to_be_checked()
-    expect(box.locator(".nav-edit-row")).to_have_text(["Private / shop", "work", "attic", "shed", "shop"])
+    expect(box.locator(".nav-edit-row:not([data-fixed])")).to_have_text(["shed", "shop", "work", "Private / shop", "attic"])
     assert page.request.post("/tasks/delete-list", form={"list": "attic"}, max_redirects=0).status == 302
     row("attic").click()
     expect(page.get_by_text("There is no such list among yours.", exact=True)).to_be_visible()
     expect(row("attic")).to_be_checked()                    # as it was: a list one makes is pinned
     row("shop").click()
-    expect(row("attic")).to_have_count(0)
+    expect(row("attic")).not_to_be_checked()                # gone with Done
     # Sharing mode turned on elsewhere: this one is saved, and the answer has nothing to choose.
     page.get_by_text("There is no such list among yours.").wait_for(state="detached")
     page.context.add_cookies([{"name": "zone-sharing", "value": "1", "url": page.url}])
@@ -631,31 +629,39 @@ def test_a_tick_is_drawn_by_its_answer(new_page, wiki):
     assert page.locator(".raw-toast").all_inner_texts() == []
     page.context.clear_cookies(name="zone-sharing")
     page.reload()
-    expect(rail_names(page)).to_have_text([*views, "Private / shop", "work", "shop", "shed"])
+    expect(rail_names(page)).to_have_text([*views, "shed", "shop", "work", "Private / shop"])
     page.goto("/notes")                                     # not the list pinned last
     expect(page.locator('.sidebar .module-link[data-module="tasks"]')).to_have_attribute("href", "/tasks?list=work")
 
 
-def test_the_last_line_opens_the_others(new_page, wiki):
-    """Those without a line, each a link and nothing else, beside the sidebar."""
+def test_the_menu_has_the_lists_that_arent_pinned(new_page, wiki):
+    """The heading's ⋯ opens them beside the sidebar, each a link and a pin, the
+    one on screen too, then Edit; with many a field finds one."""
     page = new_page(viewport={"width": 1280, "height": 600})
     make_list(page, "shop", pin=True)
     for name in ("work", "garden", "workshop"):
         make_list(page, name)
     page.goto("/tasks?list=garden")
     menu, more = page.locator(MORE), more_lists(page)
-    expect(more).to_have_text("2 more")
-    expect(more).to_have_accessible_name("2 more lists")
+    expect(more).to_have_attribute("title", "3 more lists")
+    expect(more).to_have_accessible_name("Lists: 3 more")
+    page.mouse.move(800, 400)
+    assert more.evaluate("el => getComputedStyle(el).color") != "rgba(0, 0, 0, 0)"   # in sight without the pointer
     more.click()
-    expect(menu.get_by_role("menuitem")).to_have_text(["work", "workshop"])
-    expect(menu.get_by_role("button")).to_have_count(0)
+    expect(menu.get_by_role("menuitem")).to_have_text(["garden", "work", "workshop", "Edit"])
+    expect(menu.get_by_role("menuitem", name="garden")).to_have_attribute("aria-current", "page")
+    expect(menu.get_by_role("searchbox")).to_have_count(0)
     side, m = box_of(page.locator(".sidebar")), box_of(menu)
     assert m["x"] >= side["x"] + side["width"] and m["y"] >= 0 and m["y"] + m["height"] <= 600
     page.keyboard.press("Escape")
     expect(more).to_be_focused()
-    page.keyboard.press("Enter")
+    for i in range(8):
+        make_list(page, f"shed{i}")
+    page.reload()
+    more.click()
+    expect(menu.get_by_role("menuitem", name="Edit")).to_be_in_viewport(ratio=1)
     menu.get_by_role("searchbox").fill("#shop")
-    expect(menu.locator('[role="menuitem"]:visible')).to_have_text(["workshop"])
+    expect(menu.locator('[role="menuitem"]:visible')).to_have_text(["workshop", "Edit"])
     # With Ctrl it is a link like any: the browser's to open (headless, it now and then opens no tab, for no link).
     page.evaluate("addEventListener('click', e => { window.left = !e.defaultPrevented && e.target.closest('a').search; e.preventDefault(); }, { once: true })")
     menu.get_by_role("menuitem", name="workshop").click(modifiers=["ControlOrMeta"])
@@ -665,6 +671,89 @@ def test_the_last_line_opens_the_others(new_page, wiki):
     menu.get_by_role("searchbox").fill("work")
     menu.get_by_role("searchbox").press("Enter")
     page.wait_for_url(re.compile(r"/tasks\?list=work$"))
+    # In a low window it scrolls: the row the arrows go to is never behind Edit or the field.
+    page.set_viewport_size({"width": 1280, "height": 300})
+    more.click()
+    for key in ["ArrowDown"] * 12 + ["ArrowUp"] * 12:
+        page.keyboard.press(key)
+        assert page.evaluate("(el => { const b = el.getBoundingClientRect(), at = y => el.contains(document.elementFromPoint(b.left + 20, y));"
+                             " return at(b.top + 3) && at(b.bottom - 3); })(document.activeElement)"), page.evaluate("document.activeElement.textContent")
+    # Ten left once one is pinned: the field goes with the menu, not from under the pointer.
+    line_pin(page, "tasks", "shed0").click()
+    expect(line_pin(page, "tasks", "shed0")).to_be_checked()
+    expect(rail_names(page).filter(has_text="shed0")).to_have_count(1)
+    expect(menu.get_by_role("searchbox")).to_be_visible()
+    page.keyboard.press("Escape")
+    more.click()
+    expect(menu.get_by_role("menuitem", name="shed1")).to_be_visible()
+    expect(menu.get_by_role("searchbox")).to_have_count(0)
+
+
+def test_a_list_is_pinned_in_the_menu(new_page, wiki):
+    """A pin gives its list a line at once; its row stays in its place, to take
+    that back, until the menu closes. A refused one is unpinned again, in edit
+    mode too, where its row was just unticked."""
+    page = new_page(viewport=BIG)
+    for name in ("d", "a", "b", "c"):
+        make_list(page, name, pin=name == "d")
+    page.goto("/notes")
+    menu, pin = page.locator(MORE), lambda name: line_pin(page, "tasks", name)
+    names, views = menu.locator(".spaces-menu-row > a"), ["My tasks", "Inbox", "All tasks"]
+    for name, lines in (("b", ["d", "b"]), ("a", ["d", "b", "a"])):
+        pin(name).click()
+        expect(rail_names(page)).to_have_text([*views, *lines])
+        expect(names).to_have_text(["a", "b", "c"])
+        expect(pin(name)).to_be_checked()
+        expect(pin(name)).to_be_focused()
+    page.keyboard.press("Space")
+    expect(rail_names(page)).to_have_text([*views, "d", "b"])
+    expect(pin("a")).not_to_be_checked()
+    page.route("**/tasks/pin-list", lambda r: r.fulfill(status=507, json={"error": "No room."}), times=1)
+    pin("c").click()
+    expect(page.get_by_text("No room.", exact=True)).to_be_visible()
+    expect(pin("c")).not_to_be_checked()
+    expect(pin("b")).to_be_checked()
+    page.keyboard.press("Escape")
+    more_lists(page).click()
+    expect(names).to_have_text(["a", "c"])
+    page.reload()
+    expect(rail_names(page)).to_have_text([*views, "d", "b"])
+    box = edit_lines(page, "tasks")
+    line_tick(box, "b").click()
+    expect(rail_names(page)).to_have_text([*views, "d"])
+    page.route("**/tasks/pin-list", lambda r: r.fulfill(status=507, json={"error": "No room."}), times=1)
+    line_tick(box, "b").click()
+    expect(page.get_by_text("No room.", exact=True)).to_be_visible()
+    expect(line_tick(box, "b")).not_to_be_checked()
+
+
+def test_all_tasks_can_be_hidden(new_page, wiki):
+    """Unticked in edit mode, All tasks has no line but on its own page; it is in
+    the menu then, whose pin brings it back, and always in the strip's. It can't
+    be moved, and chooses no lists."""
+    page = new_page(viewport=BIG)
+    for name in ("a", "b"):
+        make_list(page, name)
+    page.goto("/notes")
+    box = edit_lines(page, "tasks")
+    expect(box.locator(".nav-edit-row")).to_have_text(["All tasks", "a", "b"])
+    expect(box.locator(".nav-edit-handle")).to_have_count(2)
+    line_tick(box, "All tasks").click()
+    expect(rail_names(page)).to_have_text(["My tasks", "Inbox", "a", "b"])
+    expect(line_tick(box, "All tasks")).not_to_be_checked()
+    page.keyboard.press("Escape")
+    assert "pinned" not in json.loads(own_tasks_file(wiki.root, "lists.json").read_text())
+    page.goto("/tasks")
+    expect(rail_names(page)).to_have_text(["My tasks", "Inbox", "All tasks", "a", "b"])
+    page.goto("/notes")
+    page.keyboard.press("b")
+    page.locator('.sidebar .module-link[data-module="tasks"]').click()
+    expect(page.locator(MORE).get_by_role("menuitem")).to_have_text(["My tasks", "Inbox", "a", "b", "All tasks"])
+    expect(page.locator(MORE).get_by_role("menuitemcheckbox")).to_have_count(0)
+    page.keyboard.press("Escape")
+    page.keyboard.press("b")
+    line_pin(page, "tasks", "All tasks").click()
+    expect(rail_names(page)).to_have_text(["My tasks", "Inbox", "All tasks", "a", "b"])
 
 
 def test_a_pin_leaves_what_is_typed_in_the_editor(new_page, wiki):
@@ -692,7 +781,7 @@ def test_a_new_list_is_marked_until_its_line_has_shown(new_page, wiki):
     expect(page.locator(".lists-more-new")).to_have_count(0)                # a first visit knows them all
     make_list(page, "garden")
     mark = page.locator('.lists-rail [data-place="list:garden"] .lists-more-new')
-    dots = page.locator(".lists-more-btn.has-new, .nav-more.has-new")
+    dots = page.locator(".lists-more-btn.has-new, .nav-dots.has-new")
     page.goto("/tasks")
     expect(mark).to_have_text("new")
     expect(dots).to_have_count(0)
@@ -735,28 +824,29 @@ def test_the_sidebar_has_its_keys_with_a_task_selected(new_page, wiki, over):
     menu, more = page.locator(MORE), more_lists(page)
     more.focus()
     page.keyboard.press("Enter")
-    page.keyboard.press("ArrowDown")                        # a name: the task's keys do nothing
-    expect(menu.get_by_role("menuitem", name="list0")).to_be_focused()
+    expect(menu.get_by_role("menuitem", name="list0")).to_be_focused()      # the task's keys do nothing
     page.keyboard.press("i")
+    page.keyboard.press("ArrowRight")
+    expect(line_pin(page, "tasks", "list0")).to_be_focused()
+    page.keyboard.press("i")
+    page.keyboard.press("ArrowLeft")
     page.keyboard.press("Space")
     page.keyboard.press("Escape")                           # the menu's first
     expect(menu).to_be_hidden()
     expect(page.locator(".sidebar.over")).to_have_count(int(over))
-    dots = page.locator(".nav-dots[data-of=edit-lists]")
-    dots.focus()
-    page.keyboard.press("Enter")                            # the heading's menu
+    page.keyboard.press("Enter")
+    page.keyboard.press("ArrowUp")                          # the last
     expect(page.get_by_role("menuitem", name="Edit")).to_be_focused()
     page.keyboard.press("i")
     page.keyboard.press("Enter")
     box = page.locator('.nav-section[data-section="tasks"] .nav-edit')
-    expect(box.get_by_role("searchbox")).to_be_focused()
+    expect(line_tick(box, "All tasks")).to_be_focused()
     page.keyboard.press("ArrowDown")                        # a tick
     expect(line_tick(box, "list1")).to_be_focused()
     page.keyboard.press("i")
     page.keyboard.press("Enter")
-    page.keyboard.press("ArrowDown")
     page.keyboard.press("Space")
-    expect(line_tick(box, "list0")).to_be_checked()
+    expect(line_tick(box, "list1")).not_to_be_checked()
     page.evaluate("document.activeElement.blur()")          # nor with the focus on nothing
     page.keyboard.press("i")
     page.keyboard.press("Space")
@@ -782,6 +872,7 @@ def test_the_sidebar_has_its_keys_with_a_task_selected(new_page, wiki, over):
         page.locator(".sidebar-toggle").click()
     more.focus()
     page.keyboard.press("Enter")
+    page.keyboard.press("ArrowDown")
     page.keyboard.press("ArrowDown")
     page.keyboard.press("Enter")
     page.wait_for_url(re.compile(r"/tasks\?list=list2$"))
@@ -809,6 +900,7 @@ def test_a_long_sidebar_scrolls_to_the_current_list_and_the_account(new_page, wi
     expect(line_tick(box, "list-10")).not_to_be_checked()
     settle(page)
     assert side.evaluate("el => el.scrollTop") == before
+    box.get_by_role("button", name="Move list-11: arrow up or down").scroll_into_view_if_needed()
     at, touch = box_of(box.get_by_role("button", name="Move list-11: arrow up or down")), page.context.new_cdp_session(page)
     x, y = at["x"] + at["width"] / 2, at["y"] + at["height"] / 2
     finger = lambda kind, *at: touch.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": x, "y": y} for y in at]})  # noqa: E731
@@ -816,7 +908,7 @@ def test_a_long_sidebar_scrolls_to_the_current_list_and_the_account(new_page, wi
     for up in (20, 60):
         finger("touchMove", y - up)
     finger("touchMove", 20)
-    expect(box.locator(".nav-edit-row").first).to_have_class(re.compile("is-dragging"))
+    expect(box.locator(".nav-edit-row:not([data-fixed])").first).to_have_class(re.compile("is-dragging"))
     with page.expect_response("**/tasks/pin-order"):
         finger("touchEnd")
     settle(page)
@@ -835,7 +927,7 @@ def test_a_finger_has_the_sidebars_line_height(new_page, wiki):
     page.goto("/tasks?list=list0")
     want = box_of(page.locator(".sidebar .module-link[data-module=wiki]"))["height"]
     assert want == 40
-    for sel in (".lists-rail-all", ".lists-rail [aria-current]", ".nav-more[data-of=more-lists]"):
+    for sel in (".lists-rail-all", ".lists-rail [aria-current]", ".nav-dots[data-of=more-lists]"):
         assert box_of(page.locator(sel))["height"] == want, sel
 
 

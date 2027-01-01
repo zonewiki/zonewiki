@@ -1,7 +1,7 @@
 package web
 
 import (
-	"cmp"
+	"fmt"
 	"html"
 	"net/http"
 	"net/http/httptest"
@@ -251,27 +251,42 @@ func TestUpToTenSpacesEachHaveALine(t *testing.T) {
 				t.Errorf("%d and %d: the menu %s has %v, want %v", c.private, c.made, m[1], items, want)
 			}
 		}
-		// Edit mode: a row for each from two on, the private ones first. The last
-		// line: how many have no line.
-		var rows, wantRows []string // / the line between the halves
-		for _, row := range regexp.MustCompile(`<hr class="nav-edit-sep"|data-row="([^"]*)"`).FindAllStringSubmatch(nav, -1) {
-			rows = append(rows, cmp.Or(row[1], "/"))
-		}
-		if c.private+c.made > 1 {
-			for _, name := range named("o", c.private) {
-				wantRows = append(wantRows, "~/"+who+"/"+name)
+		// Edit mode has a row for each with a line, the ⋯'s menu for the others, and
+		// says how many, the private ones first in both.
+		rowsOf := func(part string) (private, shared []string) { // the line between the halves parts them
+			half := &private
+			for _, row := range regexp.MustCompile(`<hr class="(?:nav-edit|task-menu)-sep"|data-row="([^"]*)"`).FindAllStringSubmatch(part, -1) {
+				if row[1] == "" {
+					half = &shared
+				} else {
+					*half = append(*half, row[1])
+				}
 			}
-			if c.private > 0 && c.made > 0 {
-				wantRows = append(wantRows, "/")
+			return private, shared
+		}
+		_, menu, _ := strings.Cut(page, `data-module="more-spaces" role="menu"`)
+		menu, _, _ = strings.Cut(menu, `class="spaces-menu-end"`)
+		editPrivate, editShared := rowsOf(nav)
+		leftPrivate, leftShared := rowsOf(menu)
+		var wantPrivate []string
+		for _, name := range named("o", c.private) {
+			wantPrivate = append(wantPrivate, "~/"+who+"/"+name)
+		}
+		for _, half := range []struct{ edit, left, want []string }{{editPrivate, leftPrivate, wantPrivate}, {editShared, leftShared, named(who+"-m", c.made)}} {
+			if got := slices.Concat(half.edit, half.left); !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(half.want))) {
+				t.Errorf("%d and %d: the rows are %v, want %v", c.private, c.made, got, half.want)
 			}
-			wantRows = append(wantRows, named(who+"-m", c.made)...)
 		}
-		private0 := func(rows []string) int { return max(slices.Index(rows, "/"), 0) }
-		if private0(rows) != private0(wantRows) || !slices.Equal(slices.Sorted(slices.Values(rows)), slices.Sorted(slices.Values(wantRows))) {
-			t.Errorf("%d and %d: the rows are %v, want %v", c.private, c.made, rows, wantRows)
+		lined := strings.Count(got, " · ")
+		if n := len(editPrivate) + len(editShared); n != lined {
+			t.Errorf("%d and %d at %s: %d rows in edit mode for %d lines", c.private, c.made, c.at, n, lined)
 		}
-		if left := strconv.Itoa(c.private + c.made - strings.Count(got, " · ")); !strings.Contains(nav, "<span>"+left+" more</span>") || strings.Contains(nav, "more spaces\" hidden>") != (left == "0") {
-			t.Errorf("%d and %d at %s: the last line isn't %s more", c.private, c.made, c.at, left)
+		title := `title="Edit or manage"`
+		if left := c.private + c.made - lined; left > 0 {
+			title = fmt.Sprintf(`data-left aria-label="Spaces: %d more" title="%d more spaces"`, left, left)
+		}
+		if !strings.Contains(nav, title) {
+			t.Errorf("%d and %d at %s: the ⋯ isn't %s", c.private, c.made, c.at, title)
 		}
 		if got := strings.Join(menus, " "); got != c.menus {
 			t.Errorf("%d and %d: menus %s, want %s", c.private, c.made, got, c.menus)

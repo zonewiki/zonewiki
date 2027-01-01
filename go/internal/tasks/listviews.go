@@ -47,6 +47,40 @@ func (tk *Tasks) PinsChosen(user access.Asker) bool {
 	return !owner.Shared() && !tk.LacksPrivate(user) && tk.TaskFiles.ReadLists(owner).PinsSet
 }
 
+// allHidden: the key of a user's own registry, true once they took the line All
+// tasks out of their sidebar (Registry.Raw: an older Zonewiki keeps it).
+const allHidden = "all_hidden"
+
+// AllTasksHidden: user took the line All tasks out of their sidebar; false for
+// whom PinsChosen is.
+func (tk *Tasks) AllTasksHidden(user access.Asker) bool {
+	owner := tk.InboxOwner(user)
+	return !owner.Shared() && !tk.LacksPrivate(user) && string(tk.TaskFiles.ReadLists(owner).Raw(allHidden)) == "true"
+}
+
+// PinAllTasksOp gives All tasks its line in user's sidebar ("1"), or takes it
+// away ("0"): their own choice, kept in their registry, and none of which lists
+// are pinned.
+func (tk *Tasks) PinAllTasksOp(user access.Asker, pin string) error {
+	if pin != "0" && pin != "1" {
+		return refusal.Refuse(msgListPinInvalid)
+	}
+	if err := tk.OwnRegistryRefused(user); err != nil {
+		return err
+	}
+	words, value := commitwords.AllTasksShown, json.RawMessage(nil)
+	if pin == "0" {
+		words, value = commitwords.AllTasksHidden, json.RawMessage("true")
+	}
+	return tk.changeRegistry(user, tk.InboxOwner(user), words.Say(), func(reg *taskfiles.Registry) error {
+		if string(reg.Raw(allHidden)) == string(value) {
+			return errRegistryUnchanged
+		}
+		reg.SetRaw(allHidden, value)
+		return nil
+	})
+}
+
 // ---- My tasks ----
 
 // HasMine: user has My tasks (access.HasMyTasks, by the settings now): an

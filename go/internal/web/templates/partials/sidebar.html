@@ -2,9 +2,9 @@
     logo, with 🌐 beside it where remote access is on, Updates' bell with
     how many things are new, the button that collapses and opens it
     (js/sidebar.js shows it), all in a row, Search, Notes; then the sections, each with a heading
-    that folds it and a ⋯ that opens its menu (nav_dots): Spaces (Private and the other private spaces, a line between,
+    that folds it and a ⋯ that opens the menu of those that aren't pinned (nav_dots): Spaces (Private and the other private spaces,
     the wiki, the made spaces), Lists (the tasks': task_lists.html lists_rail), each ending
-    in the line that opens the menu of those without one, and edit mode (nav_more); at its foot the button that opens the user menu (modules.html module_menu), or a public
+    in its edit mode (nav_more); at its foot the button that opens the user menu (modules.html module_menu), or a public
     wiki's visitor's Sign in, and the build. As a strip it shows their icons,
     the bell's under Search (style.css), each named by its hidden label and its tooltip. A page before a login has
     no module links, so none of this. Phones have the action bar, and the
@@ -37,9 +37,6 @@
 {{- with $sidebar.Private}}
 {{template "private_line" .}}
 {{template "nav_spaces" (dict "of" "private" "lines" .Lines)}}
-{{- if or $sidebar.Wiki $sidebar.Spaces}}
-{{template "nav_sep" $sidebar}}
-{{- end}}
 {{- end}}
 {{- with $sidebar.Wiki}}
 {{template "wiki_line" (dict "line" . "app" $app)}}

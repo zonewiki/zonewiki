@@ -24,21 +24,22 @@ Besides **Private** and **Wiki**, up to ten spaces each have one.
 With more, up to five private and five shared ones do: always the one you're in, and of the shared ones those you opened last.
 Up to ten lists each have one too, of more only five.
 
-The last line under the spaces, such as **⋯ 5 more**, opens the ones without a line, and so does the one under your lists.
-Click a name to go there, or type part of it and press `Enter` to open the first.
+The **⋯** at the right of **Spaces** or **Lists** opens the ones that aren't pinned:
 
-You can choose the lines yourself, and their order:
+- Click a name to go there. With more than ten, type part of a name and press `Enter` to open the first.
+- Click the pin beside a name to give it a line. Click it again to take that back.
 
-1. Point at the heading **Spaces** or **Lists**, click the **⋯** at its right and choose **Edit**.
-2. Tick what should have a line. What has one now is ticked already.
-3. Drag a ticked name by its handle to move it, or press `↑` and `↓` on the handle.
+To unpin, or to change the order:
+
+1. Click the **⋯** and choose **Edit**.
+2. Untick what should have no line.
+3. Drag a name by its handle to move it, or press `↑` and `↓` on the handle.
 4. Click **Done**, or press `Esc`.
 
 Each change is saved at once.
-From then on only what you ticked has a line, and the space or list you're in.
+From your first change on only what you pinned has a line, and the space or list you're in. What had a line before counts as pinned.
 A list you make gets its line the same way, beside those that have one.
-Untick everything and only the fixed lines stay, such as **Private** and **My tasks**; the rest is behind the last line, **⋯ 5 more**.
-**Private**, **Wiki**, **My tasks**, **Inbox** and **All tasks** always keep theirs.
+**All tasks** can be unticked too. **Private**, **Wiki**, **My tasks** and **Inbox** always keep their line.
 Only you see what you chose.
 
 **Manage spaces…**, in the **⋯** at the right of **Spaces**, shows your spaces with their settings.

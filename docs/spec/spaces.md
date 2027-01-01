@@ -397,7 +397,7 @@ A request already running when the space closes writes its tasks no more either 
 ### Where private spaces appear
 
 **Private spaces besides the personal one have lines in the sidebar under Private**, at the top of the section **Spaces**, by title, all or some of them (The Spaces line in `docs/spec/navigation.md`); Private itself, called by the personal space's title, goes to `/private`.
-The sidebar's edit mode and the menu of its last line have them, but the personal one, before the made ones; the strip's and the phone's Private opens a menu of them alone (The Private line in `docs/spec/navigation.md`).
+The sidebar's edit mode and the menu of its heading's ⋯ have them, but the personal one, before the made ones; the strip's and the phone's Private opens a menu of them alone (The Private line in `docs/spec/navigation.md`).
 **Spaces** lists them under **Only you**, the personal space first ("Your default private space: it can't be closed."), each with its title, its name where another space there has the same title, and Manage…; **Listed spaces** never shows one.
 **An admin sees as little of a private space as of a personal space**: none that is open on an admin's Spaces, Users or anywhere else, and no setting forbids them; a closed one by its name and user alone, to reopen it (A private space closed, above).
 Search's **Where** offers **🔒 Private** (every private space of yours) and **🔒 title** for each one besides the personal space.

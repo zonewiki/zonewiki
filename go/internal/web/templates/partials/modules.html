@@ -7,8 +7,8 @@
 <span class="module-counts"><span class="module-due"{{if not .Count}} hidden{{end}}>{{if .Count}}{{.Count}}{{end}}</span><span class="module-focus"{{if not .Focus}} hidden{{end}}>{{if .Focus}}{{.Focus}}{{end}}</span><span class="module-new"{{if not .New}} hidden{{end}}>{{if .New}}{{.New}}{{end}}</span></span>
 {{- end}}
 
-{{- /* The menus of spaces and lists (js/chrome.js): each section's two, opened by
-    the ⋯ at its heading and by its last line, and on the strip, which has neither, the made spaces' by
+{{- /* The menus of spaces and lists (js/chrome.js): each section's one, opened by
+    the ⋯ at its heading, and on the strip, which has none, the made spaces' by
     Spaces, the private ones' by Private, as by the tab bar's tab, and the lists' by Tasks. Beside the
     sidebar's nav, not in it (a fixed box in a size container is placed by it),
     and right after it: Tab from an open menu goes on to the page. */}}
@@ -39,55 +39,54 @@
 {{- end}}
 
 {{- /* What a section of the sidebar has beyond its lines (sidebar.go moreMenu),
-    after them: that some can't be read; its last line, "⋯ 5 more", which opens the
-    switcher (without scripts the link it is); and its edit mode (js/navedit.js),
-    a row for each of its spaces or lists, whose tick says that it is pinned, a
-    ticked one's with a handle to drag it by. A private space's row says so, as a
-    made space can have its name and title; a list's name says its space. */}}
+    after them: that some can't be read, and its edit mode (js/navedit.js), a row
+    for each pinned space or list, with a tick to take away and a handle to drag
+    it by. A private space's row says so, as a made space can have its name and
+    title; a list's name says its space. All tasks, a view, stands apart and can't be
+    moved. Both halves are there without a row: one
+    unticked stays in its place until Done. */}}
 {{define "nav_more" -}}
-{{- $n := .Left.Count -}}
 <p class="nav-unread"{{if not (or .Unread .PinsUnread)}} hidden{{end}}>{{if .PinsUnread}}Your pinned {{.What}}s can't be read now{{else}}Some {{.What}}s can't be read now{{end}}</p>
-<a href="{{.Href}}" class="nav-more" data-of="more-{{.Of}}" aria-label="{{$n}} more {{.What}}{{if ne $n 1}}s{{end}}"{{if not $n}} hidden{{end}}>{{template "sign_dots"}}<span>{{$n}} more</span></a>
 <div class="nav-edit" role="group" aria-label="{{.Title}} in the sidebar" hidden>
-<div class="nav-edit-top">{{template "spaces_find" .What}}<button type="button" class="btn nav-edit-done">Done</button></div>
-<div class="nav-edit-rows">
-{{- if .Edits}}
-{{- if .Private}}<div class="nav-edit-half">{{range .Private}}{{template "nav_edit_row" (dict "row" . "apart" true)}}{{end}}</div>{{end}}
-{{- if and .Private .Rows}}<hr class="nav-edit-sep">{{end}}
-{{- if .Rows}}<div class="nav-edit-half">{{range .Rows}}{{template "nav_edit_row" (dict "row" .)}}{{end}}</div>{{end}}
-{{- end}}</div>
+<div class="nav-edit-top"><span>Pinned</span><button type="button" class="btn nav-edit-done">Done</button></div>
+<div class="nav-edit-rows"{{if .MayPin}} data-pins{{end}}>
+{{- if .MayPin}}{{$space := eq .What "space"}}{{with .Ticked}}<div class="nav-half">{{range .First}}{{template "nav_edit_row" (dict "row" . "apart" $space)}}{{end}}</div><hr class="nav-edit-sep"><div class="nav-half">{{range .Rows}}{{template "nav_edit_row" (dict "row" .)}}{{end}}</div>{{end}}{{end}}</div>
 </div>
 {{- end}}
 {{define "nav_edit_row" -}}
-{{- with .row}}<div class="nav-edit-row" data-row="{{.Key}}"><label title="{{.Label}}"><input type="checkbox"{{if .Ticked}} checked{{end}} aria-label="Pin {{.Label}}{{if $.apart}} (private){{end}} to the sidebar"><span class="nav-edit-name">{{.Label}}</span>{{template "list_mark" .}}</label>{{if .Ticked}}<button type="button" class="nav-edit-handle" aria-label="Move {{.Label}}: arrow up or down" title="Drag to reorder, or use the arrow keys">{{template "icon_grip"}}</button>{{end}}</div>{{end}}
+{{- with .row}}<div class="nav-edit-row" data-row="{{.Key}}"{{if .Fixed}} data-fixed{{end}}><label title="{{.Label}}"><input type="checkbox" checked aria-label="Pin {{.Label}}{{if $.apart}} (private){{end}} to the sidebar"><span class="nav-edit-name">{{.Label}}</span>{{template "list_mark" .}}</label>{{if not .Fixed}}<button type="button" class="nav-edit-handle" aria-label="Move {{.Label}}: arrow up or down" title="Drag to reorder, or use the arrow keys">{{template "icon_grip"}}</button>{{end}}</div>{{end}}
 {{- end}}
 
-{{- /* The ⋯ beside a section's heading, and the two menus: its own (Edit, and for
-    spaces Manage spaces…, where it goes without scripts, Tasks' being a button
-    then not there: style.css), and the switcher, a link to each without a line.
-    The lists' has those with one too (.has-line), in the order of the Tasks page's
+{{- /* The ⋯ at a section's heading (a link where it goes without scripts), in
+    sight while some aren't pinned (data-left), and its menu: those, each a link
+    and for who may pin a pin, then Edit, and for spaces Manage spaces….
+    The lists' has the others too (.has-line), in the order of the Tasks page's
     row and with its counts: the strip's Tasks icon opens it with them (data-all),
-    with the find field where there are many (data-many). */}}
+    without pins and Edit. The find field is there where there are many
+    (data-many, and of those left data-many-left). */}}
 {{define "nav_dots" -}}
-{{- if eq .What "space"}}<a href="{{.Href}}" class="nav-dots" data-of="edit-{{.Of}}" aria-label="{{.Title}}: more" title="Edit or manage">{{template "sign_dots"}}</a>
-{{- else}}<button type="button" class="nav-dots" data-of="edit-{{.Of}}" aria-label="{{.Title}}: more" title="Edit"{{if not .Edits}} hidden{{end}}>{{template "sign_dots"}}</button>{{end}}
+{{- $n := .Left.Count -}}
+<a href="{{.Href}}" class="nav-dots" data-of="more-{{.Of}}"{{if $n}} data-left{{end}} aria-label="{{.Title}}: {{if $n}}{{$n}} {{end}}more" title="{{if $n}}{{$n}} more {{.What}}{{if ne $n 1}}s{{end}}{{else if eq .What "space"}}Edit or manage{{else}}Edit{{end}}"{{if not (or $n .Edits (eq .What "space"))}} hidden{{end}}>{{template "sign_dots"}}</a>
 {{- end}}
 {{define "more_menus" -}}
-{{- $what := .What -}}
-<div class="spaces-menu-backdrop module-menu-backdrop" data-module="edit-{{.Of}}" hidden></div><div class="spaces-menu module-menu page-menu" data-module="edit-{{.Of}}" role="menu" aria-label="{{.Title}}" hidden><button type="button" class="nav-edit-btn" data-of="{{.Of}}" role="menuitem"{{if not .Edits}} hidden{{end}}>Edit</button>
-{{- if eq .What "space"}}<a href="/spaces" role="menuitem">Manage spaces…</a>{{end}}</div>
+{{- $menu := . -}}
 <div class="spaces-menu-backdrop module-menu-backdrop" data-module="more-{{.Of}}" hidden></div><div class="spaces-menu module-menu page-menu" data-module="more-{{.Of}}" role="menu" aria-label="More {{.What}}s" hidden>
-{{- template "spaces_find" .What}}
-{{- if eq $what "list"}}<div class="spaces-menu-rows" role="none"{{if .Many}} data-many{{end}}>
+{{- template "spaces_find" .What}}<div class="spaces-menu-rows" role="none"{{if .Many}} data-many{{end}}{{if .ManyLeft}} data-many-left{{end}}{{if .MayPin}} data-pins{{end}}>
+{{- if eq .What "list"}}
 {{- if and .Switch .Unread}}<p id="lists.unread" class="has-line">Some lists can't be read now</p>{{end -}}
-{{- range .Switch}}<a href="{{.Href}}" role="menuitem" data-place="{{.Key}}"{{if .Line}} class="has-line"{{end}}{{if .Current}} aria-current="page"{{end}}><span>{{.Label}}</span>{{template "list_mark" .}}{{if .Counted}}{{template "module_counts" .Counts}}{{end}}</a>{{end -}}
+<div class="nav-half" role="none">
+{{- range .Switch}}{{if .Kept}}{{template "switch_link" .}}{{else}}<div class="spaces-menu-row" role="none" data-row="{{.Key}}">{{template "switch_link" .}}{{if $menu.MayPin}}{{template "menu_pin" (dict "row" .)}}{{end}}</div>{{end}}{{end -}}
 </div>
-{{- else}}{{with .Left}}<div class="spaces-menu-rows" role="none">
-{{- range .Private}}<a href="{{.Href}}" role="menuitem">{{template "sign_private" "Private"}} <span>{{.Label}}</span></a>{{end -}}
-{{- if and .Private .Rows}}<hr class="task-menu-sep">{{end -}}
-{{- range .Rows}}<a href="{{.Href}}" role="menuitem" data-place="{{.Key}}">{{template "sign_people"}} <span>{{.Label}}</span></a>{{end -}}
-</div>{{end}}{{end}}</div>
+{{- else}}{{with .Left}}<div class="nav-half" role="none">
+{{- range .First}}{{template "space_row" (dict "row" . "private" true "pins" $menu.MayPin)}}{{end -}}
+</div><hr class="task-menu-sep"><div class="nav-half" role="none">
+{{- range .Rows}}{{template "space_row" (dict "row" . "pins" $menu.MayPin)}}{{end -}}
+</div>{{end}}{{end}}</div><div class="spaces-menu-end" role="none"><button type="button" class="nav-edit-btn" data-of="{{.Of}}" role="menuitem"{{if not .Edits}} hidden{{end}}>Edit</button>
+{{- if eq .What "space"}}<a href="/spaces" role="menuitem">Manage spaces…</a>{{end}}</div></div>
 {{- end}}
+{{define "switch_link"}}<a href="{{.Href}}" role="menuitem" data-place="{{.Key}}"{{if .Kept}} class="has-line"{{end}}{{if .Current}} aria-current="page"{{end}}><span>{{.Label}}</span>{{template "list_mark" .}}{{if .Counted}}{{template "module_counts" .Counts}}{{end}}</a>{{end}}
+{{define "space_row"}}{{with .row}}<div class="spaces-menu-row" role="none" data-row="{{.Key}}"><a href="{{.Href}}" role="menuitem"{{if .Line}} aria-current="page"{{end}}>{{if $.private}}{{template "sign_private" "Private"}}{{else}}{{template "sign_people"}}{{end}} <span>{{.Label}}</span></a>{{if $.pins}}{{template "menu_pin" $}}{{end}}</div>{{end}}{{end}}
+{{define "menu_pin"}}<button type="button" class="spaces-menu-pin" role="menuitemcheckbox" aria-checked="false" aria-label="Pin {{.row.Label}}{{if .private}} (private){{end}} to the sidebar" title="Pin to the sidebar">{{template "icon_pin"}}</button>{{end}}
 
 {{define "spaces_find" -}}
 <input type="search" class="spaces-menu-filter" placeholder="Find a {{.}}…" aria-label="Find a {{.}}" autocomplete="off" spellcheck="false">
@@ -169,15 +168,12 @@
 {{- end}}
 </div>
 {{- end}}
-{{define "nav_sep" -}}
-<span class="nav-sep" aria-hidden="true"{{if not .Parted}} hidden{{end}}></span>
-{{- end}}
 {{- /* What a change of the pins draws again (spacepins.go), in the places it has
     on the page: the section Spaces but its fixed lines, and its menus. */}}
 {{define "pinned_lines" -}}
 <div class="nav-section" data-section="spaces" data-drawn>
+{{template "nav_dots" .More}}
 {{with .Private}}{{template "nav_spaces" (dict "of" "private" "lines" .Lines)}}{{end}}
-{{template "nav_sep" .}}
 {{with .Spaces}}{{template "nav_spaces" (dict "of" "spaces" "lines" .Lines)}}{{end}}
 {{template "nav_more" .More}}
 </div>

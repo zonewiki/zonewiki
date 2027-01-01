@@ -355,10 +355,10 @@ const tasksLinks = document.querySelectorAll('.module-link[data-module="tasks"]'
 // tasks where that is its first line (task_lists.html lists_rail), there and in
 // the strip's menu.
 const tasksHeading = document.querySelector('.nav-section[data-section="tasks"] > .nav-head > .sidebar-heading');
-const allTasksLines = () => [...document.querySelectorAll(':is(.lists-rail-all, .spaces-menu-rows > [data-place="all"]):has(.module-counts)')];
+const allTasksLines = () => [...document.querySelectorAll(':is(.lists-rail-all, .spaces-menu-rows [data-place="all"]):has(.module-counts)')];
 // (Both asked for at each refresh: a pin or a list made on the page draws the
 // lines and the row again, js/listsrow.js.)
-const placesNow = () => document.querySelectorAll('.tasks-place[data-place], .lists-rail-place[data-place], .spaces-menu-rows > [data-place]:not([data-place="all"]):has(.module-counts)');
+const placesNow = () => document.querySelectorAll('.tasks-place[data-place], .lists-rail-place[data-place], .spaces-menu-rows [data-place]:not([data-place="all"]):has(.module-counts)');
 
 function showCount(el, n) {
   const text = n > 0 ? String(n) : '';
@@ -438,35 +438,28 @@ if (tasksLinks.length) {
 // (the sidebar's foot, a phone's top right) opens one for whoever is signed in (.module-menu: Settings, Help,
 // who is signed in, Sign out). The others are of spaces and lists (.spaces-menu),
 // opened by a link that without JavaScript goes to their page: the ⋯ beside a
-// section's heading opens the section's own (js/navedit.js has its Edit), within
-// the column, and its
-// last line, "⋯ 5 more", the one of those without a line (/spaces, /tasks),
-// beside the sidebar;
+// section's heading opens the one of those that aren't pinned (/spaces, /tasks),
+// beside the sidebar (js/navedit.js has its pins and its Edit);
 // on the strip, which has no lines, Spaces opens the made ones (/spaces too,
 // where a phone's tab goes), Private, as the tab does, the private ones
 // (/private), each space a link to its home, and Tasks the views of the tasks
-// (the last one shown): the lists' last line's menu, with those that have a line. A menu with a find field (the last
-// line's, the others' with many) opens on it, empty: typing hides the rows without what
-// is typed (Manage spaces… stays), and the line between the halves once one has
-// none left; ↓ goes to the first left, Enter opens it. opens(button): whether it opens the menu now; else it
+// (the last one shown): the lists' ⋯'s menu, with the pinned ones too. A menu with a find field (with
+// many) opens on it, empty: typing hides the rows without what
+// is typed (Edit and Manage spaces… stay); ↓ goes to the first left, Enter opens it. opens(button): whether it opens the menu now; else it
 // is the link it says (Private, beside the names); ready(button): called before.
 // It opens with the view's own row in sight, the focus where it is without.
 function popoverMenu(menu, backdrop, buttons, opens = () => true, ready = _button => {}) {
   if (!menu || !backdrop || !buttons.length) return;
-  const { open, close, toggle } = buttonMenu(menu, backdrop, { left: !menu.matches('[data-module^="edit-"]'), beside: btn => btn.matches('.nav-more') ? document.querySelector('.sidebar') : null });
+  const { open, close, toggle } = buttonMenu(menu, backdrop, { left: true, beside: btn => btn.matches('.nav-dots') ? document.querySelector('.sidebar') : null });
   const find = menu.querySelector('input[type="search"]');
-  const choices = () => [...menu.querySelectorAll('[role="menuitem"]:not(.spaces-menu-manage)')];   // a list made meanwhile is one
+  const choices = () => [...menu.querySelectorAll('[role="menuitem"]:not(.spaces-menu-manage, .spaces-menu-end *)')];   // a list made meanwhile is one
   const nameOf = row => [...row.childNodes].filter(el => !(/** @type {Element} */ (el)).matches?.('.module-counts, .lists-more-new')).map(el => el.textContent).join('');
   const filter = () => {
-    const q = find.value.trim().toLowerCase().replace(/^#/, ''), rows = choices();
-    rows.forEach(row => { row.hidden = !nameOf(row).toLowerCase().includes(q); });
-    const line = menu.querySelector('.task-menu-sep');
-    if (!line) return;
-    const left = rows.filter(row => !row.hidden).map(row => !!(line.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING));
-    line.hidden = !left.includes(true) || !left.includes(false);
+    const q = find.value.trim().toLowerCase().replace(/^#/, '');
+    choices().forEach(row => { (row.closest('.spaces-menu-row') ?? row).hidden = !nameOf(row).toLowerCase().includes(q); });
   };
   const toCurrent = () => {
-    const row = menu.querySelector('.spaces-menu-rows > [aria-current]');
+    const row = menu.querySelector('.spaces-menu-rows [aria-current]');
     if (!row?.getClientRects().length) { menu.scrollTop = 0; return; }
     const r = row.getBoundingClientRect(), m = menu.getBoundingClientRect();
     menu.scrollTop += r.top - m.top - (m.height - r.height) / 2;
@@ -497,7 +490,7 @@ function popoverMenu(menu, backdrop, buttons, opens = () => true, ready = _butto
       if ((e.key === 'ArrowDown' || (e.key === ' ' && btn.tagName === 'A')) && menu.hidden && opens(btn)) { e.preventDefault(); emptyFind(); ready(btn); open(btn); toCurrent(); }
     });
   });
-  menu.addEventListener('click', e => { if (e.target !== find) close(false); });
+  menu.addEventListener('click', e => { if (e.target !== find && !e.target.closest('.spaces-menu-pin')) close(false); });
 }
 popoverMenu(document.querySelector('.module-menu:not(.spaces-menu)'),
   document.querySelector('.module-menu-backdrop:not(.spaces-menu-backdrop)'), document.querySelectorAll('.module-menu-btn'));
@@ -505,7 +498,7 @@ document.querySelectorAll('.spaces-menu').forEach(menu => {
   const key = menu.dataset.module;
   const lines = [...document.querySelectorAll({ private: '.module-link[data-module="private"]',
     spaces: '.module-switch .module-link[data-module="spaces"]',
-    'more-lists': '.nav-more[data-of="more-lists"], .module-switch .module-link[data-module="tasks"]' }[key] ?? `:is(.nav-dots, .nav-more)[data-of="${key}"]`)];
+    'more-lists': '.nav-dots[data-of="more-lists"], .module-switch .module-link[data-module="tasks"]' }[key] ?? `.nav-dots[data-of="${key}"]`)];
   // Beside the private spaces' own lines Private is the link to the personal
   // one; on the strip, which hides them, it opens the menu, as a phone's tab.
   // Pins can leave none of theirs a line: the heading says which it is.
@@ -513,7 +506,7 @@ document.querySelectorAll('.spaces-menu').forEach(menu => {
   // Without a list Tasks is a link: there is nothing to switch to.
   const lists = key === 'more-lists';
   const opens = line => !(names && names.getClientRects().length && line.matches('.sidebar .module-link'))
-    && !(lists && !menu.querySelector('.spaces-menu-rows > a'));
+    && !(lists && line.matches('.module-link') && !menu.querySelector('.spaces-menu-rows a'));
   const ready = line => {
     if (!lists) return;
     const all = line.matches('.module-link');

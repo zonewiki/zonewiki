@@ -336,7 +336,7 @@ NOTICES = (("--error-text", "--error-bg"), ("--conflict-text", "--conflict-bg"),
 def test_the_listed_pairs_of_colours_have_their_contrast(look_rules, dark):
     names = look_colours(look_rules, dark)
     [pencil] = [dict(decls)["color"] for around, selector, decls in look_rules if not around and selector == ".page-content .section-edit-btn"]
-    [dots] = [dict(decls)["color"] for _, selector, decls in look_rules if ".nav-more" in selector and "color-mix" in dict(decls).get("color", "")]
+    [dots] = [dict(decls)["color"] for _, selector, decls in look_rules if ".nav-dots" in selector and "color-mix" in dict(decls).get("color", "")]
     faint = []
 
     def pair(what, text, ground, least=4.5):

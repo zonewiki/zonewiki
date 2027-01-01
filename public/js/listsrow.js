@@ -79,10 +79,13 @@ const refOf = key => key.slice('list:'.length);
 // here, by the view of the tasks the page shows.
 const atView = fields => pinForm({ drawn: '1', at: location.pathname,
   place: document.querySelector('.lists-rail [aria-current]')?.dataset.place ?? '', ...fields });
-const pinList = (list, pin, shown = []) => sendWrite('/tasks/pin-list', atView({ list, pin, shown }));
+const sendPin = fields => sendWrite('/tasks/pin-list', atView(fields));
+const pinList = (list, pin, shown = []) => sendPin({ list, pin, shown });
+// The line All tasks, a view and no list.
+const pinAll = pin => sendPin({ view: 'all', pin });
 const orderLists = (list, shown = []) => sendWrite('/tasks/pin-order', atView({ list, shown }));
 const editDrawn = editMode('tasks', pins, {
-  tick: (key, pin, shown) => pinList(refOf(key), pin, shown.map(refOf)),
+  tick: (key, pin, shown) => key === 'all' ? pinAll(pin) : pinList(refOf(key), pin, shown.map(refOf)),
   order: (keys, shown) => orderLists(keys.map(refOf), shown.map(refOf)),
 });
 
@@ -139,7 +142,7 @@ let noteSeen = () => {};   // what shows now is seen (initRow)
 
 const menu = document.querySelector('.spaces-menu[data-module="more-lists"]');
 const line = 'a[data-place^="list:"]';
-const dots = document.querySelector('.nav-more[data-of="more-lists"]');
+const dots = document.querySelector('.nav-dots[data-of="more-lists"]');
 
 function initRow() {
 const nav = document.querySelector('.tasks-places');
@@ -183,7 +186,7 @@ if (more) {
 // (localStorage, zone_lists_seen); a list the user hasn't pinned that isn't among
 // them was made since, by someone else or an assistant (one made here is
 // pinned): "new" beside its name, in More, on its line or in the menu, and a dot
-// on More and on the sidebar's last line. Opening More, the menu or the list, or its line on
+// on More and on the ⋯ at the sidebar's heading. Opening More, the menu or the list, or its line on
 // the screen, makes it seen (the marks stay while the page does). The first
 // visit knows them all.
 const lists = [...(rail?.querySelectorAll(line) ?? []), ...(menu?.querySelectorAll(line) ?? [])];

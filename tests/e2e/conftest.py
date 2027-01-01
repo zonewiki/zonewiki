@@ -334,14 +334,23 @@ def edit_lines(page, key: str):
     return section.locator(".nav-edit")
 
 
+def line_pin(page, key: str, name: str):
+    """The pin of the space or list name in the menu of those that aren't, opened
+    from the ⋯ beside the section's heading."""
+    menu = page.locator(f'.spaces-menu[data-module="more-{"lists" if key == "tasks" else key}"]')
+    if not menu.is_visible():
+        page.locator(f'.nav-section[data-section="{key}"] .nav-dots').click()
+    return menu.get_by_role("menuitemcheckbox", name=f"Pin {name} to the sidebar", exact=True)
+
+
 def line_tick(box, name: str):
     """The tick of the space or list name in edit mode (edit_lines)."""
     return box.get_by_role("checkbox", name=f"Pin {name} to the sidebar", exact=True)
 
 
 def lines_ticked(box) -> list[str]:
-    """The names ticked in edit mode, in their order."""
-    return box.locator(".nav-edit-row").evaluate_all("rows => rows.filter(r => r.querySelector('input').checked).map(r => r.innerText.trim())")
+    """The names ticked in edit mode, in their order, but All tasks."""
+    return box.locator(".nav-edit-row:not([data-fixed])").evaluate_all("rows => rows.filter(r => r.querySelector('input').checked).map(r => r.innerText.trim())")
 
 
 def drag_line(box, name: str, to: str, drop: bool = True, held: bool = False):

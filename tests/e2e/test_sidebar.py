@@ -779,7 +779,6 @@ def test_a_section_folds_to_the_views_line_on_every_page_after(page, wiki):
     page.keyboard.press("Enter")
     expect(heading).to_have_attribute("aria-expanded", "false")
     expect(heading).to_be_focused()
-    expect(spaces.locator(".nav-sep")).to_be_hidden()
     assert names[:2] == ["Private", "Wiki"] and _lines(spaces) == ["Wiki"] and _fold_cookie(page) == ["tasks.spaces"]
     # So on the next page, as the server draws it; on another's none of them.
     page.goto("/notes")
@@ -788,7 +787,6 @@ def test_a_section_folds_to_the_views_line_on_every_page_after(page, wiki):
     assert _lines(tasks) == ["work"]
     page.set_viewport_size({"width": 800, "height": 700})           # the strip shows every icon
     expect(page.locator(".sidebar .module-link:visible")).to_have_count(4)
-    expect(spaces.locator(".nav-sep")).to_be_hidden()
     page.set_viewport_size({"width": 1280, "height": 700})
     for section in (spaces, tasks):
         section.locator(".sidebar-heading").click()

@@ -293,6 +293,8 @@ var (
 	ListUnpinned         = commitWords("Unpin list #%s", aList)
 	ListUnassignedShown  = commitWords("Show the unassigned tasks of list #%s in My tasks", aList)
 	ListUnassignedHidden = commitWords("Hide the unassigned tasks of list #%s from My tasks", aList)
+	AllTasksShown        = commitWords("Show All tasks in the sidebar")
+	AllTasksHidden       = commitWords("Hide All tasks from the sidebar")
 	PinsReordered        = commitWords("Reorder the pinned lists")
 	GeneralPinsNamed     = commitWords("Name the pins of a space's #%s with its space", aList)
 	GeneralFilled        = commitWords("Put the shared tasks without a list in #%s", aList)
@@ -399,7 +401,7 @@ var saidWordings = []Word{
 	ListCreated, ListDeleted, ListShared, ListSharedWith, ListMovedTo, ListMovedAway, ListRenamed,
 	ListSettingsChanged, ListTabsChanged, OwnListTabsChanged, MySettingsChanged, MyTabsChanged, InboxSettingsChanged, InboxTabsChanged, AllTabsChanged, OwnAllTabsChanged, ListPinned, ListPinnedFirst, ListUnpinned,
 	ListUnassignedShown, ListUnassignedHidden,
-	PinsReordered, GeneralPinsNamed, GeneralFilled,
+	AllTasksShown, AllTasksHidden, PinsReordered, GeneralPinsNamed, GeneralFilled,
 	TaskUpdated, TaskSkipped, TaskReopened, TaskClosedWontDo, TaskUncompleted, TaskCompleted,
 	TaskMoved, TasksMoved, TaskMovedAnd, TasksMovedAnd, TasksArchived, TaskFilesRewritten,
 	TaskCreated, TaskCommented, TaskDeleted, TasksDeleted, TasksTagged, TaskCommentEdited,

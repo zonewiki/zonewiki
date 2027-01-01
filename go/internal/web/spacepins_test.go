@@ -46,7 +46,7 @@ func spaceOrderPost(t *testing.T, wk *wiki.Wiki, h http.Handler, user string, sh
 func TestPinnedSpacesHaveTheLines(t *testing.T) {
 	t.Parallel()
 	wk, get := spaceLines(t)
-	for want, pins := range map[string][]string{"Private · fir | 0": nil, "Private | 1": {}} {
+	for want, pins := range map[string][]string{"Private · fir | 1": nil, "Private | 0": {}} {
 		spacePinsSet(t, wk, "carol", pins...)
 		page, got := get("carol", "/page/main/index", "")
 		if got += " | " + strconv.Itoa(strings.Count(page, `class="nav-edit-row"`)); got != want {
@@ -79,8 +79,8 @@ func TestPinnedSpacesHaveTheLines(t *testing.T) {
 		if c.who == "alice" && (strings.Contains(page, "gum") || strings.Contains(page, "quince") || strings.Contains(page, "nope")) {
 			t.Errorf("%s: a space alice isn't in is on the page", c.pins)
 		}
-		// A row for each in edit mode, but the default private space.
-		if n := strings.Count(page, `class="nav-edit-row"`); n != map[string]int{"alice": 12, "bob": 2, "carol": 2}[c.who] {
+		// A row for each, but the default private space: in edit mode or the ⋯'s menu.
+		if n := strings.Count(page, `class="nav-edit-row"`) + strings.Count(page, `class="spaces-menu-row"`); n != map[string]int{"alice": 12, "bob": 2, "carol": 2}[c.who] {
 			t.Errorf("%s has %d rows to pin", c.who, n)
 		}
 	}
@@ -111,7 +111,7 @@ func TestAPinOutlastsLeavingTheSpace(t *testing.T) {
 	}
 }
 
-var spacePinsPartRE = regexp.MustCompile(`(?s)<div class="nav-spaces" data-of="(?:private|spaces)".*?</div>|<span class="nav-sep"[^>]*>|<a href="/spaces" class="nav-more".*?</a>`)
+var spacePinsPartRE = regexp.MustCompile(`(?s)<div class="nav-spaces" data-of="(?:private|spaces)".*?</div>|<a href="/spaces" class="nav-dots".*?</a>`)
 
 // The route pins and unpins, and answers with the lines as the page at that
 // view has them from then on; a private space and a made one of one name are
@@ -144,16 +144,17 @@ func TestPinningASpaceAnswersWithItsLines(t *testing.T) {
 		}
 		nav, _, _ := strings.Cut(page, "</nav>")
 		answer, drawn := spacePinsPartRE.FindAllString(html.UnescapeString(w.Body.String()), -1), spacePinsPartRE.FindAllString(nav, -1)
-		if len(answer) != 4 || !slices.Equal(answer, drawn) {
+		if len(answer) != 3 || !slices.Equal(answer, drawn) {
 			t.Errorf("%+v: the answer has\n%s\nthe page\n%s", c, answer, drawn)
 		}
-		rows := regexp.MustCompile(`data-row="([^"]*)"><label title="[^"]*"><input type="checkbox"( checked)? aria-label="([^"]*)"`)
+		// Edit mode has the pinned ones, the ⋯'s menu the others.
+		rows := regexp.MustCompile(`data-row="([^"]*)">.*?aria-(checked="false" aria-)?label="(Pin [^"]*)"`)
 		told := rows.FindAllString(html.UnescapeString(w.Body.String()), -1)
 		if len(told) == 0 || !slices.Equal(told, rows.FindAllString(page, -1)) {
 			t.Errorf("%+v: the answer's rows are\n%q\nnot the page's", c, told)
 		}
 		for _, row := range rows.FindAllStringSubmatch(page, -1) {
-			if want := slices.Contains(strings.Fields(c.pins), row[1]); (row[2] != "") != want {
+			if want := slices.Contains(strings.Fields(c.pins), row[1]); (row[2] == "") != want {
 				t.Errorf("%+v: %s is ticked: %v", c, row[1], !want)
 			}
 			if strings.HasPrefix(row[1], "~/") != strings.HasSuffix(row[3], " (private) to the sidebar") {

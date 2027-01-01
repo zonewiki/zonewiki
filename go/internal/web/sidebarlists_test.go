@@ -47,14 +47,14 @@ func sidebarLists(body string) (lists string, ok bool) {
 }
 
 var (
-	listRowRE  = regexp.MustCompile(`data-row="list:[^"]*"><label title="([^"]*)"><input type="checkbox"( checked)?`)
-	listLeftRE = regexp.MustCompile(`role="menuitem" data-place="list:[^"]*"><span>([^<]*)</span>`)
-	listMoreRE = regexp.MustCompile(`<a href="/tasks" class="nav-more" data-of="more-lists" aria-label="(\d+) more lists?"( hidden)?><svg.*?</svg><span>(\d+) more</span>`)
+	listRowRE  = regexp.MustCompile(`data-row="(?:list:[^"]*|all)"(?: data-fixed)?><label title="([^"]*)"><input type="checkbox"( checked)?`)
+	listLeftRE = regexp.MustCompile(`role="menuitem" data-place="(?:list:[^"]*|all)"(?: aria-current="page")?><span>([^<]*)</span>`)
+	listMoreRE = regexp.MustCompile(`<a href="/tasks" class="nav-dots" data-of="more-lists"(?: data-left)? aria-label="Lists: (?:(\d+) )?more" title="(?:(\d+) more lists?|Edit)"( hidden)?>`)
 )
 
 // listRows: the rows of the lists' edit mode on body, a ticked one's with a ^,
-// then after a | those the last line has, whose number and Edit are there only
-// with some.
+// then after a | those the ⋯'s menu has, whose number is there only with some,
+// as Edit is with a row.
 func listRows(body string) string {
 	var rows, left []string
 	for _, m := range listRowRE.FindAllStringSubmatch(body, -1) {
@@ -63,9 +63,9 @@ func listRows(body string) string {
 	for _, m := range listLeftRE.FindAllStringSubmatch(body, -1) {
 		left = append(left, m[1])
 	}
-	n := strconv.Itoa(len(left))
-	if m := listMoreRE.FindStringSubmatch(body); m == nil || m[1] != n || m[3] != n || (m[2] != "") != (n == "0") {
-		return "a last line that isn't " + n + " more"
+	n := map[bool]string{true: strconv.Itoa(len(left))}[len(left) > 0]
+	if m := listMoreRE.FindStringSubmatch(body); m == nil || m[1] != n || m[2] != n || (m[3] != "") != (len(left)+len(rows) == 0) {
+		return "a ⋯ that isn't " + n + " more"
 	}
 	if edit := strings.Contains(body, `data-of="lists" role="menuitem">Edit<`); edit != (len(rows) > 0) {
 		return "Edit without rows, or rows without it"
@@ -94,10 +94,10 @@ func checkSwitch(t *testing.T, what, body string) {
 	t.Helper()
 	_, menu, _ := strings.Cut(body, `data-module="more-lists" role="menu"`)
 	menu, _, _ = strings.Cut(menu, "</div></div>")
-	var rows, lined, row []string
+	var rows, lined, row []string // lined: an unpinned one on screen has a line too, and no class
 	for _, m := range switchRowRE.FindAllStringSubmatch(menu, -1) {
 		rows = append(rows, switcher(m[1], m[4], m[6]))
-		if m[3] != "" {
+		if m[3] != "" || m[4] != "" {
 			lined = append(lined, m[5])
 		}
 	}
@@ -149,8 +149,8 @@ func taskPlaceCookie(key string) string { return "zone-tasks-place=" + url.Query
 // no other's private one, the same while sharing but for the Inbox, an
 // archived space's too. Once chosen, be it none, the pinned ones, with their
 // counts, and the one on screen; before, all, and so for who has no pin and may
-// not pin (a viewer, anyone sharing). The last line has the others, edit mode
-// every list, for who may pin. The strip's menu has what the Tasks page's row has
+// not pin (a viewer, anyone sharing). The ⋯'s menu has those not pinned, the one on
+// screen too, edit mode the pinned ones, for who may pin. The strip's menu has what the Tasks page's row has
 // (checkSwitch), none without a list. The Tasks link goes back to the view last shown.
 func TestTheSidebarHasTheTaskListsOnEveryView(t *testing.T) {
 	t.Parallel()
@@ -178,7 +178,7 @@ func TestTheSidebarHasTheTaskListsOnEveryView(t *testing.T) {
 			t.Errorf("%q, %s, %q: the Tasks link is %q, want %s", who, target, cookies, m, back)
 		}
 		_, rail, _ := strings.Cut(body, `<div class="lists-rail"`)
-		rail, _, _ = strings.Cut(rail, `class="nav-more"`)
+		rail, _, _ = strings.Cut(rail, "\n</div>")
 		for _, line := range strings.SplitAfter(rail, "</a>") {
 			place := strings.Contains(line, "lists-rail-place")
 			first := strings.Contains(line, "lists-rail-all") && !strings.Contains(rail, `data-place="mine"`)
@@ -202,17 +202,17 @@ func TestTheSidebarHasTheTaskListsOnEveryView(t *testing.T) {
 	wk.Store.Settings().Users["alice"].Role = people.RoleViewer
 	wikitest.Set(t, &wk.Store.Cfg.Public, store.PublicView)
 	const pinned = "My tasks · Inbox* · All tasks · team · zeta / seeds+"
-	const edit, left = "team^ · zeta / seeds^ · hush · dev / plum · Private / diary | ", "hush · dev / plum · Private / diary"
+	const edit, left = "All tasks^ · team^ · zeta / seeds^ | ", "hush · dev / plum · Private / diary"
 	check("bob", "/tasks?list=team", "", "My tasks · Inbox* · All tasks · [team] · zeta / seeds+", edit+left, "/tasks?list=team")
-	check("bob", "/tasks?list=hush", "", pinned+" · [hush]", edit+"dev / plum · Private / diary", "/tasks?list=hush")
+	check("bob", "/tasks?list=hush", "", pinned+" · [hush]", edit+left, "/tasks?list=hush")
 	check("bob, sharing", "/tasks", "", "My tasks · [All tasks] · team · zeta / seeds+", " | "+left, "/tasks")
 	check("alice", "/tasks", "", "[All tasks] · hush · team · zeta / seeds+", " | ", "/tasks")
-	check("dana", "/tasks?list=mine", "", "[My tasks] · Inbox* · All tasks · hush · team", "hush^ · team^ | ", "/tasks?list=mine")
+	check("dana", "/tasks?list=mine", "", "[My tasks] · Inbox* · All tasks · hush · team", "All tasks^ · hush^ · team^ | ", "/tasks?list=mine")
 	for _, target := range []string{"/page/main/p", "/edit/main/p", "/changes", "/updates", "/notes", "/spaces", "/search"} {
 		check("bob", target, "", pinned, edit+left, "/tasks?list=mine")
 	}
 	check("alice", "/page/main/p", taskPlaceCookie("list:hush"), "All tasks · hush · team · zeta / seeds+", " | ", "/tasks?list=hush")
-	check("dana", "/page/main/p", taskPlaceCookie("list:dev/plum"), "My tasks · Inbox* · All tasks · hush · team", "hush^ · team^ | ", "/tasks?list=mine")
+	check("dana", "/page/main/p", taskPlaceCookie("list:dev/plum"), "My tasks · Inbox* · All tasks · hush · team", "All tasks^ · hush^ · team^ | ", "/tasks?list=mine")
 	for key, back := range map[string]string{"mine": "/tasks?list=mine", "all": "/tasks", "inbox": "/tasks?list=inbox", "list:team": "/tasks?list=team", "list:nope": "/tasks?list=mine",
 		"list:private/diary": "/tasks?list=private/diary", "list:dev/plum": "/tasks?list=dev/plum"} {
 		check("bob", "/page/main/p", taskPlaceCookie(key), pinned, edit+left, back)
@@ -222,16 +222,22 @@ func TestTheSidebarHasTheTaskListsOnEveryView(t *testing.T) {
 		own := `{"lists": [], "pinned": ` + pins + `}`
 		wikitest.ByHand(t, wk, "~/dana/home/_tasks/lists.json", &own)
 		wikitest.ByHand(t, wk, "~/alice/home/_tasks/lists.json", &own)
-		check("dana", "/notes", "", "My tasks · Inbox* · All tasks", "hush · team | hush · team", "/tasks?list=mine")
-		check("dana", "/tasks?list=hush", "", "My tasks · Inbox* · All tasks · [hush]", "hush · team | team", "/tasks?list=hush")
+		check("dana", "/notes", "", "My tasks · Inbox* · All tasks", "All tasks^ | hush · team", "/tasks?list=mine")
+		check("dana", "/tasks?list=hush", "", "My tasks · Inbox* · All tasks · [hush]", "All tasks^ | hush · team", "/tasks?list=hush")
 		check("dana, sharing", "/notes", "", "My tasks · All tasks · hush · team", " | ", "/tasks?list=mine")
 		check("alice", "/notes", "", "All tasks · hush · team · zeta / seeds+", " | ", "/tasks")
 	}
-	own := `{"lists": [], "pinned": ["team"]}`
+	// All tasks can go, but on its own page; who has no list keeps it. It is no choice of lists.
+	own := `{"lists": [], "all_hidden": true}`
+	wikitest.ByHand(t, wk, "~/dana/home/_tasks/lists.json", &own)
+	check("dana", "/notes", "", "My tasks · Inbox* · hush · team", "hush^ · team^ | All tasks", "/tasks?list=mine")
+	check("dana", "/tasks", "", "My tasks · Inbox* · [All tasks] · hush · team", "hush^ · team^ | All tasks", "/tasks")
+	check("dana, sharing", "/notes", "", "My tasks · hush · team", " | All tasks", "/tasks?list=mine")
+	own = `{"lists": [], "pinned": ["team"], "all_hidden": true}` // a viewer couldn't get it back
 	wikitest.ByHand(t, wk, "~/alice/home/_tasks/lists.json", &own)
 	check("alice", "/notes", "", "All tasks · team", " | hush · zeta / seeds", "/tasks")
 	gitDoorSpaceFile(t, wk, "dev", "title = Moonlit quince\narchived = yes\nmembers = bob:owns\n")
-	check("bob", "/tasks?list=dev/plum", "", pinned+" · [Moonlit quince / plum+]", "team^ · zeta / seeds^ · hush · Moonlit quince / plum · Private / diary | hush · Private / diary", "/tasks?list=dev/plum")
+	check("bob", "/tasks?list=dev/plum", "", pinned+" · [Moonlit quince / plum+]", "All tasks^ · team^ · zeta / seeds^ | hush · Moonlit quince / plum · Private / diary", "/tasks?list=dev/plum")
 	if body := gatesDo(t, h, "GET", "localhost:5000", "/tasks", nil, nil).Body.String(); strings.Contains(body, "lists-rail") || strings.Contains(body, "team") {
 		t.Error("a visitor reads the lists")
 	}
@@ -331,13 +337,19 @@ func TestPinningAListAnswersWithItsLines(t *testing.T) {
 			there    bool
 		}{
 			{`<div class="lists-rail"`, "\n</div>", true}, {`data-module="more-lists" role="menu"`, "</div></div>", true},
-			{`class="nav-more" data-of="more-lists"`, "\n</div>", true}, {`data-module="edit-lists" role="menu"`, "</div>", true},
+			{`class="nav-dots" data-of="more-lists"`, "</a>", true}, {`<div class="nav-edit" role="group" aria-label="Lists`, "\n</div>", true},
 			{`<nav class="tasks-places"`, "</nav>", onTasks},
 		} {
 			drawn, there := part(w.Body.String(), p.from, p.to), part(page, p.from, p.to)
 			if drawn != there || (drawn != "") != p.there {
 				t.Errorf("%+v: %s is drawn\n%s\non the page\n%s", c, p.from, drawn, there)
 			}
+		}
+	}
+	for _, c := range []struct{ tick, lines string }{{"0", "My tasks · Inbox*"}, {"1", "My tasks · Inbox* · All tasks"}} { // All tasks, no list
+		w := do("bob", "POST", "/tasks/pin-list", url.Values{"view": {"all"}, "pin": {c.tick}, "drawn": {"1"}, "at": {"/notes"}, "shown": {"team"}})
+		if got, _ := sidebarLists(do("bob", "GET", "/notes", nil).Body.String()); w.Code != 200 || got != c.lines || kept() != "" || strings.Contains(w.Body.String(), "lists-rail-all") != (c.tick == "1") {
+			t.Errorf("All tasks ticked %s: %d, the lines are %s, the pins %s", c.tick, w.Code, got, kept())
 		}
 	}
 	for _, list := range []string{"nope", "dev/plum", "dev/nope"} {
@@ -371,7 +383,7 @@ func TestPinningAListAnswersWithItsLines(t *testing.T) {
 	wikitest.TasksUnread(t, wk, "dev", "lists.json")
 	if page := do("bob", "GET", "/notes", nil).Body.String(); !strings.Contains(html.UnescapeString(page), unread) {
 		t.Error("the page doesn't say that lists are unread")
-	} else if !strings.Contains(html.UnescapeString(page), `<p id="lists.unread" class="has-line">Some lists can't be read now</p><a href="/tasks?list=mine" role="menuitem"`) {
+	} else if !strings.Contains(html.UnescapeString(page), `<p id="lists.unread" class="has-line">Some lists can't be read now</p><div class="nav-half" role="none"><a href="/tasks?list=mine" role="menuitem"`) {
 		t.Error("the strip's menu doesn't say that lists are unread")
 	}
 	// First dev's lists can't be read, then dev's own file, with a pin of its list and with none.

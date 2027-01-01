@@ -8,7 +8,7 @@ import time
 import pytest
 from playwright.sync_api import expect
 
-from conftest import box_of, edit_lines, line_tick, lines_ticked, make_list, page_fits, sign_in
+from conftest import box_of, edit_lines, line_pin, line_tick, lines_ticked, make_list, page_fits, sign_in
 from tests import layout
 from tests import said as say
 from tests import settings
@@ -620,7 +620,7 @@ def test_the_personal_spaces_title_is_what_it_is_called(bob, wiki):
     ("tasks", '.lists-rail-item[data-place^="list:"]', "lists", ["attic", "shop"])])
 def test_the_last_line_can_be_taken_away(bob, wiki, key, lined, of, names):
     """In edit mode the last tick goes as any other: no line is left but the
-    fixed ones, after a reload too, and Edit is still there to tick one again."""
+    fixed ones, after a reload too, and the menu still pins one again."""
     if key == "spaces":
         bob.request.post("/spaces", form={"for": "me", "name": "journal", "title": "Journal"})
         bob.request.post("/spaces", form={"name": "garden", "title": "Garden", "members": "alice"})
@@ -629,7 +629,7 @@ def test_the_last_line_can_be_taken_away(bob, wiki, key, lined, of, names):
             make_list(bob, name)
     bob.goto("/notes")
     section = bob.locator(f'.nav-section[data-section="{key}"]')
-    lines, more = section.locator(lined), bob.locator(f".nav-more[data-of=more-{of}]")
+    lines, more = section.locator(lined), bob.locator(f".nav-dots[data-of=more-{of}]")
     expect(lines).to_have_count(2)
     box = edit_lines(bob, key)
     assert len(lines_ticked(box)) == 2
@@ -640,16 +640,12 @@ def test_the_last_line_can_be_taken_away(bob, wiki, key, lined, of, names):
         assert len(lines_ticked(box)) == left
     bob.keyboard.press("Escape")
     for _ in range(2):
-        expect(more).to_have_text("2 more")
+        expect(more).to_have_attribute("title", f"2 more {of}")
         expect(lines).to_have_count(0)
         bob.reload()
-    box = edit_lines(bob, key)
-    assert lines_ticked(box) == []
-    line_tick(box, names[0]).click()
-    expect(box.locator(".nav-edit-handle")).to_have_count(1)
-    bob.keyboard.press("Escape")
+    line_pin(bob, key, names[0]).click()
     expect(lines).to_have_count(1)
-    expect(more).to_have_text("1 more")
+    expect(more).to_have_attribute("title", f"1 more {of[:-1]}")
 
 
 def test_only_me_without_javascript_ignores_the_members(new_page, wiki, monkeypatch):

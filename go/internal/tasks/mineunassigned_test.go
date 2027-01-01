@@ -24,6 +24,37 @@ func mineTitles(cn *Tasks, who access.Asker) []string {
 	return titles
 }
 
+// All tasks goes from a user's sidebar and comes back, theirs alone, each a
+// commit of their own; the same again is none, and it chooses no lists.
+func TestAllTasksCanBeHidden(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	ph, alice, bob := sharedtest.HoldPages(t, cn), access.AsUser("alice"), access.AsUser("bob")
+	mustList(t, ph, cn, "alice", "diary", true)
+	for _, step := range []struct {
+		pin, says string
+		hidden    bool
+	}{
+		{"0", commitwords.AllTasksHidden.Words(), true},
+		{"1", commitwords.AllTasksShown.Words(), false},
+	} {
+		for range 2 {
+			if err := cn.PinAllTasksOp(alice, step.pin); err != nil || cn.AllTasksHidden(alice) != step.hidden || cn.AllTasksHidden(bob) {
+				t.Fatalf("pin %s: %v, hidden %v, bob's %v", step.pin, err, cn.AllTasksHidden(alice), cn.AllTasksHidden(bob))
+			}
+		}
+		if got := storeSubjectsOf(t, cn, "~/alice/home"); got[0] != "alice "+step.says || got[1] == got[0] {
+			t.Errorf("pin %s: the commits %q", step.pin, got[:2])
+		}
+	}
+	if err := cn.PinAllTasksOp(alice, "first"); !listsContentRefusedWith(err, refusal.RefusedInvalid) {
+		t.Errorf("pin first: %v", err)
+	}
+	if err := cn.PinAllTasksOp(access.AsUser("nobody"), "0"); err == nil {
+		t.Error("who has no registry hides it")
+	}
+}
+
 // A shared list's unassigned tasks are in the My tasks of who chose that,
 // nobody else's, until they choose otherwise, each a commit of their own;
 // what someone has never is. A private list has no such choice, a word that

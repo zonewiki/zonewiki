@@ -1,8 +1,10 @@
-// The sidebar's edit mode (modules.html nav_more), the same for the spaces and
-// for the lists (js/listsrow.js): Edit in the menu of a section's heading puts a
-// row for each in the place of its lines; a tick pins it, the ticked ones can be
-// dragged into another order, and each change is saved at once. What the
-// server draws after it takes the place of what the page has (changes).
+// Choosing the sidebar's lines, the same for the spaces and for the lists
+// (js/listsrow.js). The menu of a section's heading (modules.html more_menus) has
+// those that aren't pinned, each with a pin. Its Edit puts a row for each pinned
+// one in the place of the section's lines (nav_more): unticked it is pinned no
+// more, and the rows can be dragged into another order. Each change is saved at
+// once, and what the server draws after it takes the place of what the page has
+// (changes); a row keeps its place until the menu, or edit mode, closes (keepRows, dropKept).
 
 import { covered, showToast } from './util.js';
 import { sendWrite, whyNot } from './pagewrite.js';
@@ -80,14 +82,52 @@ function boxFor(doc, el) {
   return box;
 }
 
-const ticked = root => [...root.querySelectorAll('.nav-edit-row:has(input[checked])')].map(row => row.dataset.row);
+const ticked = root => [...root.querySelectorAll('.nav-edit-row:not([data-fixed]):has(input[checked])')].map(row => row.dataset.row);
 
 // What a change of the pins of the section key draws again, in either section.
 export const sectionParts = key => {
   const at = `.nav-section[data-section="${key}"]`, of = key === 'tasks' ? 'lists' : key;
-  return [`${at} .nav-dots`, `${at} .nav-unread`, `${at} .nav-more`, `${at} .nav-edit-rows`,
+  return [`${at} .nav-dots`, `${at} .nav-unread`, `${at} .nav-edit-rows`,
     `.nav-edit-btn[data-of="${of}"]`, `.spaces-menu[data-module="more-${of}"] .spaces-menu-rows`];
 };
+
+// The rows that show in was, an open menu's or edit mode's, and that now, what
+// takes its place, has no more, stay where they are: a list just pinned in the
+// menu, one just unticked in edit mode, so that none moves from under the pointer
+// and a slip is put right on the spot. Not where now has nothing to pin with
+// (sharing mode, turned on in another tab).
+function keepRows(was, now) {
+  if (!was.getClientRects().length || was.closest('[data-all]') || !now.hasAttribute('data-pins')) return;
+  now.dataset.manyNext = String(now.hasAttribute('data-many-left'));
+  now.toggleAttribute('data-many-left', was.hasAttribute('data-many-left'));
+  const halves = now.querySelectorAll('.nav-half');
+  was.querySelectorAll('.nav-half').forEach((half, i) => {
+    /** @type {HTMLElement|null} */
+    let before = null;
+    for (const row of half.querySelectorAll('[data-row]')) {
+      let here = rowOf(now, row.dataset.row);
+      if (!here) {
+        here = /** @type {HTMLElement} */ (row.cloneNode(true));
+        here.dataset.kept = '';
+        here.querySelector('.spaces-menu-pin')?.setAttribute('aria-checked', 'true');
+        const tick = here.querySelector('input');
+        if (tick) tick.checked = tick.defaultChecked = false;   // the copy has what was clicked, too
+        here.querySelector('.nav-edit-handle')?.remove();
+        if (before) before.after(here); else halves[i].prepend(here);
+      }
+      before = here;
+    }
+  });
+}
+// Those rows go, and the find field is there by how many are left, as drawn.
+function dropKept(box) {
+  box.querySelectorAll('[data-kept]').forEach(row => row.remove());
+  box.querySelectorAll('[data-many-next]').forEach(rows => {
+    rows.toggleAttribute('data-many-left', rows.dataset.manyNext === 'true');
+    delete rows.dataset.manyNext;
+  });
+}
+const rowOf = (box, key) => box?.querySelector(`[data-row="${CSS.escape(key)}"]`);
 
 // Puts what drawn has of parts in their places. What opens a menu stays the
 // element it is; the sidebar stays where it was scrolled to, the focus on the
@@ -95,20 +135,22 @@ export const sectionParts = key => {
 /** @param {Document} drawn @param {string[]} parts */
 export function putParts(drawn, parts) {
   const sidebar = document.querySelector('.sidebar'), top = sidebar?.scrollTop;
-  const had = document.activeElement, on = had?.closest('.nav-edit-row, .lists-rail-item, .nav-space');
+  const had = document.activeElement, on = had?.closest('[data-row], .lists-rail-item, .nav-space');
+  const rows = on?.closest('.nav-edit-rows') ? '.nav-edit-rows' : '.spaces-menu-rows';
   for (const sel of parts) {
     const now = drawn.querySelector(sel), was = document.querySelector(sel);
     if (!now || !was) continue;
     const copy = document.importNode(now, true);
-    if (!was.matches('.nav-dots, .nav-more, .nav-edit-btn')) { was.replaceWith(copy); continue; }
-    was.hidden = copy.hidden;
-    if (copy.hasAttribute('aria-label')) was.setAttribute('aria-label', copy.getAttribute('aria-label'));
-    was.replaceChildren(...copy.childNodes);
+    if (was.matches('.nav-edit-rows, .spaces-menu-rows')) keepRows(was, copy);
+    if (!was.matches('.nav-dots, .nav-edit-btn')) { was.replaceWith(copy); continue; }
+    for (const name of ['hidden', 'data-left', 'aria-label', 'title']) {
+      if (copy.hasAttribute(name)) was.setAttribute(name, copy.getAttribute(name)); else was.removeAttribute(name);
+    }
   }
-  document.querySelectorAll('.spaces-menu .spaces-menu-filter, .nav-edit .spaces-menu-filter').forEach(find => find.dispatchEvent(new Event('input')));
+  document.querySelectorAll('.spaces-menu .spaces-menu-filter').forEach(find => find.dispatchEvent(new Event('input')));
   if (sidebar) sidebar.scrollTop = top;
   if (!on || on.isConnected) return;
-  const to = on.matches('.nav-edit-row') ? `.nav-edit-row[data-row="${CSS.escape(on.dataset.row)}"] ${had.localName}`
+  const to = on.dataset.row ? `${rows} [data-row="${CSS.escape(on.dataset.row)}"] ${had.localName}`
     : on.matches('.lists-rail-item') ? `.lists-rail-item[data-place="${CSS.escape(on.dataset.place)}"]` : `.nav-space[href="${CSS.escape(on.getAttribute('href'))}"]`;
   document.querySelector(to)?.focus({ preventScroll: true });
 }
@@ -117,7 +159,7 @@ export function putParts(drawn, parts) {
 /** @type {(() => void)|null} */
 let leave = null;
 
-// The edit mode of the section key: tick(row's key, '1' or '0', the keys ticked
+// The edit mode of the section key, and the pins in its menu: tick(row's key, '1' or '0', the keys ticked
 // before) and order(the ticked keys in their new order, those before) send a
 // change and give its answer. Gives settle, to be called once an answer is drawn.
 /** @param {string} key @param {ReturnType<typeof changes>} pins
@@ -127,18 +169,9 @@ export function editMode(key, pins, send) {
   const box = section?.querySelector('.nav-edit');
   const button = document.querySelector(`.nav-edit-btn[data-of="${key === 'tasks' ? 'lists' : key}"]`);
   if (!box || !button) return () => {};
-  const sidebar = section.closest('.sidebar'), find = box.querySelector('input[type="search"]');
+  const sidebar = section.closest('.sidebar');
   const rows = () => [...box.querySelectorAll('.nav-edit-row')];
   const editing = () => section.classList.contains('is-editing');
-
-  const filter = () => {
-    const q = find.value.trim().toLowerCase().replace(/^#/, '');
-    rows().forEach(row => { row.hidden = !row.textContent.toLowerCase().includes(q); });
-    box.classList.toggle('is-found', q !== '');   // some rows are out of sight: no order to drag them into
-    const line = box.querySelector('.nav-edit-sep');
-    if (line) line.hidden = [...box.querySelectorAll('.nav-edit-half')].some(half => !half.querySelector('.nav-edit-row:not([hidden])'));
-  };
-  find.addEventListener('input', filter);
 
   // Esc leaves edit mode, before the sidebar open over the page has the key;
   // what has the focus elsewhere keeps its own, and so does what lies over it.
@@ -157,10 +190,8 @@ export function editMode(key, pins, send) {
     leave = leaveThis;
     section.classList.add('is-editing');
     box.hidden = false;
-    find.value = '';
-    filter();
     window.addEventListener('keydown', onKey, true);
-    find.focus({ preventScroll: true });
+    box.querySelector('input')?.focus({ preventScroll: true });
     section.scrollIntoView({ block: 'nearest' });
     requestAnimationFrame(gone);   // out of sight before it was ever drawn: no change of size tells
   }
@@ -169,6 +200,7 @@ export function editMode(key, pins, send) {
     if (leave === leaveThis) leave = null;
     section.classList.remove('is-editing');
     box.hidden = true;
+    dropKept(box);
     window.removeEventListener('keydown', onKey, true);
     if (refocus) section.querySelector('.nav-dots')?.focus({ preventScroll: true });
   }
@@ -177,14 +209,31 @@ export function editMode(key, pins, send) {
   // The section folded, the sidebar collapsed or closed: edit mode is over.
   new ResizeObserver(gone).observe(box);
 
+  // One ticked again goes where it stands, not last. One with a place of its own
+  // (data-fixed: All tasks) is in no order.
   box.addEventListener('change', e => {
-    const row = e.target.closest('.nav-edit-row');
-    if (row) pins.change(shown => send.tick(row.dataset.row, e.target.checked ? '1' : '0', shown));
+    const row = e.target.closest('.nav-edit-row'), on = e.target.checked;
+    if (!row) return;
+    pins.change(shown => send.tick(row.dataset.row, on ? '1' : '0', shown));
+    const now = keys();
+    if (on && !('fixed' in row.dataset)) pins.change(shown => send.order(now, shown));
   });
 
-  // The ticked rows beside row in its half, in their order.
-  const beside = row => [...row.parentElement.children].filter(el => el.querySelector('.nav-edit-handle'));
-  const keys = () => rows().filter(row => row.querySelector('.nav-edit-handle')).map(row => row.dataset.row);
+  // A row's pin in the menu: it says so at once. Enter held pins once.
+  const menu = button.closest('.spaces-menu'), pinOf = e => e.target.closest('.spaces-menu-pin');
+  menu.addEventListener('click', e => {
+    const pin = pinOf(e);
+    if (!pin) return;
+    const on = pin.getAttribute('aria-checked') !== 'true', { row } = pin.closest('[data-row]').dataset;
+    pins.change(shown => send.tick(row, on ? '1' : '0', shown));
+    pin.setAttribute('aria-checked', String(on));
+  });
+  menu.addEventListener('keydown', e => { if (e.key === 'Enter' && e.repeat && pinOf(e)) e.preventDefault(); });
+  new MutationObserver(() => { if (menu.hidden) dropKept(menu); }).observe(menu, { attributeFilter: ['hidden'] });
+
+  // The rows of row's half, one just unticked too, in their order.
+  const beside = row => [...row.parentElement.children].filter(el => !('fixed' in /** @type {HTMLElement} */ (el).dataset));
+  const keys = () => rows().filter(row => !('fixed' in row.dataset) && row.querySelector('input').checked).map(row => row.dataset.row);
   // Puts row one place on (by: 1 or -1): the other goes past it, so that it
   // keeps the pointer and the focus. Whether there was one.
   function step(row, by) {
@@ -209,8 +258,9 @@ export function editMode(key, pins, send) {
       release();
       return;
     }
-    const stops = [find, ...rows().filter(r => !r.hidden).map(r => r.querySelector('input'))];
-    stops[(stops.indexOf(row ? row.querySelector('input') : find) + by + stops.length) % stops.length].focus();
+    const stops = rows().map(r => r.querySelector('input'));
+    if (!stops.length) return;
+    stops[(stops.indexOf(row ? row.querySelector('input') : stops[by > 0 ? stops.length - 1 : 0]) + by + stops.length) % stops.length].focus();
   });
 
   // Dragging a row by its handle, with the mouse or a finger. dragging(keep) ends
@@ -257,7 +307,7 @@ export function editMode(key, pins, send) {
 
 // ── The spaces ───────────────────────────────────────────────────────────────
 const SPACES = '.nav-section[data-section="spaces"]';
-const spaceParts = () => [`${SPACES} .nav-spaces[data-of="private"]`, `${SPACES} .nav-sep`, `${SPACES} .nav-spaces[data-of="spaces"]`, ...sectionParts('spaces')];
+const spaceParts = () => [`${SPACES} .nav-spaces[data-of="private"]`, `${SPACES} .nav-spaces[data-of="spaces"]`, ...sectionParts('spaces')];
 const spacePins = changes(spaceParts, drawn => { putParts(drawn, spaceParts()); spacesDrawn(); });
 const atView = fields => pinForm({ at: location.pathname, ...fields });
 const spacesDrawn = editMode('spaces', spacePins, {

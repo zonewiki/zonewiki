@@ -83,13 +83,13 @@ type privateLine struct {
 // LineCurrent: the aria-current of the line in the sidebar (lineCurrent).
 func (l privateLine) LineCurrent() string { return lineCurrent(l.Current, l.Lines) }
 
-// moreMenu: what a section of the sidebar has beyond its lines: the switcher its
-// last line opens, to those without one (Left), and what is chosen in its edit
-// mode, for who may pin (Edits). The lists' switcher is the strip's Tasks icon's
+// moreMenu: what a section of the sidebar has beyond its lines: the menu the ⋯ at
+// its heading opens, with those that aren't pinned (Left), each to go to and, for
+// who may, to pin, and its edit mode, with the pinned ones (Edits). The lists' menu is the strip's Tasks icon's
 // too, which has them all (Switch; none without a list to switch to). Of: its key in the page; What: "space",
-// "list"; Href: where both go without scripts. Private: the private spaces,
-// which stand first and apart, without the default one, whose line always
-// shows; the lists are all in Rows. In each half the ticked ones come first, in
+// "list"; Href: where both go without scripts. First: what
+// stands first and apart, the private spaces without the default one, whose line always
+// shows, or of the lists the view All tasks, the one that can go (rowAll). In each half the ticked ones come first, in
 // their order. Unread: some may be missing, as their files can't be read; of a
 // made space's file nobody is told, as on Spaces (SpacesUntold).
 type moreMenu struct {
@@ -101,17 +101,18 @@ type moreMenu struct {
 	Switch []switchRow
 }
 
-// switchRow: a view of the tasks in the lists' switcher. Line: it has a line in
-// the sidebar, so that only the strip's icon shows it; Counted: its counts too.
+// switchRow: a view of the tasks in the lists' menu. Kept: its line is there to
+// stay, one of the views' or a ticked list's (moreRow), so that only the strip's
+// icon shows it; Counted: its counts too.
 type switchRow struct {
 	TaskPlace
-	Line, Counted bool
+	Kept, Counted bool
 }
 
 // switchRows: the switcher's rows as the Tasks page's row has them: the views
 // but All tasks (their last), the pinned lists, the others, All tasks; none
-// with no list to switch to. lines: the lists with a line.
-func (l *tasksLine) switchRows(lists []TaskPlace, lines []string) []switchRow {
+// with no list to switch to. ticked: the lists edit mode has.
+func (l *tasksLine) switchRows(lists []TaskPlace, ticked []string) []switchRow {
 	if len(lists) == 0 && !l.More.Unread {
 		return nil
 	}
@@ -126,36 +127,48 @@ func (l *tasksLine) switchRows(lists []TaskPlace, lines []string) []switchRow {
 	}
 	for _, p := range lists {
 		if !p.Pinned {
-			out = append(out, switchRow{p, slices.Contains(lines, p.Key), false})
+			out = append(out, switchRow{p, slices.Contains(ticked, p.Key), false})
 		}
 	}
-	return append(out, switchRow{l.Views[last], true, l.Views[last].Counts.Title != ""})
+	return append(out, switchRow{l.Views[last], l.More.known(rowAll) == "" || l.More.First[0].Ticked, l.Views[last].Counts.Title != ""})
 }
 
-type moreHalves struct{ Private, Rows []moreRow }
+type moreHalves struct{ First, Rows []moreRow }
 
 // moreRow: a space or a list in it. Key: what a pin of it names (a space's
 // folder, as Watched.Pins keeps it; a list's place, TaskPlace.Key). Ticked: it
-// is pinned or, while they never chose, has a line (withLines).
+// is pinned or, while they never chose, has a line (withLines); with a Line but
+// not Ticked it is the one on screen. Fixed: its place is, it can't be moved.
 type moreRow struct {
 	Key, Label, Href string
 	Private          bool
 	Group            string // a list's space, for its mark (TaskPlace.Group)
 	Ticked, Line     bool
+	Fixed            bool
 }
+
+// rowAll: the Key of All tasks, which is no list's (list:…).
+const rowAll = "all"
 
 // Count: how many there are in both halves.
-func (h moreHalves) Count() int { return len(h.Private) + len(h.Rows) }
+func (h moreHalves) Count() int { return len(h.First) + len(h.Rows) }
 
-// Left: those without a line.
-func (m moreMenu) Left() moreHalves {
-	lined := func(row moreRow) bool { return row.Line }
-	return moreHalves{slices.DeleteFunc(slices.Clone(m.Private), lined), slices.DeleteFunc(slices.Clone(m.Rows), lined)}
+// Left: those that aren't ticked, the one on screen too: it can be pinned.
+func (m moreMenu) Left() moreHalves { return m.halves(false) }
+
+// Ticked: the pinned ones, or while they never chose those with a line.
+func (m moreMenu) Ticked() moreHalves { return m.halves(true) }
+
+func (m moreMenu) halves(ticked bool) moreHalves {
+	other := func(row moreRow) bool { return row.Ticked != ticked }
+	return moreHalves{slices.DeleteFunc(slices.Clone(m.First), other), slices.DeleteFunc(slices.Clone(m.Rows), other)}
 }
 
-// Edits: there is something to choose, for who may: between two, or whether the
-// only one has its line, for who has chosen: else one unticked had none for good.
-func (m moreMenu) Edits() bool { return m.MayPin && (m.Count() > 1 || m.Chosen && m.Count() == 1) }
+// Edits: there is a line to take away or to move, for who may.
+func (m moreMenu) Edits() bool { return m.MayPin && m.Ticked().Count() > 0 }
+
+// ManyLeft: the menu of those left needs a field that narrows it, as spaceMenu.Many.
+func (m moreMenu) ManyLeft() bool { return m.Left().Count() > spacesFew }
 
 // Many: the strip's menu needs a field that narrows it, as spaceMenu.Many.
 func (m moreMenu) Many() bool { return len(m.Switch) > spacesFew }
@@ -163,7 +176,7 @@ func (m moreMenu) Many() bool { return len(m.Switch) > spacesFew }
 // known: key where it has a row for it, else "".
 func (m *moreMenu) known(key string) string {
 	is := func(row moreRow) bool { return row.Key == key }
-	if m != nil && (slices.ContainsFunc(m.Private, is) || slices.ContainsFunc(m.Rows, is)) {
+	if m != nil && (slices.ContainsFunc(m.First, is) || slices.ContainsFunc(m.Rows, is)) {
 		return key
 	}
 	return ""
@@ -183,7 +196,7 @@ func moreRows(names, ticked, lines []string, row func(name string) moreRow) []mo
 
 // tasksLine: the tasks'. Href: the Tasks links', back to the view last shown;
 // Counts: theirs. Under it, the same on every view: Views (My tasks, the Inbox,
-// All tasks; without a list All tasks alone), the pinned lists (Pins) with
+// All tasks unless hidden; without a list All tasks alone), the pinned lists (Pins) with
 // their counts, and those with a line without a pin (Lists).
 type tasksLine struct {
 	Current            bool
@@ -212,12 +225,6 @@ type spaceMenu struct {
 
 // Many: the menu needs a field that narrows them, more than spacesFew.
 func (m spaceMenu) Many() bool { return len(m.Items) > spacesFew }
-
-// Parted: a line of a shared space, or the wiki's, stands under the private
-// ones, so a thin line does between them.
-func (sb sidebar) Parted() bool {
-	return sb.Wiki != nil || sb.Spaces != nil && (len(sb.Spaces.Lines) > 0 || !sb.Spaces.Strip)
-}
 
 // taskCountsTitle: the Tasks links' tooltip, "Tasks: 5 for today · 1
 // overdue · 1 due today", in the page and in what refreshes it (apiDueCount).
@@ -296,9 +303,30 @@ func (sv *Server) newTasksLine(rq *shared.Req, current bool) *tasksLine {
 	}
 	lines, ticked := withLines(line.More.Chosen, names)
 	line.More.Rows = moreRows(names.names, ticked[0], lines[0], func(key string) moreRow { return rows[key] })
-	line.More.Switch = line.switchRows(lists, lines[0])
+	line.fillMenu(lists, ticked[0], sv.allTasksHidden(rq, line.More.MayPin))
 	line.Lists = slices.DeleteFunc(lists, func(p TaskPlace) bool { return p.Pinned || !slices.Contains(lines[0], p.Key) })
 	return line
+}
+
+// allTasksHidden: the user hid All tasks' line. Who may pin no more (a viewer
+// now) has it again, as they couldn't get it back; sharing mode ends by itself.
+func (sv *Server) allTasksHidden(rq *shared.Req, mayPin bool) bool {
+	return (mayPin || rq.Sharing) && sv.wk.Tasks.AllTasksHidden(rq.Who())
+}
+
+// fillMenu: the menu's rows, and All tasks (the last of the views) without its
+// line where the user hid it, but for its own page; without a list it is the
+// only line, and stays.
+func (l *tasksLine) fillMenu(lists []TaskPlace, ticked []string, hidden bool) {
+	last := len(l.Views) - 1
+	all := l.Views[last]
+	if len(lists) > 0 {
+		l.More.First = []moreRow{{Key: rowAll, Label: all.Label, Href: all.Href, Ticked: !hidden, Line: !hidden || all.Current, Fixed: true}}
+	}
+	l.More.Switch = l.switchRows(lists, ticked)
+	if len(lists) > 0 && hidden && !all.Current {
+		l.Views = l.Views[:last]
+	}
 }
 
 // linedLists: the lists with a line in the sidebar of r's browser, or those
@@ -617,7 +645,7 @@ func (sv *Server) addSpaceLines(rq *shared.Req, sb *sidebar, private []wiki.Plac
 			rows[p.Space] = moreRow{Key: p.LinkedFolder(), Label: item.Label, Href: item.Value, Private: true}
 		}
 	}
-	sb.More.Private = moreRows(mine.names, ticked[0], lines[0], func(name string) moreRow { return rows[name] })
+	sb.More.First = moreRows(mine.names, ticked[0], lines[0], func(name string) moreRow { return rows[name] })
 	sb.More.Rows = moreRows(others.names, ticked[1], lines[1], func(name string) moreRow {
 		return moreRow{Key: place.SpaceFolder(name), Label: labels[name], Href: access.GroupHomeURL(name)}
 	})

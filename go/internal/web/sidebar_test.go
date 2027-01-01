@@ -40,9 +40,9 @@ func TestTheSidebarHasItsReadersLines(t *testing.T) {
 		not   string // nowhere on the page (|: between two)
 	}{
 		{who: "bob", lines: "Notes /notes · Private /private · Wiki / · Spaces /spaces · Tasks /tasks",
-			menu: "/spaces /groups/dev /groups/zeta /spaces", has: `</button><a href="/spaces" class="nav-dots" data-of="edit-spaces" aria-label="Spaces: more"`, not: "nav-section\" data-section=\"private"},
-		{who: "alice", lines: "Wiki / · zeta /groups/zeta · Tasks /tasks", menu: "/spaces", has: `data-section="spaces" role="group" aria-label="Spaces"`, not: "quince|/groups/dev|nav-sep|nav-edit-half"},
-		{who: "dana", lines: "Notes /notes · Private /private · Wiki / · Tasks /tasks", menu: "/spaces", not: "quince|/groups/|data-section=\"private\"|nav-edit-half"},
+			menu: "/spaces /groups/dev /groups/zeta /spaces", has: `</button><a href="/spaces" class="nav-dots" data-of="more-spaces" aria-label="Spaces: more"`, not: "nav-section\" data-section=\"private"},
+		{who: "alice", lines: "Wiki / · zeta /groups/zeta · Tasks /tasks", menu: "/spaces", has: `data-section="spaces" role="group" aria-label="Spaces"`, not: "quince|/groups/dev"},
+		{who: "dana", lines: "Notes /notes · Private /private · Wiki / · Tasks /tasks", menu: "/spaces", not: "quince|/groups/|data-section=\"private\"|class=\"nav-edit-row\""},
 		{who: "bob, sharing", lines: "Notes /notes · Private /private · Wiki / · Spaces /spaces · Tasks /tasks",
 			menu: "/spaces /groups/dev /groups/zeta /spaces", has: `>Moonlit quince<`, not: "nav-section\" data-section=\"private"},
 		{who: "", lines: "Wiki /", not: `quince|/groups/|sidebar-heading|spaces-menu|nav-section|module-counts`},
@@ -233,22 +233,22 @@ func TestACollapsedSidebarIsDrawnFromItsCookie(t *testing.T) {
 }
 
 // The sidebar's lines in their sections: private spaces stand first in Spaces,
-// a line (/) after them where shared ones follow, whoever isn't in the main
+// whoever isn't in the main
 // space has none of its line, and a section without a line is none. A visitor
 // has lines alone.
 func TestTheSidebarsSections(t *testing.T) {
 	t.Parallel()
 	one, several := &privateLine{}, &privateLine{Lines: []placeLine{{}}}
 	first := &tasksLine{Href: "/tasks"}
-	drawn := regexp.MustCompile(`class="(nav-sep)" aria-hidden="true">|class="module-link" data-module="(\w+)"|<div class="nav-section( folded)?" data-section="(\w+)"`)
+	drawn := regexp.MustCompile(`class="module-link" data-module="(\w+)"|<div class="nav-section( folded)?" data-section="(\w+)"`)
 	for _, c := range []struct {
 		sb   sidebar
 		want string
 	}{
-		{sidebar{Wiki: &wikiLine{}, Private: one, Tasks: first, Notes: &notesLine{}, Account: true}, "notes | spaces: private / wiki | tasks: tasks"},
+		{sidebar{Wiki: &wikiLine{}, Private: one, Tasks: first, Notes: &notesLine{}, Account: true}, "notes | spaces: private wiki | tasks: tasks"},
 		{sidebar{Wiki: &wikiLine{}, Spaces: &spacesLine{}, Private: several, Tasks: first, Notes: &notesLine{}, Account: true, Folded: foldedSections{Tasks: true}},
-			"notes | spaces: private / wiki spaces | tasks-: tasks"},
-		{sidebar{Spaces: &spacesLine{}, Private: one, Tasks: first, Account: true}, "| spaces: private / spaces | tasks: tasks"},
+			"notes | spaces: private wiki spaces | tasks-: tasks"},
+		{sidebar{Spaces: &spacesLine{}, Private: one, Tasks: first, Account: true}, "| spaces: private spaces | tasks: tasks"},
 		{sidebar{Spaces: &spacesLine{Strip: true}, Private: several, Tasks: first, Account: true}, "| spaces: private spaces | tasks: tasks"}, // no shared one pinned
 		{sidebar{Private: one, Tasks: first, Notes: &notesLine{}, Account: true, Folded: foldedSections{Spaces: true}}, "notes | spaces-: private | tasks: tasks"},
 		{sidebar{Wiki: &wikiLine{}, Tasks: first, Account: true}, "| spaces: wiki | tasks: tasks"},
@@ -258,11 +258,9 @@ func TestTheSidebarsSections(t *testing.T) {
 		for _, m := range drawn.FindAllStringSubmatch(signsDrawn(t, "sidebar", view{&pageShell{Sidebar: &c.sb}}), -1) {
 			switch {
 			case m[1] != "":
-				got = append(got, "/")
-			case m[2] != "":
-				got = append(got, m[2])
-			case m[4] != "":
-				got = append(got, "|", m[4]+map[bool]string{true: "-"}[m[3] != ""]+":")
+				got = append(got, m[1])
+			case m[3] != "":
+				got = append(got, "|", m[3]+map[bool]string{true: "-"}[m[2] != ""]+":")
 			}
 		}
 		if got := strings.Join(got, " "); got != c.want {

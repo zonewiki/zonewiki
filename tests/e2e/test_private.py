@@ -7,7 +7,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from conftest import TOUCH_PHONE, box_of, drag_line, edit_lines, line_tick, lines_ticked, make_list, settle, wait_until
+from conftest import TOUCH_PHONE, box_of, drag_line, edit_lines, line_pin, line_tick, lines_ticked, make_list, settle, wait_until
 from editor_driver import page_editor
 from tests import layout
 from tests import said as say
@@ -184,8 +184,7 @@ def test_the_menu_leads_to_change_password(alice, wiki):
 
 
 def test_private_stands_apart_from_the_modules(alice):
-    # Notes stands alone, Private first in the section Spaces, a line between
-    # it and the wiki's; a lock in Private and in Notes, as only you see them.
+    # Notes stands alone, Private first in the section Spaces; a lock in Private and in Notes, as only you see them.
     alice.goto("/page/main/index")
     links = alice.locator(".sidebar .module-link")
     expect(links.locator(".module-label")).to_have_text(["Notes", "Private", "Wiki", "Tasks"])
@@ -195,11 +194,6 @@ def test_private_stands_apart_from_the_modules(alice):
         expect(links.and_(alice.locator(f"[data-module={key}]")).locator(".module-lock")).to_have_count(0)
     notes, private, wiki = (box_of(line)["y"] for line in links.all()[:3])
     tasks = box_of(alice.locator(".sidebar .lists-rail-item").first)["y"]
-    line = box_of(alice.locator('.nav-section[data-section="spaces"] > .nav-sep'))
-    assert private < line["y"] < wiki and line["height"] == 1
-    # From where the names start, and short: not to be taken for a section's line.
-    assert line["x"] == box_of(links.nth(1).locator(".module-label"))["x"]
-    assert line["width"] < box_of(links.nth(1))["width"] / 2
     assert wiki - private < private - notes and wiki - private < tasks - wiki
     expect(alice.locator(".top-user")).not_to_have_attribute("aria-current", "page")
     alice.get_by_role("link", name="Private", exact=True).click()
@@ -436,89 +430,72 @@ def eleven_spaces(page, wiki, monkeypatch):
 MORE = '.spaces-menu[data-module="more-spaces"]'
 
 
-def test_the_last_line_opens_the_spaces_without_one(page, wiki, monkeypatch):
-    """"2 more" opens the menu of those without a line, the private ones first, a
-    line between the halves, each a link to its home. Its find field narrows
-    both, and the line goes with a half that has nothing left; Enter opens the
-    first left. On the strip Spaces' menu has the made ones alone, and neither ⋯
-    is there. The heading's menu has Edit and Manage spaces…."""
+def test_the_menu_has_the_spaces_that_arent_pinned(page, wiki, monkeypatch):
+    """The heading's ⋯ opens the menu of those without a pin, the private ones
+    first, a line between the halves, each a link to its home, then Edit and
+    Manage spaces…. With many its find field narrows both, and the line goes with
+    a half that has nothing left; Enter opens the first left. On the strip Spaces'
+    menu has the made ones alone, and the ⋯ isn't there."""
     eleven_spaces(page, wiki, monkeypatch)
     (wiki.root / layout.member_list("team5")).write_text("title = Team 5\nmembers = alice:writes\n")
     wait_until(page, lambda: "2 more" in page.request.get("/page/main/index").text())
     page.reload()
-    lines, more, menu = page.locator(".sidebar .nav-space"), page.locator(".nav-more[data-of=more-spaces]"), page.locator(MORE)
+    lines, more, menu = page.locator(".sidebar .nav-space"), page.locator(".nav-dots[data-of=more-spaces]"), page.locator(MORE)
     rows, between, find = menu.get_by_role("menuitem"), menu.locator("hr"), menu.get_by_role("searchbox")
+    last = ["Edit", "Manage spaces…"]
     expect(lines).to_have_text(["Journal", "Papers", *[f"Shelf {i}" for i in range(3)], *[f"Team {i}" for i in range(5)]])
-    expect(more).to_have_text("2 more")
+    expect(more).to_have_attribute("title", "2 more spaces")
     more.click()
-    expect(rows).to_have_text(["Shelf 3", "Team 5 (team5)"])
+    expect(rows).to_have_text(["Shelf 3", "Team 5 (team5)", *last])
     expect(rows.first).to_have_accessible_name("Private Shelf 3")
     expect(more).to_have_attribute("aria-expanded", "true")
     expect(between).to_be_visible()
-    find.fill("team")
-    expect(menu.locator('[role="menuitem"]:visible')).to_have_text(["Team 5 (team5)"])
-    expect(between).to_be_hidden()
+    expect(find).to_have_count(0)
     page.keyboard.press("Escape")
     expect(more).to_be_focused()
     expect(menu).to_be_hidden()
+    assert page.request.post("/api/pin-space", form={"space": "team0", "pin": "1", "shown": "team0", "at": "/"}).ok
+    page.reload()
+    more.focus()
     for key in ("ArrowDown", "Space"):                                     # a link, but opened as a button is
         page.keyboard.press(key)
         expect(find).to_be_focused()
         expect(find).to_have_value("")
+        find.fill("team")
+        expect(menu.locator('[role="menuitem"]:visible')).to_have_text([*[f"Team {i} (team{i})" for i in range(1, 6)], *last])
+        expect(between).to_be_hidden()
         page.keyboard.press("Escape")
     more.click()
     find.fill("team 5")
     find.press("Enter")
     page.wait_for_url(re.compile("team5"))
-    dots = page.locator(".nav-dots[data-of=edit-spaces]")
-    dots.focus()
-    page.keyboard.press("Enter")
-    expect(page.locator('.spaces-menu[data-module="edit-spaces"]').get_by_role("menuitem")).to_have_text(["Edit", "Manage spaces…"])
+    more.click()
     page.get_by_role("menuitem", name="Manage spaces…").click()
     page.wait_for_url("**/spaces")
     page.keyboard.press("b")                                               # the strip
     expect(more).to_be_hidden()
-    expect(dots).to_be_hidden()
     page.locator('.sidebar .module-link[data-module="spaces"]').click()
     made = page.locator('.spaces-menu[data-module="spaces"]')
     expect(made.get_by_role("menuitem")).to_have_text([*[f"Team {i} (team{i})" for i in (5, 0, 1, 2, 3, 4)], "Manage spaces…"])
     expect(made.get_by_role("searchbox")).to_have_count(0)
 
 
-@pytest.mark.parametrize("section, key", [("Spaces", "spaces"), ("Tasks", "tasks")])
-def test_a_line_with_the_dots_ends_each_section(page, new_page, wiki, monkeypatch, section, key):
-    """The last line of its section, lower, smaller and lighter than the others,
-    its dots where their icons are. On a touch screen as high as a finger needs,
-    and the ⋯ of the heading always seen. Without JavaScript it goes to Spaces, and
-    to the Tasks page, whose row has every list then; so the heading's of Spaces,
-    that of Tasks isn't there."""
+@pytest.mark.parametrize("key", ["spaces", "tasks"])
+def test_the_headings_dots_for_a_finger_and_without_scripts(page, new_page, wiki, monkeypatch, key):
+    """On a touch screen as high as a finger needs. Without JavaScript the ⋯ goes
+    to Spaces, and to the Tasks page, whose row has every list then."""
     eleven_spaces(page, wiki, monkeypatch)
     for i in range(3):
         make_list(page, f"list{i}", pin=i == 0)
-    page.goto("/page/main/index")
-    more = page.locator(f'.nav-section[data-section="{key}"] > .nav-more')
-    line = page.locator(f'.nav-section[data-section="{key}"] :is(.nav-space, .lists-rail-item)').last
-    expect(more).to_have_text("1 more" if key == "spaces" else "2 more")
-    at, last = box_of(more), box_of(line)
-    assert last["y"] + last["height"] <= at["y"] and 24 <= at["height"] < last["height"] and at["width"] == last["width"]
-    start = line.evaluate("el => el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft)")
-    assert abs(box_of(more.locator("svg"))["x"] - start) <= 1
-    style = lambda at, what: at.evaluate(f"el => getComputedStyle(el).{what}")  # noqa: E731
-    assert style(more, "color") != style(line, "color") and float(style(more, "fontSize")[:-2]) < float(style(line, "fontSize")[:-2])
     state = page.context.storage_state()
+    dots = f'.nav-section[data-section="{key}"] .nav-dots'
     touch = new_page(viewport={"width": 1280, "height": 800}, has_touch=True, is_mobile=True, storage_state=state)
     touch.goto("/page/main/index")
-    assert box_of(touch.locator(f'.nav-section[data-section="{key}"] > .nav-more'))["height"] == 40
-    dots = touch.locator(f'.nav-section[data-section="{key}"] .nav-dots')
-    assert box_of(dots)["height"] == 40 and style(dots, "color") == style(touch.locator(".nav-more").first, "color")
+    at = box_of(touch.locator(dots))
+    assert at["height"] == at["width"] == 40
     plain = new_page(java_script_enabled=False, viewport={"width": 1280, "height": 800}, storage_state=state)
     plain.goto("/page/main/index", ready=False, settled=False)
-    dots = plain.locator(f'.nav-section[data-section="{key}"] .nav-dots')
-    if key == "spaces":
-        expect(dots).to_have_attribute("href", "/spaces")
-    else:
-        expect(dots).to_be_hidden()
-    plain.locator(f'.nav-section[data-section="{key}"] > .nav-more').click()
+    plain.locator(dots).click()
     plain.wait_for_url(f"**/{key}", ready=False)
     if key == "tasks":
         plain.locator(".lists-more summary").click()
@@ -528,8 +505,8 @@ def test_a_line_with_the_dots_ends_each_section(page, new_page, wiki, monkeypatc
 
 
 def test_the_spaces_lines_are_chosen_in_edit_mode(page, wiki, monkeypatch):
-    """A row for each, the private ones above the line, each half ordered in
-    itself. The first tick keeps the lines there are; the space on screen keeps
+    """A row for each with a line, the private ones above the others, each half
+    ordered in itself. The first pin, in the menu, keeps the lines there are; the space on screen keeps
     its line without one. Private stays the link to the personal space where no
     other private one has a line."""
     eleven_spaces(page, wiki, monkeypatch)
@@ -540,16 +517,16 @@ def test_the_spaces_lines_are_chosen_in_edit_mode(page, wiki, monkeypatch):
     for name in ("shop", "work"):
         make_list(page, name)
     page.reload()
+    line_pin(page, "spaces", "Shelf 3 (private)").click()
+    page.keyboard.press("Escape")
+    expect(lines).to_have_text([*before, "Shelf 3", *[f"Team {i}" for i in range(5)]])
     lists = edit_lines(page, "tasks")
     box = edit_lines(page, "spaces")
     expect(lists).to_be_hidden()                                            # one at a time
-    expect(box.get_by_role("searchbox")).to_be_focused()
+    expect(line_tick(box, "Journal (private)")).to_be_focused()
     expect(page.locator('.sidebar .module-link[data-module="wiki"]')).to_be_hidden()
     expect(box.locator(".nav-edit-row")).to_have_text([*before, "Shelf 3", *teams])
     expect(line_tick(box, "Journal (private)")).to_be_checked()
-    assert lines_ticked(box) == [*before, *teams]
-    line_tick(box, "Shelf 3 (private)").click()
-    expect(line_tick(box, "Shelf 3 (private)")).to_be_checked()
     expect(box.locator(".nav-edit-handle")).to_have_count(11)
     with page.expect_response("**/api/pin-space-order"):
         drag_line(box, "Team 4 (team4)", "Team 0 (team0)")
@@ -563,7 +540,7 @@ def test_the_spaces_lines_are_chosen_in_edit_mode(page, wiki, monkeypatch):
     expect(box.locator(".nav-edit-handle")).to_have_count(4)
     page.keyboard.press("Escape")
     expect(lines).to_have_text(["Team 4", "Team 1", "Team 2", "Team 3"])
-    expect(page.locator(".nav-more[data-of=more-spaces]")).to_have_text("7 more")
+    expect(page.locator(".nav-dots[data-of=more-spaces]")).to_have_attribute("title", "7 more spaces")
     expect(page.locator('.sidebar .module-link[data-module="private"]')).not_to_have_attribute("aria-haspopup", "menu")
     page.goto("/page/team0/index")
     expect(lines).to_have_text(["Team 4", "Team 1", "Team 2", "Team 3", "Team 0"])

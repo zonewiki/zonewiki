@@ -113,7 +113,7 @@ Files you upload to a private page are private too.
 
 A folder `<name>/` is a space: only the people on its member list see and change it ([Spaces](#spaces)).
 The space you are in has a line in the sidebar (`g g`) that opens its home page.
-With many, **⋯ 5 more** under them opens the others, and you can choose which have a line ([The sidebar](navigation.md#the-sidebar)).
+With many, the **⋯** beside **Spaces** opens the others, and you can choose which have a line ([The sidebar](navigation.md#the-sidebar)).
 You open a space without a line from that menu too.
 
 - To make a page in a space, link to it from one of the space's pages and click the link ([Links between private and shared pages](pages.md#links-between-private-and-shared-pages)).

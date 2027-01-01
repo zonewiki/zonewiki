@@ -245,7 +245,7 @@ class TestListSwitcher:
         create_task(client, title="Report", list="task", due_date=date.today().isoformat())
         html = self.get(client, "/tasks?list=shop")
         assert '<main class="wide">' in html
-        rail = html.split('<div class="lists-rail"', 1)[1].split('class="nav-more"', 1)[0]
+        rail = html.split('<div class="lists-rail"', 1)[1].split("\n</div>", 1)[0]
         lines = re.findall(r'<a href="([^"]+)" class="lists-rail-item[^"]*" data-place="([^"]+)"[^>]*?( aria-current="page")?><span class="lists-rail-name">([^<]*)</span>', rail)
         assert [(href, key, name, cur != "") for href, key, cur, name in lines] == [
             ("/tasks?list=mine", "mine", "My tasks", False),
@@ -258,7 +258,7 @@ class TestListSwitcher:
         assert re.findall(r'data-row="(list:[^"]+)"', html) == ["list:task", "list:gifts", "list:shop"]
         # The last one unpinned, no list has a line; All tasks is the current one on /tasks.
         client.post("/tasks/pin-list", data={"list": "task", "pin": "0"}, headers=HOST)
-        rail = self.get(client, "/tasks").split('<div class="lists-rail"', 1)[1].split('class="nav-more"', 1)[0]
+        rail = self.get(client, "/tasks").split('<div class="lists-rail"', 1)[1].split("\n</div>", 1)[0]
         assert re.findall(r'data-place="(list:[^"]+)"', rail) == []
         assert re.search(r'class="lists-rail-item lists-rail-all"[^>]*aria-current="page"', rail)
 
