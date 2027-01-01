@@ -225,11 +225,12 @@ export function slugOf(name) {
 }
 
 // place.PromotedSlug: where a note moved to the wiki goes, folder/name,
-// date_ before the name where the date is kept; no folder is the main space's.
-export function promotedSlug(folder, name, date) {
+// date_ before the name where the date is kept; no folder is unnamed, the one
+// the page says (data-unnamed of the dialog's Folder).
+export function promotedSlug(folder, name, date, unnamed) {
   const n = toSlug(name.replace(/\//g, '-'));
   if (!n) return '';
-  const at = folder.replace(/[ /]+$/, '') || MAIN_SPACE;
+  const at = folder.replace(/[ /]+$/, '') || unnamed;
   return slugOf(`${at}/${date ? `${date}_` : ''}${n}`);
 }
 

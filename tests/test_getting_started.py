@@ -130,3 +130,90 @@ def test_the_tours_links_lead_somewhere(client, wiki):
                 assert (wiki / f"main/{target}.md").exists(), target
     # The one link meant to lead nowhere, to show a page made from its link.
     assert "[[tour/my-first-page]]" in (wiki / "main/tour/linking.md").read_text()
+
+
+# ── On the private home, while nobody is in the main space ───────────────────
+
+@pytest.fixture()
+def alone(team):
+    """The team's wiki, with nobody in its main space."""
+    path = team / layout.member_list("main")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("members =\n")
+    return team
+
+
+def private_home(client, who):
+    """who, signed in, led from / to their private home: its text."""
+    sign_in(client, who)
+    resp = client.get("/", headers=HOST)
+    assert resp.headers["Location"] == "/private"
+    resp = client.get("/private", headers=HOST)
+    assert resp.headers["Location"] == f"/page/~/{who}/home/index"
+    resp = client.get(resp.headers["Location"], headers=HOST)
+    assert resp.status_code == 200
+    return resp.get_data(as_text=True)
+
+
+def test_an_admins_private_home_has_the_panel_while_nobody_is_in_main(client, alone):
+    body = private_home(client, "dana")
+    assert "This is your private home page: only you see it." in body
+    for part in ('href="/import?for=private"', 'name="for" value="private"', 'href="/help/getting-started"',
+                 'href="/spaces#main-space"', 'href="/admin/users#new"'):
+        assert part in body, part
+    assert 'class="space-import"' not in body    # the panel offers the import
+    assert '<option value="private" selected' in client.get("/import?for=private", headers=HOST).get_data(as_text=True)
+    # No admin: as before, the import alone, and no way to the main space.
+    body = private_home(client, "alice")
+    assert 'class="space-import"' in body
+    assert 'class="getting-started"' not in body and "main-space" not in body
+
+
+def test_example_pages_of_the_private_home_are_its_users_alone(client, alone):
+    private_home(client, "dana")
+    mine = alone / "~/dana/home"
+    before = (mine / "index.md").read_text()
+    resp = client.post("/example-pages", data={"for": "private"}, headers=HOST)
+    assert resp.status_code == 303 and resp.headers["Location"] == "/page/~/dana/home/tour/index"
+    assert sorted(p.relative_to(mine).as_posix() for p in (mine / "tour").glob("*.md")) == TOUR
+    assert (mine / "index.md").read_text() == before + "- [[tour/index|A tour of Zonewiki]]\n"
+    assert 'class="getting-started"' not in private_home(client, "dana")
+    # Their links to each other lead to each other there.
+    for page, to in (("index", "tour/index"), ("tour/index", "tour/writing"), ("tour/index", "tour/linking"),
+                     ("tour/index", "tour/tasks"), ("tour/writing", "tour/linking"), ("tour/linking", "tour/writing")):
+        body = client.get(f"/page/~/dana/home/{page}", headers=HOST).get_data(as_text=True)
+        assert f'href="/page/~/dana/home/{to}"' in body, (page, to)
+    # Nobody else's, and nothing in the main space.
+    assert not (alone / "main/tour").exists() and (alone / "main/index.md").read_text() == "# Home\n\n"
+    sign_in(client, "alice")
+    assert client.get("/page/~/dana/home/tour/index", headers=HOST).status_code == 404
+    # One undo takes them back.
+    sign_in(client, "dana")
+    sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=mine, capture_output=True, text=True, check=True,
+                         env=settings.GIT_ENV).stdout.strip()
+    assert client.post("/changes/undo", data={"sha": f"{sha}@~/dana/home"}, headers=HOST).status_code == 303
+    assert not list((mine / "tour").glob("*.md")) and (mine / "index.md").read_text() == before
+
+
+def test_a_private_panel_sent_after_main_was_filled_writes_nothing_there(client, team):
+    """The form still open when somebody came into the main space."""
+    assert 'class="getting-started"' not in private_home_page(client, "dana")
+    resp = client.post("/example-pages", data={"for": "private"}, headers=HOST)
+    assert resp.headers["Location"] == "/page/~/dana/home/tour/index"
+    assert not (team / "main/tour").exists() and (team / "main/index.md").read_text() == "# Home\n\n"
+
+
+def private_home_page(client, who):
+    """who's private home, opened by its own address: / leads elsewhere."""
+    sign_in(client, who)
+    return client.get(client.get("/private", headers=HOST).headers["Location"], headers=HOST).get_data(as_text=True)
+
+
+def test_move_to_wiki_names_where_no_folder_leads(client, alone):
+    private_home(client, "alice")
+    note = "~/alice/home/2026-01-02_10-00-00_idea"
+    write_page(alone, note, "# Idea\n")
+    body = client.get(f"/page/{note}", headers=HOST).get_data(as_text=True)
+    assert 'data-unnamed="~/alice/home" placeholder="(your private folder)"' in body
+    resp = client.post(f"/promote/{note}", data={"folder": "", "name": "Idea"}, headers=HOST)
+    assert resp.headers["Location"] == "/page/~/alice/home/idea"

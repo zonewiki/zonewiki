@@ -139,7 +139,7 @@ func TestOnBothStoresExamplePagesThereAreNotAddedAgain(t *testing.T) {
 			t.Errorf("getting started: %+v", v)
 		}
 		w := postForm(underPagesLock(sv, sv.examplePagesRoute), "alice", "/examples", "", url.Values{})
-		if got, err := wk.Pages.PageText(nil, wk.ExamplesIndex()); w.Code != http.StatusSeeOther || err != nil || !strings.Contains(got, "Mine now.") {
+		if got, err := wk.Pages.PageText(nil, wiki.ExamplesIndex("main/index")); w.Code != http.StatusSeeOther || err != nil || !strings.Contains(got, "Mine now.") {
 			t.Errorf("add examples: %d %.300s; the index %q, %v", w.Code, w.Body.String(), got, err)
 		}
 	})

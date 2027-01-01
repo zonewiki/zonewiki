@@ -352,7 +352,7 @@ func (sv *Server) promotePage(ph shared.PagesHeld, w http.ResponseWriter, r *htt
 	if keepDate {
 		date = sv.wk.Pages.NoteDate(slug)
 	}
-	to := place.PromotedSlug(folder, name, date)
+	to := place.PromotedSlug(folder, name, date, sv.wk.Pages.NoteFolder(userOf(r)))
 	// A refusal and a question both go back with the name alone (and the
 	// page to link from typed): the page view says them again from it
 	// (promoteAsk), so no words of a request are shown in the dialog.

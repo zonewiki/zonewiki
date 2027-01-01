@@ -222,20 +222,21 @@ def test_a_made_spaces_page_is_marked_where_it_is_offered():
     assert [o["label"] for o in offers_6b4(rels, "", rels, "~/alice/home/n")] == marked
 
 
-@pytest.mark.parametrize("folder, name, date, want", [
+@pytest.mark.parametrize("folder, name, date, want, unnamed", [
     # The rows of TestPromotedSlugCutsTheSpaceKeyFirst (go/internal/place/stores_test.go).
-    ("Folder X", "My/Note", "2026-01-02", "folder-x/2026-01-02_my-note"),
-    ("~/alice/home", "My Note", "", "~/alice/home/my-note"),
-    ("~/alice/journal/Sub F", "My/Note", "2026-01-02", "~/alice/journal/sub-f/2026-01-02_my-note"),
-    ("dev/", "N", "", "dev/n"),
-    ("", "N", "", "main/n"),
-    (" / ", "N", "2026-01-02", "main/2026-01-02_n"),
-    ("~/alice/home", "", "", ""),
-    ("~/Alice/home", "N", "", ""),
-    ("ops/../dev", "N", "", ""),
+    ("Folder X", "My/Note", "2026-01-02", "folder-x/2026-01-02_my-note", "main"),
+    ("~/alice/home", "My Note", "", "~/alice/home/my-note", "main"),
+    ("~/alice/journal/Sub F", "My/Note", "2026-01-02", "~/alice/journal/sub-f/2026-01-02_my-note", "main"),
+    ("dev/", "N", "", "dev/n", "main"),
+    ("", "N", "", "main/n", "main"),
+    ("", "N", "", "~/alice/home/n", "~/alice/home"),
+    (" / ", "N", "2026-01-02", "~/alice/home/2026-01-02_n", "~/alice/home"),
+    ("~/alice/home", "", "", "", "main"),
+    ("~/Alice/home", "N", "", "", "main"),
+    ("ops/../dev", "N", "", "", "main"),
 ])
-def test_a_notes_new_name_is_previewed_as_the_server_makes_it(folder, name, date, want):
-    assert run_js(f"out(T.promotedSlug({json.dumps(folder)}, {json.dumps(name)}, {json.dumps(date)}));") == want
+def test_a_notes_new_name_is_previewed_as_the_server_makes_it(folder, name, date, want, unnamed):
+    assert run_js(f"out(T.promotedSlug({json.dumps(folder)}, {json.dumps(name)}, {json.dumps(date)}, {json.dumps(unnamed)}));") == want
 
 
 def test_every_preview_names_the_page_it_renders_for():

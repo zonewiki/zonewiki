@@ -37,7 +37,7 @@ func TestExamplePagesRefuseAHomeChangedSinceItsRead(t *testing.T) {
 	const typed = "# Home\n\nTyped by hand meanwhile.\n"
 	var err error
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-		err = wk.examplePagesIn(ph, access.Asker{}, gettingStartedEditAfterRead{wk.Access.PageStore(), func() {
+		err = wk.examplePagesIn(ph, access.Asker{}, "main/index", gettingStartedEditAfterRead{wk.Access.PageStore(), func() {
 			if err := os.WriteFile(home, []byte(typed), 0o666); err != nil {
 				t.Fatal(err)
 			}
@@ -64,7 +64,7 @@ func TestExamplePagesRefuseAnotherWikisLock(t *testing.T) {
 	t.Parallel()
 	wk, other := testWiki(t, map[string]string{"main/index": "# Home\n\nWelcome.\n"}), testWiki(t, nil)
 	var err error
-	other.Shared.WithPagesLocked(func(ph shared.PagesHeld) { err = wk.ExamplePagesOp(ph, access.AsUser("alice")) })
+	other.Shared.WithPagesLocked(func(ph shared.PagesHeld) { err = wk.ExamplePagesOp(ph, access.AsUser("alice"), "main/index") })
 	if err == nil || !strings.HasPrefix(err.Error(), "ExamplePagesOp: ") {
 		t.Errorf("written under another wiki's lock, or not refused by its own first check: %v", err)
 	}

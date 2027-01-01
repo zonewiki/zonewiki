@@ -1011,9 +1011,12 @@ No filter when there are no notes.
 
 The dialog asks for a **folder** (a `<datalist>` of the existing ones where you may put a page, `FolderChoices`: none of a space you only read),
 the **name** (pre-filled with the note's title, not its timestamped slug; a `/` in it is a hyphen) and whether to **keep the date** (`YYYY-MM-DD_` in front of the name, as in `conversations/2026-07-08_…`),
-and previews the slug (`promotedSlug` in `js/mdtext.js` mirrors `place.PromotedSlug` in `go/internal/place/stores.go`: no folder is the main space's; its `toSlug` mirrors `mdtext.ToSlug`).
+and previews the slug (`promotedSlug` in `js/mdtext.js` mirrors `place.PromotedSlug` in `go/internal/place/stores.go`, no folder being the one the field's hint names, below; its `toSlug` mirrors `mdtext.ToSlug`).
 The page fields of both dialogs (this and Append to page) suggest from one `<datalist id="wiki-pages">` (`WikiPages` from `pageMenu`: every page but notes that you may change, none of a space you only read) and take a slug, `/page/<slug>` or a name (`PageFromInput`).
 An empty name, a taken one or one that would still be a quicknote name goes back to the note with the name alone (`?promote_to=…&promote_link=…`) and the dialog open, the refusal said again by the server from that name (`promoteAsk`): no words of a request are shown in it.
+
+**No folder named** (`NoteFolder` in `go/internal/pages/quicknotes.go`) is the main space's, and while nobody is in the main space (`NobodyInMain`) the user's private folder; the field's hint says which ("(the main space)", "(your private folder)"), and the page gives the same folder to the preview (`data-unnamed`).
+Somebody put in the main space while the dialog is open makes the move one to another space, which is asked first.
 
 #### Link from
 

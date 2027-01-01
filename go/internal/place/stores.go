@@ -100,16 +100,16 @@ func climbs(name string) bool {
 
 // PromotedSlug: where a note moved into the wiki goes, folder/name with
 // date_ before the name where the date is kept (mdtext.PromotedSlug); the
-// folder's space key stays as written (Slug), and no folder is the main
-// space's (MainFolder). "" where the name slugs to nothing. Its twin is
-// promotedSlug in public/js/mdtext.js.
-func PromotedSlug(folder, name, date string) string {
+// folder's space key stays as written (Slug), and no folder is unnamed, the
+// one the caller says (pages' NoteFolder). "" where the name slugs to
+// nothing. Its twin is promotedSlug in public/js/mdtext.js.
+func PromotedSlug(folder, name, date, unnamed string) string {
 	inner := mdtext.PromotedSlug("", name, date)
 	if inner == "" {
 		return ""
 	}
 	if strings.Trim(folder, " /") == "" {
-		folder = MainFolder()
+		folder = unnamed
 	}
 	return Slug(strings.TrimRight(folder, " /") + "/" + inner)
 }

@@ -1707,6 +1707,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
   .getting-started-steps li { grid-template-columns: 1fr; gap: .3rem; }
 }
 .getting-started-markdown { margin-top: 1.25rem; }
+.getting-started-share { margin: 1.25rem 0 0; }
 .getting-started-markdown summary { cursor: pointer; font-weight: 600; }
 .getting-started-markdown table { margin: .75rem 0 .5rem; border-collapse: collapse; font-size: var(--text-s); }
 .getting-started-markdown td { padding: .3rem 1rem .3rem 0; border-bottom: 1px solid var(--border); vertical-align: top; }

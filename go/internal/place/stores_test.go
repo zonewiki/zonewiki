@@ -128,27 +128,28 @@ func TestSpaceSlugRefusesAClimb(t *testing.T) {
 			t.Errorf("place.Slug(%q) = %q, want %q", name, got, want)
 		}
 	}
-	if got := place.PromotedSlug("ops/../dev", "N", ""); got != "" {
+	if got := place.PromotedSlug("ops/../dev", "N", "", "main"); got != "" {
 		t.Errorf("place.PromotedSlug(ops/../dev) = %q, want \"\" (refused)", got)
 	}
 }
 
 // Where a note moved into the wiki goes: the
-// folder's space key as written, the rest slugged, no folder the main
-// space's.
+// folder's space key as written, the rest slugged, no folder the one the
+// caller says.
 func TestPromotedSlugCutsTheSpaceKeyFirst(t *testing.T) {
 	t.Parallel()
-	for _, c := range [][4]string{
-		{"~/alice/home", "My Note", "", "~/alice/home/my-note"},
-		{"~/alice/journal/Sub F", "My/Note", "2026-01-02", "~/alice/journal/sub-f/2026-01-02_my-note"},
-		{"dev", "N", "", "dev/n"},
-		{"", "N", "", "main/n"},
-		{" / ", "N", "2026-01-02", "main/2026-01-02_n"},
-		{"~/alice/home", "", "", ""},
-		{"~/Alice/home", "N", "", ""},
+	for _, c := range [][5]string{
+		{"~/alice/home", "My Note", "", "~/alice/home/my-note", "main"},
+		{"~/alice/journal/Sub F", "My/Note", "2026-01-02", "~/alice/journal/sub-f/2026-01-02_my-note", "main"},
+		{"dev", "N", "", "dev/n", "main"},
+		{"", "N", "", "main/n", "main"},
+		{"", "N", "", "~/alice/home/n", "~/alice/home"},
+		{" / ", "N", "2026-01-02", "~/alice/home/2026-01-02_n", "~/alice/home"},
+		{"~/alice/home", "", "", "", "main"},
+		{"~/Alice/home", "N", "", "", "main"},
 	} {
-		if got := place.PromotedSlug(c[0], c[1], c[2]); got != c[3] {
-			t.Errorf("place.PromotedSlug(%q, %q, %q) = %q, want %q", c[0], c[1], c[2], got, c[3])
+		if got := place.PromotedSlug(c[0], c[1], c[2], c[4]); got != c[3] {
+			t.Errorf("place.PromotedSlug(%q, %q, %q, %q) = %q, want %q", c[0], c[1], c[2], c[4], got, c[3])
 		}
 	}
 }

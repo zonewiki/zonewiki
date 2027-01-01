@@ -41,10 +41,10 @@ func TestHomeLayoutStartMakesTheMainHome(t *testing.T) {
 func TestHomeLayoutExamplesBesideTheMainHome(t *testing.T) {
 	wk := homeLayoutWiki(t)
 	var err error
-	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { err = wk.ExamplePagesOp(ph, access.AsUser("alice")) })
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { err = wk.ExamplePagesOp(ph, access.AsUser("alice"), "main/index") })
 	home, _ := os.ReadFile(filepath.Join(wk.Store.Cfg.Data, "main", "index.md"))
 	if _, serr := os.Stat(filepath.Join(wk.Store.Cfg.Data, "main", "tour", "index.md")); err != nil || serr != nil ||
-		wk.ExamplesIndex() != "main/tour/index" || !strings.Contains(string(home), examplesLine) {
-		t.Errorf("examples %v, main/tour/index %v, ExamplesIndex %q, home %q", err, serr, wk.ExamplesIndex(), home)
+		ExamplesIndex("main/index") != "main/tour/index" || !strings.Contains(string(home), examplesLine) {
+		t.Errorf("examples %v, main/tour/index %v, ExamplesIndex %q, home %q", err, serr, ExamplesIndex("main/index"), home)
 	}
 }

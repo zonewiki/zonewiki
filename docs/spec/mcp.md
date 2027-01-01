@@ -546,7 +546,7 @@ With semantic search it also names the three pages closest to it in content (`cl
 The note's two ⋯ actions (Notes in `navigation.md`), through the same code (`quicknote.move`, `quicknote.append`), so the files, link updates and commit messages (`Promote …`, `Append …`, plus the summary and `(MCP)`) are the browser's.
 Exactly one of `name` and `page`:
 
-- **`name`** (with `folder`, `keep_date`): Move to wiki, the new page at `promoted_slug(folder, name, date)`; the result reminds the model that nothing links to it yet (the browser's Link from, which opens an editor, has no MCP form).
+- **`name`** (with `folder`, `keep_date`): Move to wiki, the new page at `promoted_slug(folder, name, date)`, no folder being the one the browser's dialog takes (`NoteFolder`); the result reminds the model that nothing links to it yet (the browser's Link from, which opens an editor, has no MCP form).
   Out of the personal space it is a move to another space, asked first as `rename_page`'s is: `confirm=` with the second try, as the refusal of the first gave it.
 - **`page`** (with `heading`, default `Title (YYYY-MM-DD)`, `AppendHeading`; one line, a heading with a line break refused): Append to page, the note as a `## heading` section at the page's end, its tags into the page's, the note deleted, links to it pointing at the section (those in the page's space and the user's personal space); the result gives the section's URL.
   To a page of another space it is the note's move there, asked first as Move to wiki's is (`confirm=` naming the page, with the second try); the question lists the note's links that become plain text there, as a move's does.

@@ -17,6 +17,10 @@ import (
 
 // PrivateHomeText is what a new home of a personal space titled title
 // holds.
+// Open to the doors: words alone, for the web to tell a home nobody wrote
+// on yet.
+//
+//zone:door
 func PrivateHomeText(title string) string {
 	return "# " + title + "\n\nPages in your private folder are hidden from the other users of this wiki.\n\n## Links\n\n"
 }

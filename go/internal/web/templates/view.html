@@ -30,8 +30,8 @@
 <article class="page-content" data-task-keys="{{.TaskKeys}}" data-rendered>
   {{.ArticleHTML}}
 </article>
-{{- with .Start}}{{template "getting_started" (dict "start" . "slug" $.Slug)}}{{end}}
-{{- with .SpaceImport}}
+{{- with .Start}}{{if .Private}}{{template "getting_started_private" .}}{{else}}{{template "getting_started" (dict "start" . "slug" $.Slug)}}{{end}}
+{{- else with .SpaceImport}}
 <aside class="space-import" aria-label="Import pages">
   <p><strong>This space has no pages yet.</strong> Notes in Obsidian, a DokuWiki or Markdown files can come over as pages here.</p>
   <a class="btn" href="{{.}}">Import pages</a>
@@ -82,5 +82,25 @@
     </table>
     <p><a href="/help/writing">All of Zonewiki's Markdown</a></p>
   </details>
+</section>
+{{end}}
+
+{{- /* Getting started on an admin's private home, while nobody is in the
+    main space (StartHome): what comes in here is theirs alone. */ -}}
+{{define "getting_started_private"}}
+<section class="getting-started" aria-labelledby="getting-started-title">
+  <h2 id="getting-started-title">Getting started</h2>
+  <p class="getting-started-lead">This is your private home page: only you see it.</p>
+  <ul class="getting-started-steps">
+    <li><a class="btn" href="/import?for=private">Import from Obsidian, DokuWiki or Markdown</a>
+      <span>A vault, a DokuWiki's <code>data/</code> folder or a folder of Markdown files, zipped.</span></li>
+    {{- if .Examples}}
+    <li><form method="post" action="/example-pages"><input type="hidden" name="for" value="private"><button type="submit" class="btn">Add example pages</button></form>
+      <span>A short tour in the folder <code>tour</code>, to try things out; one <strong>Undo</strong> on Changes takes it away.</span></li>
+    {{- end}}
+    <li><a class="btn" href="/help/getting-started">Read the manual</a>
+      <span>Getting started takes ten minutes.</span></li>
+  </ul>
+  <p class="getting-started-share">Want to share? <a href="/spaces#main-space"><strong>Add the main space…</strong></a> or <a href="/admin/users#new">invite people</a>.</p>
 </section>
 {{end}}

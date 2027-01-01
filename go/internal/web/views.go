@@ -907,6 +907,11 @@ type pageMenuView struct {
 	AppendHeading string
 	ShareLink     *shareDialogView // Share link… (shareDialog); nil: not offered
 	WikiPages     []wiki.PageRef   // the pages a note can be linked from or appended to: those the user writes
+
+	// Where the note goes with the folder left empty (pages' NoteFolder),
+	// and whether that is the user's private folder: the field's hint.
+	PromoteUnnamed string
+	PromotePrivate bool
 }
 
 // toldOf: who Tell… told, as the page says it back (js/pagemenu.js): the
@@ -990,6 +995,8 @@ func (sv *Server) quicknoteMenu(rq *shared.Req, slug, title string, q url.Values
 	writable := sv.notePages(rq)
 	m.Date = sv.wk.Pages.NoteDate(slug)
 	m.Folders = sv.wk.Pages.FolderChoices(rq)
+	m.PromoteUnnamed = sv.wk.Pages.NoteFolder(rq.Who())
+	m.PromotePrivate = m.PromoteUnnamed != place.MainFolder()
 	// Append to page back from a refusal or a question, with the page and
 	// the heading typed alone: either is said again from them.
 	if q.Has("append_page") {

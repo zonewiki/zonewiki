@@ -2,11 +2,12 @@
 // home page holds nothing but its title, so its view shows a panel with
 // the ways in (write the home page, import notes, example pages, connect
 // an assistant, the manual, invite people) to whoever may write it
-// (gettingstartedweb.go). The panel is shown, never written: it goes once
-// the home page says anything, and the files stay what the user wrote. Add
-// example pages writes the pages in examples/tour/ and a line on the home
-// page that links them, in one commit, so one Undo on Changes takes them
-// all back.
+// (gettingstartedweb.go); while nobody is in the main space, an admin's
+// private home shows it instead (StartHome). The panel is shown, never
+// written: it goes once the home page says anything, and the files stay
+// what the user wrote. Add example pages writes the pages in
+// examples/tour/ and a line on the home page that links them, in one
+// commit, so one Undo on Changes takes them all back.
 
 package wiki
 
@@ -37,19 +38,27 @@ const examplesFolder = "tour"
 // wikilink from the home's folder (its space's top in format 4).
 var examplesLine = "- [[" + place.IndexOf(examplesFolder) + "|A tour of Zonewiki]]"
 
-// homePage: the wiki's home as its layout keeps it (index, or main/index
-// with a repository per space).
-func (wk *Wiki) homePage() string { return place.Everyone().Home() }
-
-// ExamplesIndex: the index of the example pages, beside the wiki's home
-// (homePage), which the home page's line (examplesLine) links and
-// Getting started looks for.
-func (wk *Wiki) ExamplesIndex() string {
-	return path.Join(path.Dir(wk.homePage()), place.IndexOf(examplesFolder))
+// StartHome: the home page user finds Getting started on: the wiki's, and
+// for an admin of a wiki whose main space has nobody in it (NobodyInMain)
+// their private one. Anyone else there is offered what they were: the
+// panel leads to what only an admin opens, the main space.
+func (wk *Wiki) StartHome(user access.Asker) string {
+	s := wk.Store.Settings()
+	if home := wk.Access.PrivateHomeSlug(user); home != "" && s.NobodyInMain() && s.IsAdmin(user.Name) {
+		return home
+	}
+	return place.Everyone().Home()
 }
 
-// examplePages: the example pages by slug in the folder (the home's,
-// "." in one repository), as examples/tour/ holds them.
+// ExamplesIndex: the index of the example pages beside the page home
+// (StartHome), which that page's line (examplesLine) links and Getting
+// started looks for.
+func ExamplesIndex(home string) string {
+	return path.Join(path.Dir(home), place.IndexOf(examplesFolder))
+}
+
+// examplePages: the example pages by slug in the folder (the home's), as
+// examples/tour/ holds them.
 func examplePages(folder string) ([]pagespkg.PageWrite, error) {
 	var pages []pagespkg.PageWrite
 	err := fs.WalkDir(examplesFS, "examples", func(p string, d fs.DirEntry, err error) error {
@@ -67,23 +76,22 @@ func examplePages(folder string) ([]pagespkg.PageWrite, error) {
 	return pages, err
 }
 
-// ExamplePagesOp writes the example pages and the home page's line to
-// their index, in one commit: refused, with nothing written, when one of
-// them is there already or user may not write it or the home page
-// (WritePagesOp), or when the home page changed after it was read (its
-// read's stamp: PageWrite.At).
-func (wk *Wiki) ExamplePagesOp(ph shared.PagesHeld, user access.Asker) error {
+// ExamplePagesOp writes the example pages beside home, the wiki's home
+// or user's private one, and home's line to their index, in one commit:
+// refused, with nothing written, when one of them is there already or
+// user may not write it or the home page (WritePagesOp), or when the
+// home page changed after it was read (its read's stamp: PageWrite.At).
+func (wk *Wiki) ExamplePagesOp(ph shared.PagesHeld, user access.Asker, home string) error {
 	if err := wk.Shared.CheckHeld(ph, "ExamplePagesOp"); err != nil {
 		return err
 	}
-	return wk.examplePagesIn(ph, user, wk.Access.PageStore())
+	return wk.examplePagesIn(ph, user, home, wk.Access.PageStore())
 }
 
-// examplePagesIn: ExamplePagesOp, the home page read from home (the
+// examplePagesIn: ExamplePagesOp, the home page read from store (the
 // wiki's PageStore; another only in a test, to change the page after
 // the read).
-func (wk *Wiki) examplePagesIn(ph shared.PagesHeld, user access.Asker, home storage.Pages) error {
-	homePage := wk.homePage()
+func (wk *Wiki) examplePagesIn(ph shared.PagesHeld, user access.Asker, homePage string, store storage.Pages) error {
 	pages, err := examplePages(path.Dir(homePage))
 	if err != nil {
 		return err
@@ -91,7 +99,7 @@ func (wk *Wiki) examplePagesIn(ph shared.PagesHeld, user access.Asker, home stor
 	if _, err := wk.Pages.WritablePage(user, homePage); err != nil {
 		return err
 	}
-	text, at, err := home.Read(context.Background(), homePage)
+	text, at, err := store.Read(context.Background(), homePage)
 	if errors.Is(err, storage.ErrNotExist) {
 		return refusal.RefuseAs(refusal.RefusedNotFound, msgPageNoHome)
 	}

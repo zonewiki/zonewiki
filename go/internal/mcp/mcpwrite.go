@@ -259,7 +259,7 @@ func (tl *Tools) fileNote(ph shared.PagesHeld, args jsonobj.Obj, base string, us
 	if keepDate {
 		date = tl.wk.Pages.NoteDate(slug)
 	}
-	to := place.PromotedSlug(folder, name, date)
+	to := place.PromotedSlug(folder, name, date, tl.wk.Pages.NoteFolder(user))
 	yes, err := tl.confirmArg(args, to)
 	if err != nil {
 		return "", err

@@ -1,6 +1,5 @@
 import { buttonMenu, closeOnBackdropClick, copyText, showToast } from './util.js';
 import { fromNowhere, linkFor, promotedSlug, slugOf } from './mdtext.js';
-import { MAIN_SPACE } from './layout.js';
 import { diagramsForPaper } from './figures.js';
 import { editorSurface } from './editor.js';
 import { openToc } from './chrome.js';
@@ -93,16 +92,17 @@ async function printPage() {
     const preview = document.getElementById('promote-slug');
     const fields = ['promote-folder', 'promote-name', 'promote-keep-date'].map(id => document.getElementById(id));
     const [folder, name, keepDate] = fields;
-    // Link from: the folder's index page while it has one (main/index, the
-    // home page, for no folder), until edited.
+    const unnamed = folder.dataset.unnamed;   // where no folder leads
+    // Link from: the folder's index page while it has one (a home page for
+    // no folder), until edited.
     const linkFrom = document.getElementById('promote-link-from');
     const pages = new Set([...document.querySelectorAll('#wiki-pages option')].map(o => o.value));
     linkFrom.addEventListener('input', () => { linkFrom.dataset.edited = '1'; });
-    const slugNow = () => promotedSlug(folder.value, name.value, keepDate.checked ? keepDate.value : '');
+    const slugNow = () => promotedSlug(folder.value, name.value, keepDate.checked ? keepDate.value : '', unnamed);
     const update = () => {
       preview.textContent = slugNow() || '…';
       if (!linkFrom.dataset.edited) {
-        const dir = slugOf(folder.value) || MAIN_SPACE;
+        const dir = slugOf(folder.value) || unnamed;
         const index = `${dir}/index`;
         linkFrom.value = pages.has(index) ? index : '';
       }

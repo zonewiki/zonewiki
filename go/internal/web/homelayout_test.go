@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"os/exec"
 	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/people"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -56,5 +58,39 @@ func TestHomeLayoutGettingStartedOnTheMainHome(t *testing.T) {
 	}
 	if v := sv.gettingStarted(rq, "index", "# Home\n"); v != nil {
 		t.Errorf("on index, no page in format 4: %+v, want none", v)
+	}
+}
+
+// While nobody is in the main space an admin's private home has the panel,
+// as Zonewiki made it or with its title alone; no one else's has. With
+// somebody in it, or a file that says nothing (a fault), no private home
+// has.
+func TestHomeLayoutGettingStartedOnThePrivateHome(t *testing.T) {
+	t.Parallel()
+	password := "password = " + people.HashPassword("pw") + "\n"
+	users := "[user alice]\nrole = admin\n" + password + "\n[user bob]\n" + password
+	made := access.PrivateHomeText("Private")
+	for _, c := range []struct {
+		name, main, user, home, text string
+		want                         bool
+	}{
+		{"nobody in main, as made", "members =\n", "alice", "~/alice/home/index", made, true},
+		{"its title alone", "members =\n", "alice", "~/alice/home/index", "# Mine\n", true},
+		{"written on", "members =\n", "alice", "~/alice/home/index", made + "- [[garden]]\n", false},
+		{"another page", "members =\n", "alice", "~/alice/home/plan", "# Plan\n", false},
+		{"bob, no admin", "members =\n", "bob", "~/bob/home/index", made, false},
+		{"everyone in main", "members = everyone:writes, admins:owns\n", "alice", "~/alice/home/index", made, false},
+		{"bob alone in main", "members = bob:owns\n", "alice", "~/alice/home/index", made, false},
+		{"an empty file", "", "alice", "~/alice/home/index", made, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			wk, _ := wikitest.ConfigWikiSpaces(t, users, map[string]string{"main": c.main})
+			sv := web(wk)
+			rq := sv.newReq(withUser(httptest.NewRequest("GET", "/page/"+c.home, nil), c.user))
+			v := sv.gettingStarted(rq, c.home, c.text)
+			if (v != nil) != c.want || v != nil && !(v.Private && v.Examples) {
+				t.Errorf("the panel: %+v, want one: %v", v, c.want)
+			}
+		})
 	}
 }

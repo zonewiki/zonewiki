@@ -57,7 +57,7 @@ Over plain `http://` a browser doesn't say that a script asks (`docs/spec/securi
 | POST   | `/api/preview`        | Render posted markdown to HTML (for live editor preview); `?page=` the page being edited (your own private page: its links to new shared pages are marked) |
 | GET    | `/new`                | A form for a new page's name and whom it is for, of the spaces you write in (`SpacesWritten`: the main space and a space you only read aren't offered; `for=group:<name>`, `for=private` or `private=1`: where For starts, `for=private:<space>` a private space of yours, which For offers too, but to a viewer, who writes in none; a space it can't offer is refused as by the POST, and one that can't be told, as a space's file can't be read, is a 500 that names none: never the form with another space chosen, `ImportSpace`); no page links to it: a page is made from a link to it, and this is the way without JavaScript |
 | POST   | `/new`                | Create `<slug>.md` (its title the name typed: one with a line break is a 400, `TitleRefused`) and redirect to it; `private=1` or `for=private`: in your private folder; `for=group:<name>`: in the folder of a group you are in; a `for` you can't choose (any more) is a 400 in Import's words (`ImportSpace`), the same whether the space exists; else in the main space's folder, a name typed with a folder (`dev/x`) as typed, refused where that is no space's folder you see; with `in` the folder decides and `for` says nothing |
-| POST   | `/example-pages`      | Add example pages, from the Getting started panel: the tour's pages and the home page's line to them in one commit, then the tour (Getting started, below) |
+| POST   | `/example-pages`      | Add example pages, from the Getting started panel: the tour's pages and the home page's line to them in one commit, then the tour; `for=private`: on the user's private home (Getting started, below) |
 | POST   | `/relink`             | A missing page's link pointed at a page of its name elsewhere, the editor's Did you mean (`RelinkOp`); see below |
 | POST   | `/rename/<slug>`      | Rename a page: moves the file, redirects to new slug; a name in another place is asked first (below) |
 | POST   | `/delete/<slug>`      | Delete a page file; redirects to the page visited before it (`next`, from the trail), or home. Forbidden for `index`. |
@@ -613,13 +613,26 @@ All of it is one commit, "Add the example pages" (`ExamplePagesOp`, through `Wri
 The route answers with the tour; when `tour/index` is there already (a second click, another tab) it writes nothing and opens it as it is.
 Only who may write reaches it (403 for a viewer, the login page for a visitor).
 
+#### On the private home, while nobody is in the main space
+
+While nobody is in the main space (`NobodyInMain`: its file says `members =`), nobody opens the wiki's home, and `/` leads to `/private`, the private home of who has one.
+An admin's private home (`~/<you>/home/index`) then shows the panel (`StartHome` in `go/internal/wiki/gettingstarted.go`), with words of its own (`getting_started_private`): that only they see the page, **Import from Obsidian, DokuWiki or Markdown** with their private space chosen (`/import?for=private`), **Add example pages**, **Read the manual**, and below them **Add the main space…** (`/spaces#main-space`) and **invite people** (`/admin/users#new`).
+Anyone else sees no panel there, as they could open neither of the two; their private home offers the import (below), which the panel takes the place of for the admin.
+With somebody in the main space no private home shows it.
+
+Empty is here also the text Zonewiki made the home with (`PrivateHomeText`).
+
+The example pages go into `~/<you>/home/tour/` and their line onto the private home, in one commit of the private space's own repository.
+Their links hold there unchanged: a link in double brackets is read from the top of the page's space.
+The form says it was on the private home (`for=private`), and the route writes to the private home of whoever sends it then, not to where `StartHome` leads by now: a panel still open when somebody came into the main space writes nothing there.
+
 #### A new space's import
 
 The home of a made space, of a private space or of the personal space (`~/<you>/home/index`) offers to import pages into it while the space holds no page besides its home: a box under the page, "This space has no pages yet.", with **Import pages**, a link to the form with that space chosen (`/import?for=group:<name>`, `for=private`, `for=private:<space>`; `SpaceImport` in `go/internal/wiki/imports.go`, the space's words `Access.HomeFor`).
 Every page of the space counts, in its subfolders too, but not the pages of another space: a private space's pages are not the personal space's, though they lie in its folder.
 The home's own text doesn't count, so the box stays while someone writes what the space is for, and goes with the first page more, an import's included.
 Like the Getting started panel it is shown, never written, and nothing is remembered.
-It is shown only to who may write the home and may choose that space on the import form (`ImportFor`), never in sharing mode, and never on the wiki's own home, which has the Getting started panel.
+It is shown only to who may write the home and may choose that space on the import form (`ImportFor`), never in sharing mode, and never where the Getting started panel is.
 
 ## Side columns
 

@@ -155,8 +155,19 @@ func (pg *Pages) NotePath(user access.Asker, slug string) (string, error) {
 	return p, nil
 }
 
+// NoteFolder: where Move to wiki puts a note of user's with no folder
+// named: the main space's, and while nobody is in that (NobodyInMain),
+// their private folder. Somebody in the main space since then makes it a
+// move to another space, which is asked.
+func (pg *Pages) NoteFolder(user access.Asker) string {
+	if folder := pg.PrivateFolder(user); folder != "" && pg.Settings().NobodyInMain() {
+		return folder
+	}
+	return place.MainFolder()
+}
+
 // MoveQuicknote moves a note into the wiki (Move to wiki): a rename
-// to folder/name, links following, with its own commit message, what the
+// to folder/name (no folder: NoteFolder's), links following, with its own commit message, what the
 // note held uncommitted committed first (keepPending). Out of the personal
 // space it is a move to another space, asked first as any is (yes, as for
 // CheckRename). Into another store it lands as a page's move does, in
@@ -176,7 +187,7 @@ func (pg *Pages) MoveQuicknote(ph shared.PagesHeld, user access.Asker, slug, fol
 	if keepDate {
 		date = pg.NoteDate(slug)
 	}
-	newSlug := place.PromotedSlug(folder, name, date)
+	newSlug := place.PromotedSlug(folder, name, date, pg.NoteFolder(user))
 	if err := pg.CheckQuicknoteMove(user, slug, newSlug, yes); err != nil {
 		return "", false, err
 	}

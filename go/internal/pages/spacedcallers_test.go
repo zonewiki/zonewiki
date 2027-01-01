@@ -236,3 +236,35 @@ func TestSpacedCallersMoveQuicknoteIntoAPrivateFolder(t *testing.T) {
 		t.Errorf("moved to %q, %v; want ~/alice/home/notes/idea", moved, err)
 	}
 }
+
+// A note moved with no folder named goes to the main space, asked first;
+// while nobody is in that, into the user's private folder, unasked. A main
+// space somebody else is in is still where it leads, refused as before, and
+// so is one whose file is empty (a fault, not nobody).
+func TestSpacedCallersMoveQuicknoteWithNoFolder(t *testing.T) {
+	const note = "~/alice/home/2026-01-02_10-00-00_idea"
+	for _, c := range []struct{ name, main, folder, moved string }{
+		{"everyone in it", "members = everyone:writes, admins:owns\n", "main", ""},
+		{"nobody in it", "members =\n", "~/alice/home", "~/alice/home/idea"},
+		{"bob alone in it", "members = bob:owns\n", "main", ""},
+		{"an empty file", "", "main", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			pg := spacedCallersPages(t, map[string]string{"main/x": "# X\n", note: "# Idea\n"}, "main", "~/alice/home")
+			accesstest.Users(t, pg.Access, "alice", "bob")
+			accesstest.WriteSpace(t, pg.Access, place.MainSpaceFile, c.main)
+			alice := access.AsUser("alice")
+			if got := pg.NoteFolder(alice); got != c.folder {
+				t.Errorf("no folder is %q, want %q", got, c.folder)
+			}
+			var moved string
+			var err error
+			pg.WithPagesLocked(func(ph shared.PagesHeld) {
+				moved, _, err = pg.MoveQuicknote(ph, alice, note, "", "Idea", false, "", "")
+			})
+			if moved != c.moved || (err == nil) != (c.moved != "") {
+				t.Errorf("moved to %q, %v; want %q", moved, err, c.moved)
+			}
+		})
+	}
+}
