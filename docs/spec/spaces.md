@@ -649,6 +649,7 @@ It goes by the space's address alone, as spelled: `dev` takes nothing of `dev2`,
 |---|---|
 | `watch/<user>.json` | the space's pages and folders watched, what was seen of them, the mentions there (those marked read too), the lists of it followed, the asks to join it and its pin in the sidebar go; every other line stays |
 | `drafts/<user>/` | texts left in a conflict on its pages are deleted, those of `_` (an asker of no name) too |
+| `guide-proposals/<user>/` | changes proposed to its guides are deleted, as each holds a guide's whole text |
 | `index/spaces/<name>/`, `index/tasks/` | its search index and its task archives' search docs are deleted |
 | `index/embeddings.json` | its pages, and the tasks that are no more, go with the vectors only they used; nothing is embedded for it, with semantic search off too |
 | `queries.jsonl`, `queries.1.jsonl` | the lines whose folder or results are in it, or whose query has its address as a word of its own or in a path (`/dev/plan`), and those that don't parse, as half a line a kill left; a line that found only its tasks stays, as it names them by id |
@@ -769,7 +770,8 @@ The copy is a new file of the space it entered: its history starts with the move
 **A move between two private spaces of yours copies them too** (`takesUploads`), though it asks nothing: once the space a page left is deleted for good, the page still shows its files.
 
 A folder's move moves its pages alone: the uploads they show are copied so, each once for the whole move, and any other file in the folder stays where it was.
-A folder that holds a guide, or a page the mover may not move, doesn't move in part: the move is refused, naming what stops it.
+A folder that holds a guide or a page the mover may not move doesn't move in part: the move is refused, naming what stops it.
+An assistant takes a space's guide along only within that space, to a folder where nothing is yet (No assistant writes a shared guide, in `docs/spec/users.md`).
 
 #### Which links to uploads count
 
@@ -908,7 +910,7 @@ What a list's write changes in users' own registries (a new list's pin, pins re-
 **The wiki's guide is a place of its own, with a fixed list, as a personal space is**: everyone reads, admins write.
 It is kept at the wiki's top, but who is in the main space says nothing about it: it is read when the main space is narrowed or off, and by a connection given only some spaces.
 It is in no search result or list of someone outside the main space, and only an admin there sees its history (The wiki's guide's past outside the main space, in `docs/spec/users.md`).
-A guide is written, renamed, moved, deleted, or made by a rename or a move, only by who may write that guide.
+A guide is written, renamed, moved, deleted, or made by a rename or a move, only by who may write that guide, and in the browser: an owner's assistant proposes a change of a space's guide, which an owner confirms (A proposed change of the wiki's guide, in `docs/spec/users.md`).
 **A space's guide is its owners'**: an assistant is given it for a page or folder of that space, and never for work elsewhere, and is told whose it is ("the guide of the space Recipes, written by its owners").
 It still steers an assistant that reaches everything its user does, so a space's guide is read as its owners' word, not the wiki's: what the wiki's guide says holds over it.
 

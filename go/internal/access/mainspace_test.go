@@ -529,14 +529,6 @@ func TestNoTokenWritesTheWikisGuide(t *testing.T) {
 			}
 		}
 	}
-	if !ac.CanWrite(token(dana), "~/dana/home/AGENTS") || !ac.CanWrite(token(AsUser("frank")), "devs/AGENTS") {
-		t.Error("a token doesn't write its user's own guide, or its space's")
-	}
-	for _, slug := range []string{"~/dana/home/AGENTS", "main/notes/AGENTS", "main/notes/x"} {
-		if ac.MayProposeGuide(token(dana), slug) {
-			t.Errorf("%s, not the wiki's guide, is proposed", slug)
-		}
-	}
 	// Under the settings the request was let in under, and those in effect.
 	was := *ac.Settings()
 	was.Users = maps.Clone(was.Users)
@@ -547,6 +539,148 @@ func TestNoTokenWritesTheWikisGuide(t *testing.T) {
 	before.Since = &was
 	if ac.MayProposeGuide(before, "main/wiki-guide") {
 		t.Error("who was no admin as the request came in proposes the guide")
+	}
+}
+
+// A guide is shared by its place alone, one that can't be told among them,
+// and no token writes it: the assistant of who writes it in the browser
+// proposes its change, unless nobody writes there. Only a guide in its
+// user's own place, which only they read, their assistant writes.
+func TestNoTokenWritesASharedGuide(t *testing.T) {
+	t.Parallel()
+	ac := movedGuideAccess(t)
+	for name, text := range map[string]string{
+		"alone": "members = frank:owns\n", "stored": "title = Kept\nmembers = frank:owns\narchived = yes\n", "shut": "members = frank:owns\nended = yes\n",
+		"~frank/mine": "title = Mine\n", "~frank/over": "title = Over\nended = yes\n",
+	} {
+		writeSpace(t, ac, name, text)
+	}
+	const writes, proposes, neither = "writes", "proposes", "neither"
+	for _, c := range []struct {
+		who, slug string
+		shared    bool
+		token     string // what their assistant does
+		browser   bool   // they write it there
+	}{
+		{"frank", "devs/AGENTS", true, proposes, true},
+		{"frank", "devs/a/b/claude", true, proposes, true},
+		{"frank", "alone/AGENTS", true, proposes, true}, // nobody else is in it now
+		{"dana", "main/notes/AGENTS", true, proposes, true},
+		{"frank", "~/frank/home/AGENTS", false, writes, true},
+		{"frank", "~/frank/mine/f/CLAUDE", false, writes, true},
+		{"frank", "stored/AGENTS", true, neither, false},
+		{"frank", "shut/AGENTS", true, neither, false},
+		{"frank", "ghost/AGENTS", true, neither, false},
+		{"frank", "~/frank/over/AGENTS", true, neither, false},
+		{"frank", "spaces/AGENTS", true, neither, false},
+		{"frank", "Devs/AGENTS", true, neither, false},
+		{"alice", "devs/AGENTS", true, neither, false}, // a member
+		{"dana", "devs/AGENTS", true, neither, false},  // an admin outside it
+		{"frank", "devs/x", false, writes, true},
+	} {
+		user := AsUser(c.who)
+		user.ByToken = true
+		if w, p := ac.CanWrite(user, c.slug), ac.MayProposeGuide(user, c.slug); w != (c.token == writes) || p != (c.token == proposes) {
+			t.Errorf("%s's assistant writes %s: %v, proposes it: %v; want that it %s", c.who, c.slug, w, p, c.token)
+		}
+		if got := ac.SharedGuide(c.slug); got != c.shared {
+			t.Errorf("%s is shared: %v", c.slug, got)
+		}
+		if got := ac.CanWrite(AsUser(c.who), c.slug); got != c.browser || ac.MayProposeGuide(AsUser(c.who), c.slug) {
+			t.Errorf("%s writes %s in the browser: %v, or proposes there", c.who, c.slug, got)
+		}
+		if got := ac.ProposerKeepsGuide(c.who, c.slug); got != (c.token == proposes) {
+			t.Errorf("%s still proposes %s: %v", c.who, c.slug, got)
+		}
+	}
+}
+
+// What an assistant is told of a space's guide it can't write: an owner's,
+// how it is changed, with the space's title; a member's, who changes it; one
+// that isn't in the space, by its user or its connection, no title. An
+// owner who is a viewer proposes none, nor one that was none as the request
+// came in.
+func TestAnAssistantIsToldHowASpacesGuideIsChanged(t *testing.T) {
+	t.Parallel()
+	ac := movedGuideAccess(t)
+	writeSpace(t, ac, "devs", "title = The devs\nmembers = @dev, frank:owns, vera:owns\n")
+	token := func(name string) Asker { user := AsUser(name); user.ByToken = true; return user }
+	reads := token("frank")
+	reads.ReadOnly = true
+	for _, c := range []struct {
+		who  Asker
+		want string
+	}{
+		{token("frank"), msgSpaceGuideByToken.With("The devs").String()},
+		{token("alice"), MsgSpaceGuide.With("The devs").String()},
+		{reads, MsgReadOnlyConnection.With().String()},
+		{token("vera"), MsgReadOnly.With().String()},
+		{token("frank").WithSpaces(nil), ""}, {token("dana"), ""},
+	} {
+		got := ac.ReadOnlyWhy(c.who, "devs/AGENTS").String()
+		if c.want != "" && got != c.want || c.want == "" && strings.Contains(got, "The devs") {
+			t.Errorf("%+v is told %q, want %q", c.who, got, c.want)
+		}
+		if may := ac.MayProposeGuide(c.who, "devs/AGENTS"); may != (c.want == msgSpaceGuideByToken.With("The devs").String()) {
+			t.Errorf("%+v proposes: %v", c.who, may)
+		}
+	}
+	if ac.ProposerKeepsGuide("vera", "devs/AGENTS") {
+		t.Error("a viewer's proposal stands")
+	}
+	before := token("frank")
+	before.Since = ac.Settings()
+	writeSpace(t, ac, "devs", "title = The devs\nmembers = @dev, frank:writes\n")
+	if ac.MayProposeGuide(before, "devs/AGENTS") || ac.ProposerKeepsGuide("frank", "devs/AGENTS") {
+		t.Error("who owns the space no more proposes its guide")
+	}
+	if got := ac.GuideConfirmedBy("devs/AGENTS") + ", " + ac.GuideConfirmedBy("main/AGENTS") + ", " + ac.GuideConfirmedBy("~/frank/home/AGENTS"); got != "an owner of its space, an admin of this wiki, " {
+		t.Errorf("confirmed by %q", got)
+	}
+}
+
+// An assistant takes a guide along with its folder within one space alone,
+// of those whose change it may propose, and under its own name.
+func TestAnAssistantCarriesAGuideWithinItsSpace(t *testing.T) {
+	t.Parallel()
+	ac := movedGuideAccess(t)
+	writeSpace(t, ac, "garden", "members = frank:owns\n")
+	writeSpace(t, ac, "stored", "members = frank:owns\narchived = yes\n")
+	writeSpace(t, ac, "~frank/mine", "title = Mine\n")
+	token := func(name string) Asker { user := AsUser(name); user.ByToken = true; return user }
+	reads := token("frank")
+	reads.ReadOnly = true
+	for _, c := range []struct {
+		who      Asker
+		from, to string
+		want     bool
+	}{
+		{token("frank"), "devs/a/AGENTS", "devs/b/AGENTS", true},
+		{token("frank").WithSpaces([]string{"devs"}), "devs/a/AGENTS", "devs/b/AGENTS", true},
+		{token("dana"), "main/notes/AGENTS", "main/old/AGENTS", true},
+		{token("frank"), "devs/a/AGENTS", "garden/a/AGENTS", false},
+		{token("frank"), "devs/a/AGENTS", "~/frank/home/a/AGENTS", false},
+		{token("frank"), "~/frank/home/a/AGENTS", "devs/a/AGENTS", false},
+		{token("frank"), "~/frank/mine/a/AGENTS", "devs/a/AGENTS", false},
+		{token("frank"), "stored/a/AGENTS", "stored/b/AGENTS", false},
+		{token("dana"), "main/notes/AGENTS", "main/AGENTS", false},
+		{token("dana"), "main/AGENTS", "main/notes/AGENTS", false},
+		{token("dana"), "main/AGENTS", "main/CLAUDE", false},
+		{token("dana"), "main/AGENTS", "main/AGENTS", false},
+		{token("frank"), "devs/a/x", "devs/b/AGENTS", false},
+		{token("frank"), "devs/a/AGENTS", "devs/b/CLAUDE", false},
+		{token("frank"), "devs/a/AGENTS", "devs/b/x", false},
+		{token("alice"), "devs/a/AGENTS", "devs/b/AGENTS", false},
+		{token("dana"), "devs/a/AGENTS", "devs/b/AGENTS", false},
+		{token("frank").WithSpaces(nil), "devs/a/AGENTS", "devs/b/AGENTS", false},
+		{reads, "devs/a/AGENTS", "devs/b/AGENTS", false},
+	} {
+		if got := ac.CarriesGuide(c.who, c.from, c.to); got != c.want {
+			t.Errorf("%+v takes %s to %s: %v", c.who, c.from, c.to, got)
+		}
+		if ac.CanWrite(c.who, c.from) && ac.SharedGuide(c.from) {
+			t.Errorf("%+v writes %s", c.who, c.from)
+		}
 	}
 }
 
@@ -668,4 +802,38 @@ func TestAMainSpacesFileIsHiddenWhole(t *testing.T) {
 			t.Errorf("%q to alice, in it: %q", c.msg, got)
 		}
 	}
+}
+
+// Who is told that no change of a guide waits is whoever may confirm one: an
+// owner of a space, of the main one too, as well as an admin; not a member,
+// one whose space is archived or closed, a viewer, one whose only guides are
+// their own, nor whatever asks with a token.
+func TestWhoeverOwnsASpaceConfirmsGuides(t *testing.T) {
+	t.Parallel()
+	ac := movedNarrowedMain(t)
+	writeSpace(t, ac, "~bob/mine", "title = Mine\n")
+	confirm := func(when string, want ...string) {
+		t.Helper()
+		for who, user := range spaceAskers() {
+			if got := ac.ConfirmsGuides(user); got != slices.Contains(want, who) {
+				t.Errorf("%s: %s confirms guides: %v", when, who, got)
+			}
+			user.ByToken = true
+			if ac.ConfirmsGuides(user) {
+				t.Errorf("%s: a token of %s confirms guides", when, who)
+			}
+		}
+	}
+	confirm("an admin", "dana")
+	writeSpace(t, ac, "devs", "members = @dev, frank:owns, vera:owns\n")
+	confirm("an owner of a space", "dana", "frank")
+	if ac.ConfirmsGuides(AsUser("frank").WithSpaces(nil)) {
+		t.Error("frank confirms guides of a space that isn't reached")
+	}
+	writeSpace(t, ac, "devs", "members = frank:owns\narchived = yes\n")
+	confirm("of an archived one", "dana")
+	writeSpace(t, ac, "devs", "members = frank:owns\nended = yes\n")
+	confirm("of a closed one", "dana")
+	writeSpace(t, ac, place.MainSpaceFile, "members = @dev, bob:owns\n")
+	confirm("of the main one", "dana", "bob")
 }

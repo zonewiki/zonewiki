@@ -1,5 +1,5 @@
 // A guide no assistant writes (MayProposeGuide, go/internal/access: the
-// wiki's): what its writer's assistant makes of it with write_page,
+// wiki's, a space's): what its writer's assistant makes of it with write_page,
 // edit_page or append_to_page is kept as a proposal, which is confirmed in
 // the browser (ProposeGuideOp, in pages; Guides in docs/spec/mcp.md).
 

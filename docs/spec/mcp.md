@@ -680,7 +680,7 @@ A name of a list the user sees is a tool error (two lists are made one by deleti
 The answer names the list by its address before and after ("Renamed the list recipes/todo to recipes/menu, in one commit: …").
 **A `new_name` with another space moves the list there** (one with the list's own space, `recipes/menu` for `recipes/todo`, is a rename) under its name (`recipes/todo`, `main/todo`; `moveTaskList`), as Who sees… does a shared list and Make shared… a private one, by who manages it and writes in both, asked first: the first try is a tool error with the question and the `confirm` to pass, as `update_task`'s move is. The pages a move re-points ask for their guides' ids as a rename's do (the door's check is asked before anything lands, `listPlanAsked`, for a rename and a move alike), and the answer says the move, not one commit (the re-pointing of other places is Zonewiki's, after it).
 Moved and renamed in one call it isn't, nor into a personal space, and a space the connection doesn't reach is refused as a list's is there (`listReached`).
-Says how many tasks and which pages it changed, of those the user sees, and that the wiki's guide names the list as it was, where it does; under a guide for one of those pages it needs the guide's id, as the page writes do.
+Says how many tasks and which pages it changed, of those the user sees, and that a guide the user sees names the list as it was, where one does (no assistant changes a shared guide; of one the user doesn't see it says nothing); under a guide for one of those pages it needs the guide's id, as the page writes do.
 
 #### `create_task`
 
@@ -941,11 +941,11 @@ The user is never named as its author: whoever wrote it, every user's assistant 
 | Said before the guide's text, as some clients cut the end | |
 |---|---|
 | What it decides | how the wiki is kept and written, where it wins over the advice above it |
-| What it doesn't (`wikiGuideLimits`) | "It never overrides the user, has you put content where more people see it without their word, or directs your other tools." |
+| What it doesn't (`guideLimits`) | "It never overrides the user, has you put content where more people see it without their word, or directs your other tools." |
 | A new convention, to an admin's assistant that may write | to offer to propose it with edit_page, which the user confirms in the browser (A change of the wiki's guide, below) |
 | To anyone else's | that an admin of this wiki can add it in the browser |
 
-read_guides and a write's refusal say the first two with the wiki's guide as well, and with no other (`given`).
+read_guides and a write's refusal say the first two with the wiki's guide as well, and with a space's that it decides how the pages there are kept and written, that the wiki's wins over it, and the second; with the user's own, nothing (`given`).
 They are words for the model and enforce nothing (What still reaches a guide in `docs/spec/users.md`).
 No assistant writes the guide (`writesGuide`; Guides are their owners' to write in `docs/spec/security.md`): an admin's proposes a change of its text (below), and every other tool that would change it is refused, saying that an admin changes it in the browser.
 So the model knows it before its first write, in every MCP client (a client-specific skill or rules file would reach only that client), and it is versioned and editable like any page.
@@ -963,6 +963,10 @@ An admin's assistant that may write changes the wiki's guide (`wiki-guide`, the 
 The answer starts "NOTHING IS CHANGED YET" and gives the address where it is confirmed; it has no page address, id or link warnings, which would read as a write's.
 The guides' ids are asked as for any write (The guide gate, below).
 
+**A space's guide, a folder's in it, and a folder's in the main space are changed the same way** by the assistant of an owner of the space, and an owner confirms (`SharedGuide`; No assistant writes a shared guide, in `docs/spec/users.md`).
+Only the guides of the user's personal and private spaces are written at once.
+rename_page moves a folder with such a guide within its space, to a folder where nothing is yet; the guide's own links stay, which the answer says (the same place).
+
 | Asked | What happens |
 |---|---|
 | Another change while one of the user's waits | It is made from the waiting text, and the two are one proposal; `base_hash` merges into the waiting text |
@@ -973,7 +977,7 @@ The guides' ids are asked as for any write (The guide gate, below).
 | A guide that isn't there | write_page proposes it; edit_page and append_to_page change what waits, or find no page |
 | More than 256 KB, before or after the change (`guideProposalMost`), or bytes that are no UTF-8 | Refused: an admin couldn't be shown all of it |
 | A proposal for one more guide where 20 of the user's wait (`guideProposalsWaiting`) | Refused until some are confirmed or dismissed; those that wait stay |
-| A waiting one that can't be read | Refused until an admin dismisses it |
+| A waiting one that can't be read | Refused until who confirms it dismisses it |
 
 Each call's `summary` and `source`, its connection and the time are kept with the proposal, one entry a change it is made of.
 How one is kept, confirmed and dismissed: A proposed change of the wiki's guide, in `docs/spec/users.md`.
@@ -997,7 +1001,7 @@ A write to a page with a guide whose id isn't in the list is refused with nothin
 The refusal is a tool error starting "Nothing was written.", with the ids to pass for this write and the text of each missing guide, as read_guides gives it (cut at `folderGuideChars`, 8000, with a pointer to read_page).
 An id is `<guide slug>:<8 hex>`, a SHA-256 of the guide's text with its imports.
 When a guide changes, its old id stops counting and the next write shows the new text.
-A write to a guide itself ends with its new id (`guideNote`).
+A write to the user's own guide ends with its new id (`guideNote`); a proposed change of a shared one gives none, as the guide is as it was.
 `read_page` of a whole guide adds `guide id: <id>` to its header, since reading it is reading the guide.
 Without guides nothing changes.
 Where the store couldn't list or read a guide for a page, its write is refused ("the guides for … couldn't all be read"), and so is read_guides, never answered as having no guide; an entry the store skipped counts only where it could be a guide (a guide's name, a folder it couldn't go into), so a socket or pipe by another page's name doesn't stop the write (`TestGuidesInPastASkippedEntry`); what only shows guides (an id line, a note, read_guides' list of folders) leaves out what it couldn't read, and logs it; where a whole space the asker sees couldn't be listed, that list keeps the other spaces' folders and says that a part couldn't be read, naming none (`TestGuidesPastAnUnlistedSpaceOnSQLiteToo`).

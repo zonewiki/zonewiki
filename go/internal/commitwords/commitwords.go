@@ -131,7 +131,7 @@ var (
 	FilesSaved  = commitWords("Save %s files in %s", aCount, aName)
 	PageCreated = commitWords("Create %s", aName).labelled(says("Created"))
 	// AsProposed, AsProposedText: on the end of PageUpdated or PageCreated,
-	// whose assistant proposed the change of the wiki's guide that the
+	// whose assistant proposed the change of a guide that the
 	// commit's author confirmed, and the summary it gave. In words, not by
 	// the Assistant trailer: the commit is the author's own.
 	AsProposed     = commitWords(" as the assistant of %s proposed", aName)

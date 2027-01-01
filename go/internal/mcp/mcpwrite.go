@@ -587,7 +587,7 @@ func (tl *Tools) renameFolder(ph shared.PagesHeld, folder string, args jsonobj.O
 		return "", err
 	}
 	if _, err := tl.wk.Pages.CheckFolderMove(user, folder, newFolder, yes); err != nil {
-		return "", confirmHint(err, newFolder)
+		return "", confirmHint(folderMoveHint(err, folder, base), newFolder)
 	}
 	if err := tl.checkGuides(args, []string{folder + "/page", newFolder + "/page"}, user); err != nil {
 		return "", err
@@ -599,7 +599,7 @@ func (tl *Tools) renameFolder(ph shared.PagesHeld, folder string, args jsonobj.O
 	moves, changed, kept, err := tl.wk.Pages.MoveFolderOp(ph, user, folder, newFolder, suffix, yes)
 	left, err := pages.Partly(err)
 	if err != nil {
-		return "", err
+		return "", folderMoveHint(err, folder, base)
 	}
 	head := fmt.Sprintf("Moved folder %s/ to %s/: %s.", folder, newFolder, history.Counted(len(moves), "page", "pages"))
 	if len(changed) > 0 {
@@ -616,6 +616,16 @@ func (tl *Tools) renameFolder(ph shared.PagesHeld, folder string, args jsonobj.O
 		out = append(out, said)
 	}
 	return strings.Join(out, "\n") + pages.PendingPagesNote(kept, folder+"/") + tl.unversionedMoves(ph, moves).note() + left, nil
+}
+
+// folderMoveHint: err of a folder's move, with the folder's address in the
+// browser where the user may have to make the move there themselves (a guide
+// no assistant takes along, a space they only read).
+func folderMoveHint(err error, folder, base string) error {
+	if rf, ok := refusal.RefusalOf(err); ok && rf.Kind == refusal.RefusedReadOnly {
+		return ToolErr(rf.Text() + "\nThe folder: " + base + mdtext.PathURL("folder", folder))
+	}
+	return err
 }
 
 // renameTaskTag: the Rename… of /tasks?list=<name>, a list or a plain tag.

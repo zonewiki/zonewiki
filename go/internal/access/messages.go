@@ -96,6 +96,11 @@ const (
 	// title.
 	MsgSpaceGuide said.Message = "Only an owner of the space %s can change this page: it is a guide, which the " +
 		"assistant of everyone in the space follows. Ask one of its owners."
+	// msgSpaceGuideByToken: msgGuideByToken of a space's guide, to an
+	// owner's assistant; the space's title.
+	msgSpaceGuideByToken said.Message = "An assistant can't change this page itself: it is a guide of the space %s, which the " +
+		"assistant of everyone in the space follows. Nothing was changed. A change of its text by write_page, edit_page or append_to_page " +
+		"waits for an owner of the space to confirm it; for anything else an owner changes it in the browser. The user is one: tell them what to change there."
 )
 
 // Who sees what is kept in a place (PlaceWho): everyone, the main space

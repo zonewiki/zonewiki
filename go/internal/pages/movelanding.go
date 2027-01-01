@@ -288,11 +288,12 @@ func (pg *Pages) movedFiles(user access.Asker, pairs [][2]string, moves, paths m
 		if len(plain) > 0 {
 			m.plain[p.Slug] = plain
 		}
-		switch {
-		case err != nil && moving:
+		if moving && stopsMove(err) {
 			return m, nil, err
-		case err != nil:
+		} else if err != nil { // not ok then
 			errs = append(errs, err)
+		}
+		switch {
 		case moving:
 			m.at[p.Path] = at
 			if ok {
@@ -330,6 +331,10 @@ func (pg *Pages) movedFiles(user access.Asker, pairs [][2]string, moves, paths m
 	}
 	return m, errs, nil
 }
+
+// stopsMove: err, movedText's of a page that moves, refuses the move: any but
+// that the links in a guide moved as it is stay.
+func stopsMove(err error) bool { return err != nil && !errors.Is(err, errGuideLeft) }
 
 // landMove: the mover's landing of m (MoveWithLinks), first done before
 // it: m's moves and texts, each with its Expect, the copies of plan not
@@ -659,14 +664,16 @@ func repointedSaid(rel, to string) commitwords.Subject {
 // movedText: what a move (MoveWithLinks) writes of the page p, and the
 // stamp of its read: its links to the pages moved re-based, where every
 // reader of where it is now sees where they went (into; a guide the
-// mover doesn't write keeps its own, which an assistant is told of the
-// wiki's: guideLeft, as err), and for a page that moves, its
+// mover doesn't write keeps its own, which an assistant is told of one it
+// sees: guideLeft, as err), and for a page that moves, its
 // embeds as the move leaves them (Kinds.Rewrite: the tasks' lists kept,
 // listsKept) and its links to the uploads it shows re-pointed for where
 // it goes, at the copies it takes along (plan, TakenText); a moved page
 // is read always (its stamp, which its move expects). GuideRefused is
 // asked only of a page that stays and whose text would change, or that
-// can't be read. ok false: it stays as it is. plain: the links its text
+// can't be read. A shared guide an assistant moves with its folder
+// (CarriesGuide) keeps its text whole, errGuideLeft where a link in it would
+// have followed. ok false: it stays as it is. plain: the links its text
 // makes plain (rebaseLinks).
 func (pg *Pages) movedText(user access.Asker, p pagefiles.PageFile, moves, paths map[string]string, into func(place.Place) bool, plan UploadPlan) (_ pagefiles.FileWrite, _ storage.Stamp, _ bool, plain []string, _ error) {
 	newSlug, path := p.Slug, p.Path
@@ -694,6 +701,9 @@ func (pg *Pages) movedText(user access.Asker, p pagefiles.PageFile, moves, paths
 		text, err = TakenText(plan, p.Slug, newSlug, from, to, pg.SettingsUnder(user).WithinIn(to, uploadsPlace(from)), pg.Kinds.Rewrite(text, embeds.Move{Slug: p.Slug, NewSlug: newSlug, Moves: moves, Follows: rebase}))
 		if err != nil {
 			return pagefiles.FileWrite{}, at, false, nil, &pagefiles.FileErr{Path: p.Path, Err: err}
+		}
+		if text != content && pg.carriedGuide(user, p.Slug) {
+			return pagefiles.FileWrite{Path: path, Text: &content}, at, false, nil, errGuideLeft
 		}
 	}
 	return pagefiles.FileWrite{Path: path, Text: &text, MayFail: !moving}, at, text != content, plain, nil

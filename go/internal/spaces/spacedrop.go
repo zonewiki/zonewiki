@@ -54,6 +54,7 @@ func (sps *Spaces) DropSpacePlaces(ph shared.PagesHeld, key storage.StoreKey, se
 		sps.dropRemovedUsersFiles(ph, key), // first: one of theirs that can't be read holds up nothing below
 		sps.DropSpaceWatches(key),
 		sps.DropSpaceDrafts(ph, key),
+		sps.DropSpaceProposals(ph, key),
 		sps.DropArchiveDocs(key),
 		search(key),
 		sps.DropSpaceMoves(key),

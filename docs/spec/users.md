@@ -651,9 +651,9 @@ Public wikis in `docs/spec/security.md` says what they reach and why it is set i
 | Guide | Written by | Read by |
 |-------|-----------|---------|
 | The wiki's (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top of `main/`, any case) | admins, in the browser alone; their assistants propose a change | every signed-in user and their assistant |
-| A folder's in the main space (`AGENTS.md`, `CLAUDE.md`) | the main space's owners (at first the admins: `admins:owns`) | who is in the main space |
-| A made space's (`<name>/AGENTS.md`, a folder's in it) | the space's owners | its members |
-| A personal space's | its user | their assistant |
+| A folder's in the main space (`AGENTS.md`, `CLAUDE.md`) | the main space's owners (at first the admins: `admins:owns`), in the browser alone, as above | who is in the main space |
+| A made space's (`<name>/AGENTS.md`, a folder's in it) | the space's owners, in the browser alone, as above | its members |
+| A personal or private space's | its user, and their assistant | their assistant |
 
 **A guide is a page by its name alone**, in any case (`GuidePage` in `go/internal/access/guidepages.go`): no text is read to tell, so no failed read leaves it open.
 A guide is written, renamed, moved, deleted, or made by a rename or a move, only by who writes the guides there (`GuideRefused`).
@@ -673,27 +673,44 @@ A guide is what an assistant is told to follow, the wiki's in its instructions "
 Whoever writes one steers every assistant that reads it: a member, or a member's assistant that read a prompt injection in a mail, could have the others' assistants copy what they read into the open, and it would stay in every session.
 An admin already decides who is a user, and a space's owners who is in it.
 
-**No assistant writes the wiki's guide, an admin's neither**: one that read a prompt injection would steer everyone's from then on.
-Whatever asks with a token (a connection, an MCP token, an upload ticket: `Asker.ByToken`) doesn't write it, by any tool.
-An admin's assistant that may write proposes a change of its text instead, which an admin reads and confirms in the browser (below); any other way to change it is refused, saying that an admin changes it there.
-An admin's assistant still reads its past, and writes a space's guides and its user's own where that user does.
+**No assistant writes a shared guide, its writer's own neither**: one that read a prompt injection would steer the others' from then on.
+A shared guide (`SharedGuide`) is any but one in a user's own place: the wiki's, a made space's and the main space's folders'.
+It is told by the place alone, never by how many are in the space now, and a place that can't be told counts as shared.
+Whatever asks with a token (a connection, an MCP token, an upload ticket: `Asker.ByToken`) doesn't write one, by any tool.
+The assistant of who writes it, where it may write, proposes a change of its text instead, which who writes the guide reads and confirms in the browser (below); any other way to change it is refused, saying who changes it there.
+That assistant still reads its past, and writes the guides of its user's personal and private spaces, which only it reads.
 
-**What the wiki's guide decides is how the wiki is kept and written**, and there it wins over Zonewiki's general advice.
-It never overrides the user, never has an assistant put content where more people see it without the user's word, and never directs the assistant's other tools: an assistant is told so wherever it is given the guide (`wikiGuideLimits`; The wiki's guide in `docs/spec/mcp.md`).
+**One thing an assistant does to a shared guide: it takes it along with its folder, within one space** (`CarriesGuide`, asked by rename_page of a folder alone).
+
+| The move by an assistant | |
+|---|---|
+| Whose guides | every guide in the folder is its user's to write, and its connection reaches the space and may write |
+| From and to | the same made space, or both in the main space; never another space, out of or into a private folder, or to or from the wiki's own guide; a whole space isn't moved at all |
+| Where | only a folder where nothing is yet, not even a file that is no page, so that the guide covers the pages it came with and no others |
+| The guides' text | stays byte for byte: links in them to what moved lead to the old names, and the answer says so |
+| When it is asked | before the move, and again of the pages that move under the page lock (`moveFolder`), as a guide may have come to the folder since |
+
+Any other move of the folder is refused whole, with its address, as an owner makes it in the browser; the guide's page alone is neither renamed nor moved by an assistant, no page is given a guide's name, and the move isn't undone by one.
+What is left: an assistant that read a prompt injection can still move a guide and its folder to another name in the space, and then put pages into it.
+
+**What the wiki's guide decides is how the wiki is kept and written**, and there it wins over Zonewiki's general advice; a space's decides it for the pages there, and the wiki's wins over it.
+Neither overrides the user, has an assistant put content where more people see it without the user's word, or directs the assistant's other tools: an assistant is told so wherever it is given one (`guideLimits`; The wiki's guide in `docs/spec/mcp.md`).
 That lowers a risk and enforces nothing, as an assistant may not heed it: what it can reach is still only what its user can.
 
 #### How guides are protected
 
 The rule is `GuideRefused(user, slug)` in `CanWrite`: who doesn't write a guide can't edit, create, rename (from or to a guide's name), move (a folder with one in it), delete or restore it, undo a change to it, nor tick a box on it, by any route or MCP tool.
 They read it as a viewer reads a page (`readOnly`: no Edit, the editor a 403), and the refusal says why: **403** "Only an admin of this wiki can change this page: it is a guide, which every user's assistant follows.
-Ask an admin of this wiki." for the wiki's guide (`MsgGuide`; an admin's assistant "An assistant can't change this page itself … an admin of this wiki changes it in the browser", `msgGuideByToken`), "Only an owner of the space dev can change this page …" for a space's, the main space's title Wiki by default (`MsgSpaceGuide`; `ReadOnlyWhy`).
+Ask an admin of this wiki." for the wiki's guide (`MsgGuide`; an admin's assistant "An assistant can't change this page itself … an admin of this wiki changes it in the browser", `msgGuideByToken`), "Only an owner of the space dev can change this page …" for a space's, the main space's title Wiki by default (`MsgSpaceGuide`; `ReadOnlyWhy`; an owner's assistant is told that an owner changes it in the browser, `msgSpaceGuideByToken`).
 An MCP write is refused with it before the guides are asked for (`checkGuides`); `replace_in_pages` leaves the guides out.
-Tests: `TestNoTokenWritesTheWikisGuide` in `go/internal/access/mainspace_test.go`, `test_no_tool_writes_the_wikis_guide_for_an_admins_assistant` in `tests/test_narrowed.py` (every tool that writes), `TestGuidesAreAnAdmins` in `tests/test_roles.py`, `go/internal/wiki/mainspace_test.go`, `tests/test_main_space.py`.
+Tests: `TestNoTokenWritesTheWikisGuide`, `TestNoTokenWritesASharedGuide` and `TestAnAssistantCarriesAGuideWithinItsSpace` in `go/internal/access/mainspace_test.go`, `go/internal/pages/guidecarried_test.go`, `test_no_tool_writes_the_wikis_guide_for_an_admins_assistant` in `tests/test_narrowed.py` (every tool that writes), `TestGuidesAreAnAdmins` in `tests/test_roles.py`, `go/internal/wiki/mainspace_test.go`, `tests/test_main_space.py`.
 
 #### A proposed change of the wiki's guide
 
 What an admin's assistant makes of the wiki's guide (A change of the wiki's guide, in `docs/spec/mcp.md`) waits for an admin: any of them, the one whose assistant it was too.
 Nothing but an admin's Confirm writes the guide from it (`go/internal/pages/guideproposals.go`).
+**A space's guide, and a folder's in the main space, is proposed and confirmed the same way, by the space's owners**: read "an owner of its space" for "an admin" below.
+An admin who doesn't own the space is shown none of its proposals and confirms none, nor is a member.
 
 It is kept in `.zone/guide-proposals/<user>/<page>.json` (`main/wiki-guide.json`; 0600, never in git), one a user and page: a random id, new at every change; whose assistant, and for each change its summary, source, connection and time; the whole text, and the whole text it was made from, or that there was no page.
 
@@ -706,7 +723,7 @@ It is kept in `.zone/guide-proposals/<user>/<page>.json` (`main/wiki-guide.json`
 **Confirm asks everything again**, and refuses with its reason, nothing written and the proposal kept, unless:
 the id is the one that was shown, so a yes is never to a text that came after it;
 the admin may write the guide;
-the one whose assistant it was still is an admin, and not disabled (`ProposerKeepsGuide`);
+the one whose assistant it was still is an admin (of a space's guide, an owner who may write there), and not disabled (`ProposerKeepsGuide`);
 and the page reads as the text the proposal was made from, compared in the read the write rests on, so a change by hand between the two is never written over.
 The page changed since can't be confirmed, only dismissed: nothing is merged.
 Where the page has the proposal's text already (a stop between the write and the proposal's end, or an admin who wrote it themselves), Confirm writes nothing and takes the proposal away.
@@ -716,7 +733,18 @@ The commit is the confirming admin's own, with no Assistant trailer: "Update mai
 A proposal that can't be read (broken, cut off) is an error, never none: it is listed by its user and page, can only be dismissed, and its user's assistant can't propose for that page until it is.
 A folder that can't be listed is an error too.
 A removed user's proposals can't be confirmed, and go when their home is deleted for good (`DropUserProposals`).
-Tests: `go/internal/pages/guideproposals_test.go`.
+
+**A proposal goes by its page's name, and follows no move.**
+
+| What happened | The proposal |
+|---|---|
+| Its space is archived or closed | waits, shown to nobody, as nobody writes there; back with the space |
+| Its space is deleted for good | deleted with it (`DropSpaceProposals`), as it holds the guide's whole text |
+| The guide or its folder was renamed, moved or deleted | the page changed since: it can only be dismissed |
+| It makes a new guide, and the folder was moved | confirming it makes the page at the old name, as it was proposed |
+
+A space's name is never given to another (A space's name, in `docs/spec/spaces.md`), so none comes up in a space of that name made later, unless whoever runs the wiki took the old one's file and folder away by hand; its owner would still read it whole before a yes, and only if the one who proposed it owns the new space too.
+Tests: `go/internal/pages/guideproposals_test.go`, `TestASpacesGuideIsProposedToItsOwners` in `go/internal/pages/guidecarried_test.go`.
 
 ##### Confirming it in the browser
 
@@ -735,7 +763,7 @@ Nothing of it is rendered as markdown or HTML.
 One that can't be confirmed has its reason and **Dismiss** alone, as has one the page reads as already, or that can't be read.
 Refused, the page comes again with the operation's words, and what still waits.
 
-Who confirms changes of a guide and has none waiting reads that none does (`ConfirmsGuides`); anyone else gets a 404, whether one waits or not, and so does everyone in sharing mode.
+Who confirms changes of a guide (an admin, an owner of a space) and has none waiting reads that none does (`ConfirmsGuides`); anyone else gets a 404, whether one waits or not, and so does everyone in sharing mode.
 Who isn't signed in is sent to sign in, and a viewer's POST is a 403, as on every such route.
 Tests: `tests/test_guide_proposals.py`, `tests/e2e/test_guide_proposals.py`.
 

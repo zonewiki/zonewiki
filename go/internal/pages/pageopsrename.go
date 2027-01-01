@@ -236,8 +236,12 @@ func (pg *Pages) folderSourceRefusal(user access.Asker, folder string) error {
 // of folder, which user sees, moves to; refused where user may not change
 // either (one they see and may not change says why: a space they read
 // alone; anywhere else the refusal names no place), where n can't be a
-// page, or where the store couldn't say whether one is there.
+// page, or where the store couldn't say whether one is there. A shared guide
+// an assistant takes along is guideCarried's.
 func (pg *Pages) folderMoveTarget(user access.Asker, folder, slug, n string) (bool, error) {
+	if carried, err := pg.guideCarried(user, folder, slug, n); carried || err != nil {
+		return false, err
+	}
 	for _, s := range []string{slug, n} {
 		if pg.ReadOnly(user, s) && pg.PageNamed(s) {
 			return false, refusal.RefuseSaid(refusal.RefusedReadOnly, pg.ReadOnlyWhy(user, s))
@@ -249,6 +253,41 @@ func (pg *Pages) folderMoveTarget(user access.Asker, folder, slug, n string) (bo
 		return false, pg.unreadOr(user, n, refusal.Refuse(msgFolderMoveCantBePage, n))
 	}
 	return pg.PageInStore(context.Background(), n)
+}
+
+// guideCarried: whether user's assistant takes the guide slug along to n as
+// it moves folder (CarriesGuide), which it does only to a folder where nothing
+// is yet, so that the guide covers the pages it came with and no others; any
+// other move of a shared guide, or of a guide that would be one at n, that
+// its user makes in the browser is refused with that. false, and no error,
+// for any other page or asker: whether they may change both is asked as of
+// any page.
+func (pg *Pages) guideCarried(user access.Asker, folder, slug, n string) (bool, error) {
+	refused := refusal.RefuseAs(refusal.RefusedReadOnly, msgFolderGuideByToken, folder, slug)
+	if !pg.CarriesGuide(user, slug, n) {
+		if pg.MayProposeGuide(user, slug) || pg.MayProposeGuide(user, n) && pg.CanSee(user, slug) {
+			return false, refused
+		}
+		return false, nil
+	}
+	to, there := strings.TrimSuffix(n, slug[len(folder):]), false
+	err := pg.FileStore().Entries(context.Background(), storage.Under(to), func(storage.Entry) bool {
+		there = true
+		return false
+	})
+	switch {
+	case there:
+		return false, refused
+	case err != nil:
+		return false, pg.folderUnread(to, err)
+	}
+	return true, nil
+}
+
+// carriedGuide: the moving page slug is a shared guide that user's assistant
+// takes along (guideCarried let it), whose text it doesn't change.
+func (pg *Pages) carriedGuide(user access.Asker, slug string) bool {
+	return user.ByToken && pg.SharedGuide(slug)
 }
 
 // folderUnread: the refusal of a folder's move whose listing skipped what

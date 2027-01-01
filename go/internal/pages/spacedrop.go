@@ -1,6 +1,7 @@
 // What the pages keep of a space beside its folder, dropped when the space
 // is deleted for good (the spaces' DropSpacePlaces): the drafts left in
-// conflicts, and what the process keeps of the histories and pages.
+// conflicts, the changes proposed to its guides, and what the process keeps
+// of the histories and pages.
 
 package pages
 
@@ -28,22 +29,39 @@ func (pg *Pages) DropSpaceDrafts(ph shared.PagesHeld, key storage.StoreKey) erro
 	if err := pg.CheckHeld(ph, "DropSpaceDrafts"); err != nil {
 		return err
 	}
-	users, err := os.ReadDir(pg.LeftDraftsDir())
+	return pg.dropSpaceFolders(pg.LeftDraftsDir(), key, "drafts")
+}
+
+// DropSpaceProposals: DropSpaceDrafts for the changes that users' assistants
+// proposed to the guides of the space key (ProposeGuideOp), each of which
+// holds a guide's whole text. Under the page lock (ph).
+func (pg *Pages) DropSpaceProposals(ph shared.PagesHeld, key storage.StoreKey) error {
+	if err := pg.CheckHeld(ph, "DropSpaceProposals"); err != nil {
+		return err
+	}
+	return pg.dropSpaceFolders(pg.guideProposalsDir(), key, "proposals")
+}
+
+// dropSpaceFolders: the space key's folder deleted in every user's folder in
+// dir, one in .zone/ with a folder a user (DropSpaceDrafts); what: what it
+// holds, for the errors.
+func (pg *Pages) dropSpaceFolders(dir string, key storage.StoreKey, what string) error {
+	users, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	} else if err != nil {
-		return fmt.Errorf("the drafts users left can't be listed: %w", err)
+		return fmt.Errorf("the %s users left can't be listed: %w", what, err)
 	}
 	var errs []error
 	var changed []string // the unchanged too: a run before may have failed at the sync
 	for _, u := range users {
-		changed = append(changed, filepath.Join(pg.LeftDraftsDir(), u.Name(), filepath.FromSlash(string(key))))
-		if err := dropDraftsIn(filepath.Join(pg.LeftDraftsDir(), u.Name()), strings.Split(string(key), "/")); err != nil {
-			errs = append(errs, fmt.Errorf("the drafts %s left in the space can't be deleted: %w", u.Name(), atomicfile.WithoutPath(err))) // the path may name a page
+		changed = append(changed, filepath.Join(dir, u.Name(), filepath.FromSlash(string(key))))
+		if err := dropDraftsIn(filepath.Join(dir, u.Name()), strings.Split(string(key), "/")); err != nil {
+			errs = append(errs, fmt.Errorf("the %s %s left in the space can't be deleted: %w", what, u.Name(), atomicfile.WithoutPath(err))) // the path may name a page
 		}
 	}
 	if err := atomicfile.SyncDirs(pg.Cfg.Data, changed...); err != nil {
-		errs = append(errs, fmt.Errorf("the users' folders of drafts can't be synced: %w", atomicfile.WithoutPath(err)))
+		errs = append(errs, fmt.Errorf("the users' folders of %s can't be synced: %w", what, atomicfile.WithoutPath(err)))
 	}
 	return errors.Join(errs...)
 }
@@ -96,7 +114,7 @@ func (pg *Pages) dropUserFolder(dir, user, what string) error {
 }
 
 // dropDraftsIn: the folder names names, one in the other, in a user's
-// folder of drafts deleted with all in it, and the folders around it that
+// folder of drafts or proposals deleted with all in it, and the folders around it that
 // are empty then. Nothing where it isn't there.
 func dropDraftsIn(user string, names []string) error {
 	at := user

@@ -42,8 +42,9 @@ func GuideAtTop(name string) bool {
 }
 
 // GuideRefused: slug is a guide (GuidePage) that user doesn't
-// write (writesGuide): the wiki's guide is an admin's, in the browser
-// alone, a space's guide its owners', a personal space's its user's. A guide is what an
+// write (writesGuide): the wiki's guide is an admin's, a space's guide its
+// owners', both in the browser alone (SharedGuide), a personal space's its
+// user's. A guide is what an
 // assistant is told to follow (mcpguides.go: the wiki's guide in its
 // instructions, a folder's before a write there), so whoever writes it
 // steers every assistant that reads it: a member, or an assistant that
@@ -67,6 +68,9 @@ func (ac *Access) GuidePage(slug string) bool {
 // one user may be given: one whose place isn't a user's own. By the place
 // alone, never by who is in it now; a place that can't be told (no one's)
 // is taken as shared.
+// Open to the doors: a yes or no of a name, nothing read.
+//
+//zone:door
 func (ac *Access) SharedGuide(slug string) bool {
 	return ac.GuidePage(slug) && !ac.PlaceOf(slug).Personal()
 }

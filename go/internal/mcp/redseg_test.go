@@ -113,7 +113,7 @@ func TestGuidesRedsEGInstructionsAndOrphanKnowMainsGuide(t *testing.T) {
 	}
 	// What the guide decides comes before its text, which a client may cut.
 	before, _, _ := strings.Cut(tl.instructionsFor("Base.", alice), "Rule W.")
-	if !strings.Contains(before, "It decides how this wiki is kept and written, and there it wins over the advice above. "+wikiGuideLimits) {
+	if !strings.Contains(before, "It decides how this wiki is kept and written, and there it wins over the advice above. "+guideLimits) {
 		t.Errorf("the instructions don't say before the guide what it decides: %q", before)
 	}
 	guide := filepath.Join(wk.Store.Cfg.Data, "main", "wiki-guide.md")

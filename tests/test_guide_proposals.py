@@ -11,6 +11,7 @@ import pytest
 
 from tests import layout, settings
 from tests.conftest import HOST
+from tests.test_spaces_own import write_space
 
 GUIDE = "main/wiki-guide"
 FIRST = "# Guide\n\nWrite plumbly.\n\nKeep it short.\n"
@@ -46,13 +47,13 @@ def sign_in(client, name):
     assert client.post("/login", data={"username": name, "password": f"{name}-pw"}, headers=HOST).status_code == 302
 
 
-def propose(client, tool="edit_page", slug=GUIDE, **args):
-    """alice's assistant changes the guide: kept as a proposal."""
+def propose(client, tool="edit_page", slug=GUIDE, who="alice", **args):
+    """An assistant of alice's, or of who's, changes the guide: kept as a proposal."""
     def call(name, **args):
-        resp = client.post("/mcp", headers={**HOST, "Authorization": "Bearer alice-token"}, json={
+        resp = client.post("/mcp", headers={**HOST, "Authorization": f"Bearer {who}-token"}, json={
             "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}})
         return resp.get_json()["result"]["content"][0]["text"]
-    told = re.findall(r"main/[\w/-]+:[0-9a-f]{8}", call("read_guides", slug="main/x"))
+    told = re.findall(r"[a-z]+/[\w/-]+:[0-9a-f]{8}", call("read_guides", slug=slug.rpartition("/")[0] + "/x"))
     said = call(tool, slug=slug, guides=told, **args)
     assert "NOTHING IS CHANGED YET" in said, said
 
@@ -220,3 +221,32 @@ def test_who_may_not_confirm_finds_nothing(client, wiki, who):
     assert kept.exists() and (wiki / f"{GUIDE}.md").read_text() == FIRST
     kept.unlink()
     assert asked() == waiting, "as where none waits"
+
+
+def test_a_spaces_guide_is_its_owners_to_confirm(client, wiki):
+    """bob owns garden and is no admin; alice, an admin, isn't in it."""
+    guide = "garden/beds/AGENTS"
+    write_space(wiki, "garden", "title = Garden beds\nmembers = bob:owns\n")
+    (wiki / "garden/beds").mkdir(parents=True, exist_ok=True)
+    (wiki / f"{guide}.md").write_text("# Beds\n\nWrite plumbly.\n")
+    sign_in(client, "bob")
+    assert "No change of a guide waits." in page(client)
+    propose(client, slug=guide, who="bob", old_string="plumbly", new_string="plainly")
+    assert WAITS in page(client, f"/page/{guide}")
+    body = page(client)
+    assert ("add", "+Write plainly.") in lines(body) and "confirmed by an owner of its space" in body
+    shown = re.search(r'name="id" value="([^"]+)"', body).group(1)
+
+    sign_in(client, "alice")
+    for path in ("/guide-proposals", f"/guide-proposals?done=confirmed&page={guide}"):
+        body = page(client, path)
+        assert "No change of a guide waits." in body and "garden" not in body.lower() and "Confirmed" not in body
+    for form in ({"id": shown}, {"who": "bob", "page": guide, "id": shown}):
+        for act in ACTS:
+            assert answer(client, act, follow=False, **form).status_code == 404
+    assert "plumbly" in (wiki / f"{guide}.md").read_text()
+
+    sign_in(client, "bob")
+    body = answer(client, "confirm")
+    assert "Confirmed: the change is in the guide now." in body and f'href="/page/{guide}"' in body
+    assert (wiki / f"{guide}.md").read_text() == "# Beds\n\nWrite plainly.\n"

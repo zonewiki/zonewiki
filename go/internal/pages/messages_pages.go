@@ -103,13 +103,16 @@ const (
 
 // Moving a folder (CheckFolderMove).
 const (
-	msgFolderAlreadyCalled  message = "The folder is already called %s"
-	msgFolderIntoItself     message = "%s/ can't move into a folder inside itself"
-	msgFolderSpaceTop       message = "Nothing was moved: %s/ is a space's own folder, or holds spaces, and isn't moved: move the folders in it"
-	msgFolderNoName         message = "Nothing was moved: give the name of the folder the pages are to go to"
-	msgFolderOnlyHome       message = "Nothing was moved: %s holds no page but its home"
-	msgNoFolder             message = "No folder %q"
-	msgFolderMoveNotYours   message = "Nothing was moved: %s/ holds pages that aren't yours to move, or they would land on a guide you may not change, in a space you aren't in, or in a folder that is in no space. Move the pages one by one."
+	msgFolderAlreadyCalled message = "The folder is already called %s"
+	msgFolderIntoItself    message = "%s/ can't move into a folder inside itself"
+	msgFolderSpaceTop      message = "Nothing was moved: %s/ is a space's own folder, or holds spaces, and isn't moved: move the folders in it"
+	msgFolderNoName        message = "Nothing was moved: give the name of the folder the pages are to go to"
+	msgFolderOnlyHome      message = "Nothing was moved: %s holds no page but its home"
+	msgNoFolder            message = "No folder %q"
+	msgFolderMoveNotYours  message = "Nothing was moved: %s/ holds pages that aren't yours to move, or they would land on a guide you may not change, in a space you aren't in, or in a folder that is in no space. Move the pages one by one."
+	// msgFolderGuideByToken: an assistant's move of a folder with a shared
+	// guide that isn't one it makes (guideCarried): the folder, the guide.
+	msgFolderGuideByToken   message = "Nothing was moved: %s/ holds a guide (%s). An assistant moves a guide only with its folder, within one space, to a folder where nothing is yet. Any other move of it an owner makes in the browser: Move folder… on the folder's page."
 	msgFolderMoveCantBePage message = "Nothing was moved: %s can't be a page (a folder on the way is a link, or a name the files can't have)"
 	msgFolderMovePagesExist message = "These pages already exist, so nothing was moved: %s"
 	msgFolderMoveUnread     message = "Nothing was moved: %s/ holds a page that couldn't be read. Try again later, or move the pages one by one."

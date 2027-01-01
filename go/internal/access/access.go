@@ -386,7 +386,8 @@ func (ac *Access) goneFrom(user Asker) *people.Settings {
 // of a wiki that is public to read signs in first, a viewer changes
 // nothing, nor does a connection that only reads, nobody anything of an
 // ended space, who reads a space alone nothing there, and the wiki's
-// guide but its admins); anyone else no guide of a space but its owners.
+// guide but its admins); anyone else no guide of a space but its owners,
+// whose assistant is told how it is changed (MayProposeGuide).
 // Open to the doors: the words of a refusal, said to who sees the page.
 //
 //zone:door
@@ -396,6 +397,9 @@ func (ac *Access) ReadOnlyWhy(user Asker, slug string) said.Said {
 		return ac.WriteRefused(user, p)
 	}
 	if title := ac.SpaceTitleTo(p, user); title != "" {
+		if ac.MayProposeGuide(user, slug) {
+			return msgSpaceGuideByToken.With(title)
+		}
 		return MsgSpaceGuide.With(title)
 	}
 	return ac.WriteRefused(user, p) // taken off the space since the writes were asked

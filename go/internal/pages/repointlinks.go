@@ -256,17 +256,19 @@ func (pg *Pages) referenceWrites(user access.Asker, into func(place.Place) bool,
 	return files, at, errs
 }
 
-// errGuideLeft: the wiki's guide keeps its links to what moved (guideLeft).
-var errGuideLeft = errors.New("links in the wiki's guide stay")
+// errGuideLeft: a shared guide keeps its links to what moved (guideLeft,
+// movedText).
+var errGuideLeft = errors.New("links in a guide stay")
 
 // guideLeft: what an assistant that moved something is told (linkErrors) of
 // the page p, a guide it doesn't write, whose links to it stay or which
-// couldn't be read (err): of the wiki's guide, which it reads and an admin
-// changes in the browser; nil for any other guide, and for who came with no
-// token.
+// couldn't be read (err): of a shared guide they see (CanSee), which is
+// changed in the browser alone; nil for who came with no token, and for a
+// guide they don't see: that it links there, or is there at all, would tell
+// of a space they aren't in.
 func (pg *Pages) guideLeft(user access.Asker, p pagefiles.PageFile, err error) error {
 	switch {
-	case !user.ByToken || !pg.PlaceOf(p.Slug).WikiGuide():
+	case !user.ByToken || !pg.SharedGuide(p.Slug) || !pg.CanSee(user, p.Slug):
 		return nil
 	case err != nil:
 		return &pagefiles.FileErr{Path: p.Path, Err: err}
@@ -454,7 +456,7 @@ func leafErrors(errs []error) []error {
 
 // LinksLeft: a move is done, but not every link to it could be re-pointed
 // (a page or a task file that can't be read or written, in a place its
-// reader sees: linkErrors: left; the wiki's guide, which no assistant
+// reader sees: linkErrors: left; a shared guide, which no assistant
 // changes: guideLeft: guide), or links re-pointed in a place its reader
 // sees aren't committed yet (uncommitted: landTheirs). Not a failure: the
 // routes go on as after a move (it is logged), the MCP tools say so
@@ -475,7 +477,7 @@ func (e *LinksLeft) Error() string {
 		said string
 	}{
 		{e.left, "not every link to it could be re-pointed (check_links finds them)"},
-		{e.guide, "links to it in the wiki's guide stay as they were, as no assistant changes the guide: an admin of this wiki re-points them in the browser"},
+		{e.guide, "links in a guide stay as they were, as no assistant changes the guide: who writes it (an admin the wiki's, an owner a space's) re-points them in the browser"},
 		{e.uncommitted, "links to it are re-pointed on pages you see but not committed yet (Uncommitted lists them)"},
 	} {
 		if w.on {

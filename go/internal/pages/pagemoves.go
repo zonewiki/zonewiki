@@ -107,7 +107,8 @@ func (pg *Pages) othersFirst(ph shared.PagesHeld, user access.Asker, first func(
 // links elsewhere than where the pages went, or user doesn't write,
 // re-pointed in Zonewiki's right after, a landing per place: landTheirs): returns the
 // (slug, new slug) moves, A–Z, and the files whose links changed
-// (MoveWithLinks).
+// (MoveWithLinks). A guide among them is asked of again (folderMoveTarget),
+// as these are the pages that move: one may have come since the check.
 // The caller checks that no target exists (and the landing expects each
 // new name absent). Other files in the folder (images…) stay; the
 // folders the move left empty go (the store's landing). Nothing moves where the listing
@@ -128,6 +129,11 @@ func (pg *Pages) moveFolder(ph shared.PagesHeld, user access.Asker, folder, newF
 	}
 	for _, p := range pages {
 		newSlug := newFolder + p.Slug[len(folder):]
+		if pg.GuidePage(p.Slug) {
+			if _, err := pg.folderMoveTarget(user, folder, p.Slug, newSlug); err != nil {
+				return nil, nil, err
+			}
+		}
 		newPath := filepath.Join(pg.Cfg.Data, filepath.FromSlash(newSlug+".md"))
 		moves = append(moves, [2]string{p.Slug, newSlug})
 		pairs = append(pairs, [2]string{p.Path, newPath})

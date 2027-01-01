@@ -35,6 +35,7 @@ func spaceDropMarked(t *testing.T, wk *wiki.Wiki, key, mark string) {
 	page := key + "/" + mark
 	for _, user := range []string{"gone", "_"} {
 		spaceDropPut(t, wk, "drafts/"+user+"/"+page+".json", `{"content":"`+mark+`"}`)
+		spaceDropPut(t, wk, "guide-proposals/"+user+"/"+key+"/f/agents.json", `{"text":"`+mark+`"}`)
 	}
 	spaceDropPut(t, wk, "watch/w"+mark[len(mark)-1:]+".json", `{"watch":{"`+page+`":1,"`+key+`/":1},"mentions":{"`+page+`":{"at":1,"by":"bob"}},"seen":{"`+page+`":{"at":1}}}`)
 	spaceDropPut(t, wk, "moves/"+mark+".json", `{"from":{"store":"main"},"to":{"store":"`+key+`"},"pairs":[["main/a.md","`+page+`.md"]]}`)

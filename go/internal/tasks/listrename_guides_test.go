@@ -108,3 +108,32 @@ func TestAListRenameAsksOfAGuideOnlyWhereItsTextChanges(t *testing.T) {
 		t.Errorf("asked who writes a guide %d times, want 3", asks)
 	}
 }
+
+// An assistant that renamed a list is told that a guide names it as it was
+// only of a guide its user sees: of one in a space they aren't in, nothing.
+func TestAListRenameTellsOnlyOfGuidesItsAskerSees(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		guide string
+		token bool
+		left  bool
+	}{{"hidden/AGENTS.md", true, false}, {"seen/AGENTS.md", true, true}, {"seen/AGENTS.md", false, false}} {
+		cn := listRenameGuidesWiki(t, "main/plans.md", "# P\n")
+		accesstest.WriteSpace(t, cn.Access, "hidden", "members = bob:owns\n")
+		accesstest.WriteSpace(t, cn.Access, "seen", "members = bob:owns, alice:writes\n")
+		text := "# G\n\n[[tasks: list=main/board]]\n"
+		accesstest.ByHand(t, cn.Access, c.guide, &text)
+		alice := access.AsUser("alice")
+		alice.ByToken = c.token
+		info, before := cn.TaskLists(alice)["board"], cn.GuideAsks.Load()
+		cn.TaskFiles.Lock()
+		plan, err := cn.PlanListRename(alice, info, "board-list")
+		cn.TaskFiles.Unlock()
+		if err != nil || cn.GuideAsks.Load() == before {
+			t.Fatalf("%s: the guide wasn't looked at: %v", c.guide, err)
+		}
+		if plan.Done.GuideLeft != c.left {
+			t.Errorf("%s, with a token %v: told %v, want %v", c.guide, c.token, plan.Done.GuideLeft, c.left)
+		}
+	}
+}

@@ -33,8 +33,9 @@ type listRename struct {
 	Ref   string   // the list's address now (ListRef)
 	Tasks int      // the tasks in it
 	Pages []string // the pages whose embeds and links were re-pointed
-	// GuideLeft: the wiki's guide names the list as it was, or couldn't be
-	// read, and the rename came by an assistant, which doesn't change it.
+	// GuideLeft: a shared guide the asker sees names the list as it was, or
+	// couldn't be read, and the rename came by an assistant, which doesn't
+	// change it. Of one they don't see nothing is said.
 	GuideLeft bool
 }
 
@@ -351,7 +352,7 @@ func (p *listRenamePlan) scanPages(tk *Tasks, user access.Asker) error {
 			continue
 		}
 		if tk.GuideRefused(user, page.Slug) {
-			p.Done.GuideLeft = p.Done.GuideLeft || user.ByToken && tk.PlaceOf(page.Slug).WikiGuide()
+			p.Done.GuideLeft = p.Done.GuideLeft || user.ByToken && tk.SharedGuide(page.Slug) && tk.CanSee(user, page.Slug)
 			continue
 		}
 		if err != nil {

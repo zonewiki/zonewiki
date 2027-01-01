@@ -25,6 +25,7 @@ package access
 
 import (
 	"cmp"
+	"path"
 	"slices"
 	"strings"
 	askerpkg "zonewiki/internal/asker"
@@ -284,44 +285,66 @@ func (ac *Access) FindsPast(p place.Place, user Asker) bool {
 }
 
 // writesGuide: user writes a guide kept at p (GuideRefused): whose it is
-// (keepsGuide), but the wiki's guide, which steers every user's assistant,
-// only in the browser: an assistant that read a prompt injection is asked
-// with a token (ByToken), an admin's too.
+// (keepsGuide), but a shared guide (SharedGuide), which steers the
+// assistants of others, only in the browser: an assistant that read a prompt
+// injection is asked with a token (ByToken), its writer's own too. Only a
+// guide in its user's own place, which only they read, a token writes.
 func (ac *Access) writesGuide(p place.Place, user Asker) bool {
-	return ac.keepsGuide(p, user) && !(p.WikiGuide() && user.ByToken)
+	return ac.keepsGuide(p, user) && (p.Personal() || !user.ByToken)
 }
 
-// MayProposeGuide: user proposes a change of the page slug, the wiki's
-// guide, which an admin confirms in the browser (ProposeGuideOp, in pages):
-// an admin's assistant, who writes at the guide's place (Writes: not
-// through a connection that only reads, or without the main space) but not
-// the guide, as it asks with a token (writesGuide). Never who writes it
-// themselves, who saves it.
+// MayProposeGuide: user proposes a change of the page slug, a shared guide
+// (SharedGuide), which who writes it confirms in the browser (ProposeGuideOp,
+// in pages): the assistant of one whose guide it is (keepsGuide), who writes
+// at its place (Writes: not in an archived space, nor through a connection
+// that only reads or wasn't given the space) but not the guide, as it asks
+// with a token (writesGuide). Never who writes it themselves, who saves it.
 // Open to the doors: it decides whether a tool saves or proposes, and the
 // operation asks it again.
 //
 //zone:door
 func (ac *Access) MayProposeGuide(user Asker, slug string) bool {
 	p := ac.PlaceOf(slug)
-	return p.WikiGuide() && user.ByToken && ac.Writes(p, user)
+	return user.ByToken && ac.SharedGuide(slug) && ac.Writes(p, user) &&
+		ac.UnderBoth(user, func(u Asker) bool { return ac.keepsGuide(p, u) })
+}
+
+// CarriesGuide: user's assistant takes the shared guide from along to the
+// name to as it moves the whole folder the guide is in: the one thing a
+// token does to a guide of others, asked by the folder's move alone
+// (folderMoveTarget, in pages), which sees to the rest: that nothing is in
+// the folder it goes to, and that the guide's text stays. Of a guide whose
+// change it may propose (MayProposeGuide), under the name it has, within one
+// space (the main one, or one made space): never the wiki's guide, never to
+// another place or out of one, where it would steer others than before.
+func (ac *Access) CarriesGuide(user Asker, from, to string) bool {
+	p := ac.PlaceOf(from)
+	return !p.WikiGuide() && p == ac.PlaceOf(to) && path.Base(from) == path.Base(to) && ac.MayProposeGuide(user, from)
 }
 
 // ConfirmsGuides: user writes a guide that changes are proposed to
-// (MayProposeGuide), so confirms or dismisses them, whether one waits or
-// not: who is told that none does.
+// (MayProposeGuide): the wiki's as an admin, or those of the main space or of
+// a made one as its owner. So they confirm or dismiss them, whether one waits
+// or not: who is told that none does.
 // Open to the doors: the web asks it where no proposal is there to ask of.
 //
 //zone:door
-func (ac *Access) ConfirmsGuides(user Asker) bool { return ac.CanWrite(user, WikiGuideSlug()) }
+func (ac *Access) ConfirmsGuides(user Asker) bool {
+	places := append(ac.SpacePlaces(user), place.Everyone(), ac.PlaceOf(WikiGuideSlug()))
+	return slices.ContainsFunc(places, func(p place.Place) bool {
+		return ac.Writes(p, user) && ac.UnderBoth(user, func(u Asker) bool { return ac.writesGuide(p, u) })
+	})
+}
 
 // ProposerKeepsGuide: the user who, whose assistant proposed a change of the
 // guide slug (MayProposeGuide), still is one who writes it: asked by the
 // name alone, as no request of theirs is there, of whose the guide is
-// (keepsGuide) under the settings in effect. No one of any page but the wiki's
-// guide, whose list lets its admins write.
+// (keepsGuide) and whether they write there (Writes: no viewer, nobody in an
+// archived space) under the settings in effect. No one of any page but a
+// shared guide.
 func (ac *Access) ProposerKeepsGuide(who, slug string) bool {
 	p := ac.PlaceOf(slug)
-	return p.WikiGuide() && ac.keepsGuide(p, AsUser(who))
+	return ac.SharedGuide(slug) && ac.Writes(p, AsUser(who)) && ac.keepsGuide(p, AsUser(who))
 }
 
 // keepsGuide: a guide kept at p is user's to write, whatever they ask with

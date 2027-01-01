@@ -152,3 +152,57 @@ func TestAnAdminsAssistantProposesAGuideThatIsntThere(t *testing.T) {
 		t.Errorf("appending to what can't be read: %s", got)
 	}
 }
+
+// A space's guide is proposed by its owner's assistant as the wiki's is, and
+// the answer names the space and who confirms it; each of its guides is given
+// with what it decides, its user's own without. rename_page moves a folder
+// with its guide within the space, whose links stay, and elsewhere says where
+// an owner moves it.
+func TestAnOwnersAssistantAndItsSpacesGuides(t *testing.T) {
+	t.Parallel()
+	wk, _ := wikitest.ConfigWikiSpaces(t, "[user alice]\npassword = "+people.HashPassword("a")+"\n", map[string]string{"recipes": "title = Our recipes\nmembers = alice:owns\n"})
+	wikitest.OnStores(t, wk, "main", "~/alice/home", "recipes")
+	guide := "# G\n\nSee [[/recipes/a/x]].\n"
+	x, own := "# X\n", "# Mine\n\nRule O.\n"
+	wikitest.LandTexts(t, wk, "alice", "Write", map[string]*string{"recipes/a/AGENTS.md": &guide, "recipes/a/x.md": &x, "recipes/full/p.md": &x})
+	wikitest.LandTexts(t, wk, "alice", "Write", map[string]*string{"~/alice/home/AGENTS.md": &own})
+	alice := access.AsUser("alice")
+	alice.ByToken = true
+	read := func(slug string) string {
+		t.Helper()
+		got, failed := spacedToolsCall(t, wk, "read_guides", map[string]any{"slug": slug}, alice)
+		if failed {
+			t.Fatal(got)
+		}
+		return got
+	}
+	given := read("recipes/a/")
+	if !strings.Contains(given, "the guide of the space Our recipes, written by its owners ===\n(It decides how pages here are kept and written; the wiki's guide wins over it. "+guideLimits) {
+		t.Errorf("given: %s", given)
+	}
+	if mine := read("~/alice/home/x"); !strings.Contains(mine, "Rule O.") || strings.Contains(mine, guideLimits) {
+		t.Errorf("her own is given: %s", mine)
+	}
+	_, id, _ := strings.Cut(given, "(id ")
+	id, _, _ = strings.Cut(id, ")")
+	ask := func(tool string, args map[string]any, fails bool, says ...string) {
+		t.Helper()
+		args["guides"] = []string{id}
+		got, failed := spacedToolsCall(t, wk, tool, args, alice)
+		for _, s := range says {
+			if failed != fails || !strings.Contains(got, s) {
+				t.Errorf("%s %v: failed %v, %q; want %q", tool, args, failed, got, s)
+			}
+		}
+	}
+	waits := []string{"NOTHING IS CHANGED YET", "the guide of the space Our recipes", "until an owner of its space confirms it", "http://localhost/guide-proposals"}
+	ask("write_page", map[string]any{"slug": "recipes/AGENTS", "content": "# New"}, false, waits...)
+	ask("edit_page", map[string]any{"slug": "recipes/a/AGENTS", "old_string": "See", "new_string": "Read"}, false, waits...)
+	ask("append_to_page", map[string]any{"slug": "recipes/a/AGENTS", "content": "More."}, false, append(waits, "holds both")...)
+	ask("delete_page", map[string]any{"slug": "recipes/a/AGENTS"}, true, "it is a guide of the space Our recipes", "waits for an owner of the space")
+	ask("rename_page", map[string]any{"slug": "recipes/a/", "new_slug": "recipes/full"}, true, "An assistant moves a guide only with its folder", "http://localhost/folder/recipes/a")
+	ask("rename_page", map[string]any{"slug": "recipes/a/", "new_slug": "recipes/b"}, false, "Moved folder recipes/a/ to recipes/b/: 2 pages.", "no assistant changes the guide")
+	if got, _ := os.ReadFile(filepath.Join(wk.Store.Cfg.Data, "recipes", "b", "AGENTS.md")); string(got) != guide {
+		t.Errorf("the guide reads %q", got)
+	}
+}

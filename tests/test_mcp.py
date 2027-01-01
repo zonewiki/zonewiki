@@ -778,10 +778,10 @@ class TestFolderGuides:
         text = call(client, "write_page", slug="main/tickets/bug-1/summary", content="# BUG-1\n")[0]
         ids = guide_ids(text)
         assert [i.split(":")[0] for i in ids] == ["main/wiki-guide", "main/tickets/CLAUDE", "main/tickets/bug-1/AGENTS"]
-        assert text.count(GUIDE_LIMITS) == 1 and text.index(GUIDE_LIMITS) < text.index("Tags in lowercase")
+        assert text.count(GUIDE_LIMITS) == 3 and text.index(GUIDE_LIMITS) < text.index("Tags in lowercase")
         # The ids known so far are passed: only the missing guide is shown.
         text, err = call(client, "write_page", slug="main/tickets/bug-1/summary", content="# BUG-1\n", guides=ids[:2])
-        assert err and guide_ids(text) == ids[2:] and "Tags in lowercase" not in text and GUIDE_LIMITS not in text
+        assert err and guide_ids(text) == ids[2:] and "Tags in lowercase" not in text and text.count(GUIDE_LIMITS) == 1
         assert not call(client, "write_page", slug="main/tickets/bug-1/summary", content="# BUG-1\n", guides=ids)[1]
         # The wiki's guide applies everywhere.
         assert guide_ids(call(client, "write_page", slug="main/notes", content="# Notes\n")[0]) == ids[:1]
@@ -793,11 +793,14 @@ class TestFolderGuides:
         assert err and "New rule: a TL;DR first." in text and guide_ids(text) != ids
 
     def test_writing_a_guide_gives_its_new_id(self, client, guided):
-        ids = guide_ids(call(client, "append_to_page", slug="main/tickets/CLAUDE", content="x")[0])
-        text, err = call(client, "append_to_page", slug="main/tickets/CLAUDE", content="- A rule.", guides=ids)
+        """The user's own guide, the only one their assistant writes."""
+        mine = layout.own(settings.TEST_USER, "diary/CLAUDE")
+        write_page(guided, mine, "# Diary\n\nOne page a day.\n")
+        ids = guide_ids(call(client, "append_to_page", slug=mine, content="x")[0])
+        text, err = call(client, "append_to_page", slug=mine, content="- A rule.", guides=ids)
         new = re.search(r"its id is now (\S+):", text).group(1)
         assert not err and new != ids[0]
-        assert not call(client, "append_to_page", slug="main/tickets/bug-1", content="x", guides=[new])[1]
+        assert not call(client, "write_page", slug=layout.own(settings.TEST_USER, "diary/monday"), content="x", guides=[new])[1]
 
     def test_a_line_naming_another_page_stays_as_written(self, client, guided):
         write_page(guided, "main/wiki-guide", "# Wiki guide\n\nTags in lowercase.\n")
@@ -844,8 +847,8 @@ class TestReadGuides:
         assert not err
         assert text.startswith("Guides for main/messages/2026-10-11_reply, the whole wiki's first.")
         assert text.index("Tags in lowercase.") < text.index("Sign as G.")
-        # What the wiki's guide decides is said before it, and of it alone.
-        assert text.count(GUIDE_LIMITS) == 1 and text.index(GUIDE_LIMITS) < text.index("Tags in lowercase.")
+        # What a guide decides is said before it, the wiki's and the folder's.
+        assert text.count(GUIDE_LIMITS) == 2 and text.index(GUIDE_LIMITS) < text.index("Tags in lowercase.")
         ids = guide_ids(text)
         assert [i.split(":")[0] for i in ids] == ["main/wiki-guide", "main/messages/CLAUDE"]
         # Reading them is enough: the write goes through at once.
@@ -884,8 +887,7 @@ class TestReadGuides:
         assert not call(client, "write_page", slug="main/messages/x", content="# X\n", guides=[root, gid])[1]
         assert "\nguide" not in call(client, "read_page", slug="main/messages/old")[0].split("\n\n")[0]
         # A line "@other.md" is the guide's text like any other: its id is given too.
-        assert not call(client, "edit_page", slug="main/messages/CLAUDE", old_string="Sign as G.", new_string="@old.md",
-                        guides=[root, gid])[1]
+        write_page(guided, "main/messages/CLAUDE", "# Messages\n\n@old.md\n")
         new = re.search(r"guide id: (\S+)", call(client, "read_page", slug="main/messages/CLAUDE")[0]).group(1)
         assert new != gid and not call(client, "write_page", slug="main/messages/y", content="# Y\n", guides=[root, new])[1]
 

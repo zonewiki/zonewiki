@@ -439,6 +439,9 @@ func (ac *Access) GuideConfirmedBy(slug string) string {
 	if ac.PlaceOf(slug).WikiGuide() {
 		return "an admin of this wiki"
 	}
+	if ac.SharedGuide(slug) {
+		return "an owner of its space"
+	}
 	return ""
 }
 
