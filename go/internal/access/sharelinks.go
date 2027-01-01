@@ -203,9 +203,7 @@ func (ac *Access) shareEnds(s *people.Settings, l ShareLink) bool {
 	if p.Shared() && s.Spaces().MainKept() == nil || p.ForMembers() && s.Spaces().Space(p.LimitName()) == nil {
 		return false
 	}
-	return !slices.ContainsFunc(s.Spaces().Unreadable(), func(file string) bool {
-		return file == people.SpaceFileName(p.LimitName()) || file == people.StateDirName+"/"+people.SpaceFilesDir
-	})
+	return !slices.Contains(s.Spaces().Unreadable(), people.SpaceFileName(p.LimitName()))
 }
 
 // unsweptShares: the settings whose sweep of the links isn't written yet,
