@@ -36,7 +36,9 @@ func brokenPastWeb(t *testing.T) (wk *wiki.Wiki, do func(user, method, target st
 	for _, user := range []string{"alice", "bob", "dana"} {
 		cookies[user] = gateSession(t, wk, user).String()
 	}
-	cookies["bob, sharing"] = cookies["bob"] + "; zone-sharing=1"
+	for _, user := range []string{"bob", "dana"} {
+		cookies[user+", sharing"] = cookies[user] + "; zone-sharing=1"
+	}
 	h := web(wk).NewHandler()
 	return wk, func(user, method, target string, form url.Values) *httptest.ResponseRecorder {
 		t.Helper()

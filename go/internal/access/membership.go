@@ -265,13 +265,21 @@ func (ac *Access) listedAs(p place.Place, user Asker) place.Place {
 	return p
 }
 
-// Finds: user finds what is kept at p in a list, a search or the history
-// (VisiblePages, HiddenPage, CanSeePath, a search's places): who sees it
+// Finds: user finds what is kept at p in a list or a search (VisiblePages,
+// HiddenPage, a search's places; its history asks FindsPast): who sees it
 // (Sees), and for the wiki's guide, which every user reads whatever the
 // main space's list says, who is in the main space too, as the guide is
 // kept in its folder and its history is the main space's.
 func (ac *Access) Finds(p place.Place, user Asker) bool {
 	return ac.Sees(p, user) && (p.Kind != place.OfGuide || ac.Sees(place.Everyone(), user))
+}
+
+// FindsPast: user reads the past of what is kept at p, and sees it at a
+// door to a file by its path (seesPathIn): who finds it (Finds), and the
+// past of the wiki's guide who writes it (writesGuide) as well, an admin
+// outside the main space, who reads and undoes its versions alone.
+func (ac *Access) FindsPast(p place.Place, user Asker) bool {
+	return ac.Finds(p, user) || p.WikiGuide() && ac.writesGuide(p, user)
 }
 
 // writesGuide: user writes a guide kept at p (GuideRefused): the wiki's

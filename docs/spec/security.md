@@ -629,7 +629,8 @@ Only an admin writes the wiki's guide (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md`
 A guide is one by its name alone (`GuidePage`): no text is read to tell, so no failed read leaves it open who may write a page.
 A page a guide names in a line `@other.md` is no part of it: who writes in its space writes it, and only who sees it there reads it.
 Every assistant that reads a guide is told to follow it, so a member writing one, or an assistant that read a prompt injection, would steer the others'.
-The wiki's guide is a place of its own that every user reads, also when the main space is narrowed or off; it is in no list, search or history of who isn't in the main space.
+The wiki's guide is a place of its own that every user reads, also when the main space is narrowed or off; it is in no list or search of who isn't in the main space.
+Its past is read by who is in the main space and by who writes it, an admin outside (`FindsPast`; The wiki's guide's past outside the main space, in `docs/spec/users.md`), not by their connection without the main space.
 It is read by itself: who sees the main space, or a folder in it, is asked of the folder's place (`PlaceIn`, `FolderNameFor`), never of a page in it (`TestAPartIsJudgedByItsPlaceNotByAPageInIt`, `TestTagRenameTellsNoHiddenPagesTag`).
 
 ## Public wikis

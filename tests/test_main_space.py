@@ -319,9 +319,9 @@ def test_the_wiki_pill_is_its_peoples_under_its_title(client, git_wiki_dir, monk
 def test_every_user_reads_the_wikis_guide(client, git_wiki_dir, monkeypatch, members):
     """Whatever the main space's list says (narrowed, off, its file missing
     or unreadable), every user and their assistant reads the wiki's guide:
-    the page, read_page, read_guides, the instructions; it is in no list,
-    search or history of who isn't in the main space, and only an admin
-    writes it."""
+    the page, read_page, read_guides, the instructions; it is in no list or
+    search of who isn't in the main space, and only an admin writes it and
+    sees its history."""
     wiki = make_wiki(git_wiki_dir, monkeypatch)
     with_main(client, wiki, members)
     for who in ("bob", "dana"):
@@ -333,11 +333,14 @@ def test_every_user_reads_the_wikis_guide(client, git_wiki_dir, monkeypatch, mem
         assert GUIDE_WORD in instructions(client, who)
         assert "wiki-guide" not in client.get("/api/pages", headers=HOST).data.decode()
         assert "wiki-guide" not in client.get("/api/search", query_string={"q": "sentences"}, headers=HOST).data.decode()
-        assert client.get("/history/main/wiki-guide", headers=HOST).status_code == 404
-        assert "wiki-guide" not in client.get("/changes", headers=HOST).data.decode()
+        reads = who == "dana"
+        assert client.get("/history/main/wiki-guide", headers=HOST).status_code == (200 if reads else 404)
+        assert reads or "wiki-guide" not in client.get("/changes", headers=HOST).data.decode()
         for tool, args in (("list_pages", {}), ("search_wiki", {"query": "sentences"}), ("history", {}),
                            ("grep_wiki", {"pattern": "sentences"}), ("history", {"slug": "main/wiki-guide"})):
             said = mcp(client, who, tool, **args)
+            if tool == "history" and reads:
+                continue  # its versions are an admin's to see: mcp/guidepast_test.go
             assert "in no space" not in said, (tool, said)   # an answer about the page, not a refused name
             assert "wiki-guide" not in said.replace('"main/wiki-guide"', ""), tool
     sign_in(client, "bob")

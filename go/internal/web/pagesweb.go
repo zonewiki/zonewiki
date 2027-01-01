@@ -40,10 +40,11 @@ func (sv *Server) noSuchPage(w http.ResponseWriter, r *http.Request) {
 
 // refuseFound: refusePage for the doors that read a page's history (its
 // versions, a version, a diff, what is uncommitted in it): also 404 for a
-// page the user reads but doesn't find there (CanFind: the wiki's guide,
-// whose history is the main space's, to who isn't in it).
+// page whose past the user doesn't read (CanSeePath: the wiki's guide,
+// whose history is the main space's, to who isn't in it and doesn't write
+// the guide).
 func (sv *Server) refuseFound(w http.ResponseWriter, r *http.Request, rq *shared.Req, slug string) bool {
-	return sv.refuseShown(w, r, rq, slug, func() bool { return sv.wk.Access.CanFind(rq.User, slug) })
+	return sv.refuseShown(w, r, rq, slug, func() bool { return sv.wk.Access.CanSeePath(rq.User, slug+".md") })
 }
 
 // refusePage answers a request to open a page it may not: 404 for one the

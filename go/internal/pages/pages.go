@@ -351,18 +351,27 @@ func (pg *Pages) ShownFileTo(user access.Asker, sharing bool, rel string, sees f
 // sharing. A page they open by its name asks CanSee and sharing mode
 // alone (refusePage), as the wiki's guide is every user's to read.
 func (pg *Pages) HiddenPage(rq *shared.Req, slug string) bool {
-	hidden, _ := pg.HiddenTold(rq, slug)
+	hidden, _ := pg.hiddenTold(rq, slug)
 	return hidden
 }
 
-// HiddenTold: HiddenPage, and where sharing mode hides a page the user finds
+// hiddenTold: HiddenPage, and where sharing mode hides a page the user finds
 // only because it couldn't be read, why (unread): it may well be for
 // sharing.
-func (pg *Pages) HiddenTold(rq *shared.Req, slug string) (hidden bool, unread error) {
+func (pg *Pages) hiddenTold(rq *shared.Req, slug string) (hidden bool, unread error) {
 	if rq == nil {
 		return false, nil
 	}
 	found, hidden, unread := pg.shownTold(rq.User, rq.Sharing, slug, func() bool { return pg.CanFind(rq.User, slug) })
+	return !found || hidden, unread
+}
+
+// PastHiddenTold: hiddenTold for the doors to a page's past and to what
+// isn't committed of it, asked of who reads that (FindsPast): an admin
+// outside the main space reads the wiki's guide's, and finds the guide in
+// no list.
+func (pg *Pages) PastHiddenTold(rq *shared.Req, slug string) (hidden bool, unread error) {
+	found, hidden, unread := pg.shownTold(rq.User, rq.Sharing, slug, func() bool { return pg.FindsPast(pg.PlaceOf(slug), rq.User) })
 	return !found || hidden, unread
 }
 
@@ -383,13 +392,15 @@ func (pg *Pages) inNoshareFolder(s *people.Settings, slug string) bool {
 
 // SeesPast: rq's user may read the past of the page slug, for the doors
 // that read nothing else (its versions, a version, a diff; Deleted Pages):
-// they see the page now (CanSee) and this response shows it (HiddenPage).
+// they see the page now and read the past of its place (FindsPast), and
+// this response shows it (PastHiddenTold).
 // Its past asks no more: for a page's name HistoryPlaceOf is PlaceOf's or
 // narrower, and CanSeeInHistory asks no more than CanSee (a task's file,
 // whose past is read apart, is never a page). What is no one's now has no
 // reader of its past either.
 func (pg *Pages) SeesPast(rq *shared.Req, slug string) bool {
-	return pg.CanSee(rq.User, slug) && !pg.HiddenPage(rq, slug)
+	hidden, _ := pg.PastHiddenTold(rq, slug)
+	return !hidden
 }
 
 // PageMetaEntryOf: the meta entry (title, link targets, embeds' refs, ForReaders)

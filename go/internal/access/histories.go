@@ -6,6 +6,9 @@ package access
 
 import (
 	"context"
+	"path"
+	"slices"
+	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
 
@@ -14,26 +17,53 @@ import (
 // asked of these alone, so that a space whose history can't be read is
 // never asked for who doesn't see it. They are the parts user sees now
 // (seenStores), as nobody reads the past of a place they don't see: a
-// private space without its file is no one's, its user's neither. Each
-// file is still judged by itself (CanSeeInHistory). The error where the parts, or which
-// are user's, can't be told: never fewer folders.
+// private space without its file is no one's, its user's neither. And the
+// main space's for who reads the past of the wiki's guide in it alone
+// (guideAlone): where its history can't be read, they are refused as its
+// members are. Each file is still judged by itself (CanSeeInHistory): a
+// folder here says nothing of who reads the rest of it (ReadsStore). The
+// error where the parts, or which are user's, can't be told: never fewer
+// folders.
 func (ac *Access) PastFolders(user Asker) ([]string, error) {
 	if err := ac.placesUnread(user); err != nil {
 		return nil, err
 	}
-	return ac.seenStores(user)
+	out, err := ac.seenStores(user)
+	if err != nil || !ac.guideAlone(user) {
+		return out, err
+	}
+	parts, err := ac.EveryPart()
+	if err != nil {
+		return nil, err
+	}
+	if main := place.MainFolder(); slices.Contains(parts, main) {
+		out = append(out, main)
+	}
+	return out, nil
+}
+
+// guideAlone: of the main space user reads the past of the wiki's guide
+// and of nothing else (FindsPast): an admin outside it.
+func (ac *Access) guideAlone(user Asker) bool {
+	return !ac.Sees(place.Everyone(), user) && ac.FindsPast(ac.PlaceOf(path.Join(place.MainFolder(), GuideSlug)), user)
 }
 
 // SeenPartsScope: the parts of the wiki user sees (seenStores), each with
 // all its files, for what asks the history what isn't in it yet
 // (UncommittedSeen): a part they don't see is never asked. No folder is
-// listed for it, unlike SeenScope. The zero Scope for who sees none.
+// listed for it, unlike SeenScope. To who reads of the main space its guide
+// alone (guideAlone) what lies at its top, no folder in it: one that can't
+// be opened there isn't told to them. The zero Scope for who sees none.
 func (ac *Access) SeenPartsScope(user Asker) (storage.Scope, error) {
 	folders, err := ac.seenStores(user)
 	if err != nil {
 		return storage.Scope{}, err
 	}
-	return storage.Under(folders...), nil
+	in := storage.Under(folders...)
+	if ac.guideAlone(user) {
+		in = in.And(storage.In(place.MainFolder()))
+	}
+	return in, nil
 }
 
 // HistoryKeys: the stores the wiki is kept in now, no closed one (EveryPart

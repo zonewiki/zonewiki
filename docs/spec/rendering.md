@@ -627,8 +627,7 @@ Of an ignored file Zonewiki says so instead of promising a version (`Shared.GitI
 | `zonewiki export` | that the file isn't in the export and committing won't change that (Text that is not committed, in `docs/spec/deployment.md`) |
 
 The browser's Delete page asks with that in place of "It can be restored from history", and so does Restore this version of what the page holds now; where git can't say, they say that.
-Of the wiki's guide, an admin outside the main space, who doesn't see its history, is told by the Delete page and by `delete_page` that only who is in the main space can restore it.
-`history` (MCP) of such a page says why it has no versions, or no new ones; to who reads the page but not its history (the wiki's guide, outside the main space) it says that there is none, as of a page that isn't there.
+`history` (MCP) of such a page says why it has no versions, or no new ones; to who reads the page but not its history (the wiki's guide, to who is outside the main space and no admin) it says that there is none, as of a page that isn't there.
 The editor's row says nothing: the page it is opened from does.
 
 **A save git passes over without a word is told as one not committed** (`passedOver` in `go/internal/gitstore/commit.go`): of a tracked file git was told not to look at (`git update-index --assume-unchanged`), unless it is as committed, and of a file in a git repository of its own inside the space's folder that git doesn't track.

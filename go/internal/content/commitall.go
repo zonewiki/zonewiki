@@ -13,7 +13,7 @@ import (
 )
 
 // UncommittedShown: of files, uncommitted ones, those the request may see:
-// pages as HiddenPage says, other files (uploads, a .md one too, whose name no
+// pages as PastHiddenTold says, other files (uploads, a .md one too, whose name no
 // page has: SafeSlug; tasks files) as CanSeePath, a .md one asked of
 // sharing mode by its slug (ShownFileTo), as Changes asks (ShownAt: a folder not for
 // sharing hides the .md file of its own name too, and a tag in its text
@@ -22,7 +22,7 @@ import (
 // names no answer may tell. A page it hides is in neither. untold: the first
 // error for which a file is in neither though the request may well see it:
 // whose task's file it is (TaskFileTold), or whether the page is for sharing
-// (HiddenTold), couldn't be read.
+// (PastHiddenTold), couldn't be read.
 func (cn *Content) UncommittedShown(rq *shared.Req, files []history.UncommittedFile) (shown, notShared []history.UncommittedFile, untold error) {
 	for _, f := range files {
 		_, isPage := cn.SafeSlug(f.Slug)
@@ -32,7 +32,7 @@ func (cn *Content) UncommittedShown(rq *shared.Req, files []history.UncommittedF
 		case !seen:
 			err = cn.TaskFileTold(rq.User, f.Filepath)
 		case isPage:
-			out, err = cn.HiddenTold(rq, f.Slug)
+			out, err = cn.PastHiddenTold(rq, f.Slug)
 		}
 		if err != nil && untold == nil {
 			untold = fmt.Errorf("%s: %w", f.Filepath, err)

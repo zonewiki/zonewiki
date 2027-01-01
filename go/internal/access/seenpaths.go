@@ -57,7 +57,7 @@ func (ac *Access) CanSeeInHistory(user Asker, rel string) bool {
 // commits one door shows them (Changes, a page's History: an import's
 // commit or the upgrade's holds tens of thousands, asked again on every
 // page whose history holds it): each file asked as ever (seesPathIn), but
-// who finds what is kept at a place (Finds), the same for every file
+// who reads what is kept at a place (FindsPast), the same for every file
 // kept there, asked of the place once under the settings in effect
 // (under: those it was asked under; others put in effect
 // while the request runs are asked anew).
@@ -78,7 +78,7 @@ func (ps *PastSeer) At(rel string) bool {
 	return ps.Ac.seesPathIn(ps.Seer, rel, ps.Ac.HistoryPlaceOf(rel), true, ps.placeFinds)
 }
 
-// placeFinds: p.Finds of the reader, asked once for the settings in
+// placeFinds: FindsPast of the reader, asked once for the settings in
 // effect (without its map: every time, as CanSeeInHistory asks it).
 func (ps *PastSeer) placeFinds(p place.Place) bool {
 	if s := ps.Ac.Settings(); ps.finds != nil && s != ps.under {
@@ -86,7 +86,7 @@ func (ps *PastSeer) placeFinds(p place.Place) bool {
 	}
 	finds, asked := ps.finds[p]
 	if !asked {
-		finds = ps.Ac.Finds(p, ps.Seer)
+		finds = ps.Ac.FindsPast(p, ps.Seer)
 		if ps.finds != nil {
 			ps.finds[p] = finds
 		}
@@ -110,7 +110,7 @@ func (ps *PastSeer) ReadsStore(key storage.StoreKey) bool {
 }
 
 // seesPathIn: CanSeePath's rule, of the place p the path rel is in (as
-// the history holds it: past); finds: Finds of user (findsOf, a
+// the history holds it: past); finds: FindsPast of user (findsOf, a
 // PastSeer's placeFinds).
 func (ac *Access) seesPathIn(user Asker, rel string, p place.Place, past bool, finds func(place.Place) bool) bool {
 	if !cleanPath(rel) || strings.HasPrefix(rel, ".") && strings.Contains(rel, "/") || strings.Contains(rel, "/.") {
@@ -131,15 +131,15 @@ func (ac *Access) seesPathIn(user Asker, rel string, p place.Place, past bool, f
 		return ac.seesTaskFilesAt(user, id, p)
 	}
 	// Anything else, the main space's too, who is in its place (and the
-	// wiki's guide who is in the main space as well: Finds); and what is
+	// wiki's guide who is in the main space or writes it: FindsPast); and what is
 	// kept of tasks only who has an account (hasAccount): a visitor sees
 	// no task, so no task file's history either.
 	return finds(p) && (!ac.inTasksFolder(rel) || ac.hasAccount(user))
 }
 
-// findsOf: Finds of user, asked of each place anew.
+// findsOf: FindsPast of user, asked of each place anew.
 func (ac *Access) findsOf(user Asker) func(place.Place) bool {
-	return func(p place.Place) bool { return ac.Finds(p, user) }
+	return func(p place.Place) bool { return ac.FindsPast(p, user) }
 }
 
 // inPlaceTasks: rel is in the task folder of the place p (_tasks/ of its

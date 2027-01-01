@@ -118,7 +118,7 @@ func TestAGuideThatCantBeReadIsNotItsMembersToCommit(t *testing.T) {
 	}
 	// Nor is it known in sharing mode whether dev's page is for sharing.
 	cn.Settings().NoshareTags = map[string]bool{"noshare": true}
-	if hidden, unread := cn.HiddenTold(&shared.Req{User: bob, Sharing: true}, "dev/b"); !hidden || unread == nil {
+	if hidden, unread := cn.hiddenTold(&shared.Req{User: bob, Sharing: true}, "dev/b"); !hidden || unread == nil {
 		t.Errorf("with dev shut its page in sharing mode: hidden %v, %v", hidden, unread)
 	}
 	// Nor where the store answers again once it is asked why.
@@ -136,7 +136,7 @@ func TestALinkOnTheWayIsStillTheNamesRefusal(t *testing.T) {
 		t.Fatal(err)
 	}
 	cn.Settings().NoshareTags = map[string]bool{"noshare": true}
-	if hidden, unread := cn.HiddenTold(&shared.Req{User: access.AsUser("bob"), Sharing: true}, "dev/f/x"); !hidden || unread != nil {
+	if hidden, unread := cn.hiddenTold(&shared.Req{User: access.AsUser("bob"), Sharing: true}, "dev/f/x"); !hidden || unread != nil {
 		t.Errorf("a name past a link in sharing mode: hidden %v, %v; want hidden, and known to be no page", hidden, unread)
 	}
 	for _, name := range []string{"folder into", "folder from", "one page of a folder"} {

@@ -178,9 +178,9 @@ func TestRestoreOverATextGitIgnoresPromisesNoVersionOfIt(t *testing.T) {
 	}
 }
 
-// Delete… of the wiki's guide promises its history to who sees it, not to
-// an admin outside the main space.
-func TestDeleteOfTheGuideOutsideMainPromisesNoRestoreOfOnesOwn(t *testing.T) {
+// Delete… of the wiki's guide promises its history to an admin outside the
+// main space too, who can restore it.
+func TestDeleteOfTheGuideOutsideMainPromisesItsRestore(t *testing.T) {
 	t.Parallel()
 	wk, sv := draftNoteWiki(t, map[string]string{"main/wiki-guide": "# Guide\n"})
 	main := filepath.Join(store.StateDirIn(wk.Store.Cfg.Data), people.SpaceFilesDir, place.MainSpaceFile)
@@ -191,7 +191,8 @@ func TestDeleteOfTheGuideOutsideMainPromisesNoRestoreOfOnesOwn(t *testing.T) {
 	for _, name := range []string{"alice", "bob"} {
 		wk.Store.Settings().Users[name].Role = people.RoleAdmin
 	}
-	for who, want := range map[string]string{"alice": "It can be restored from history.", "bob": "It can be restored from history only by who is in the main space."} {
+	const want = "It can be restored from history."
+	for _, who := range []string{"alice", "bob"} {
 		for at, view := range map[string]http.HandlerFunc{"/page/": sv.viewPage, "/edit/": sv.editPage} {
 			r := withUser(httptest.NewRequest("GET", at+"main/wiki-guide", nil), who)
 			r.SetPathValue("slug", "main/wiki-guide")

@@ -455,11 +455,11 @@ func TestHistoryOfTheGuideOutsideMainTellsNothingOfIt(t *testing.T) {
 	ask(alice.WithSpaces([]string{"dev"}), none)
 }
 
-// An admin outside the main space deletes the wiki's guide, whose deletion
-// Deleted Pages doesn't show them: they are told who can bring it back.
-func TestDeletingTheGuideOutsideMainPromisesNoRestoreOfOnesOwn(t *testing.T) {
+// An admin deletes the wiki's guide and is promised the way back, which
+// they have outside the main space too: its versions, one of them restored.
+func TestDeletingTheGuideOutsideMainPromisesItsRestore(t *testing.T) {
 	t.Parallel()
-	for who, own := range map[string]bool{"alice": true, "bob": false} {
+	for _, who := range []string{"alice", "bob"} {
 		wk := unversionedWiki(t, "")
 		main := filepath.Join(store.StateDirIn(wk.Store.Cfg.Data), people.SpaceFilesDir, place.MainSpaceFile)
 		if err := os.WriteFile(main, []byte("members = alice:owns\n"), 0o600); err != nil {
@@ -476,8 +476,14 @@ func TestDeletingTheGuideOutsideMainPromisesNoRestoreOfOnesOwn(t *testing.T) {
 		id, _, _ = strings.Cut(id, `"`)
 		args["guides"] = []string{id}
 		got, failed := spacedToolsCall(t, wk, "delete_page", args, access.AsUser(who))
-		if failed || !strings.Contains(got, unversionedPromise) || strings.Contains(got, "only by who is in the main space") == own {
+		if failed || !strings.Contains(got, unversionedPromise) {
 			t.Errorf("%s deletes the guide: %s", who, got)
+		}
+		said, _ := spacedToolsCall(t, wk, "history", map[string]any{"slug": "main/wiki-guide"}, access.AsUser(who))
+		rows := strings.Split(said, "\n")
+		args["version"], _, _ = strings.Cut(rows[len(rows)-1], " ") // the oldest: the guide added
+		if got, failed := spacedToolsCall(t, wk, "restore_page", args, access.AsUser(who)); failed || !strings.Contains(got, "Brought back") {
+			t.Errorf("%s restores the guide: %s\nits history: %s", who, got, said)
 		}
 	}
 }

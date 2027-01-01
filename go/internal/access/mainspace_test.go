@@ -374,9 +374,9 @@ func TestTheMainSpaceIsSaidByItsList(t *testing.T) {
 // found in no list and no history by who isn't in it, and so does a page in
 // a folder of a guide's name (main/AGENTS/x). Every user reads the
 // guide whatever the main space's list says, a connection given no
-// space too, and only an admin writes it; it is in no list, search or
-// history of who isn't in the main space; a visitor and Zonewiki itself
-// read it where they read the main space.
+// space too, and only an admin writes it; it is in no list or search of
+// who isn't in the main space, and in the history of an admin there alone;
+// a visitor and Zonewiki itself read it where they read the main space.
 func TestTheWikisGuideIsAPlaceOfItsOwn(t *testing.T) {
 	t.Parallel()
 	ac := movedGuideAccess(t)
@@ -419,6 +419,28 @@ func TestTheWikisGuideIsAPlaceOfItsOwn(t *testing.T) {
 	writeSpace(t, ac, place.MainSpaceFile, "members = frank:owns\n") // off: dana, an admin, is outside it now
 	if !ac.CanWrite(dana, "main/wiki-guide") || !ac.CanSee(bob, "main/wiki-guide") || ac.CanFind(dana, "main/wiki-guide") || ac.CanSee(dana, style) || ac.CanWrite(dana, style) {
 		t.Error("the wiki's guide with the main space off")
+	}
+	// Its past, and nothing else of the main space, is read by who writes it.
+	for who, user := range map[string]Asker{"dana": dana, "bob": bob, "dana for devs": dana.WithSpaces([]string{"devs"}), "a visitor": AsUser(store.Visitor)} {
+		reads := who == "dana"
+		for _, rel := range []string{"main/wiki-guide.md", "main/AGENTS.md", "main/claude.md"} {
+			if ac.CanSeePath(user, rel) != reads || ac.CanSeeInHistory(user, rel) != reads || ac.PastSeer(user).At(rel) != reads {
+				t.Errorf("%s, outside the main space, reads the past of %s: want %v", who, rel, reads)
+			}
+		}
+		for _, rel := range []string{style + ".md", "main/notes/AGENTS.md", "main/AGENTS/x.md", "main/_tasks/tasks.json"} {
+			if ac.CanSeePath(user, rel) || ac.CanSeeInHistory(user, rel) {
+				t.Errorf("%s, outside the main space, reads the past of %s", who, rel)
+			}
+		}
+		past, err := ac.PastFolders(user)
+		in, inErr := ac.SeenPartsScope(user)
+		if err != nil || inErr != nil || slices.Contains(past, "main") != reads || in.Covers("main/wiki-guide.md") != reads || in.Covers(style+".md") || in.Enters("main/notes") {
+			t.Errorf("%s: the past asked of %q, %v; what isn't committed of %v, %v", who, past, err, in, inErr)
+		}
+		if ac.PastSeer(user).ReadsStore("main") {
+			t.Errorf("%s reads the main space's store whole", who)
+		}
 	}
 	disabled := AsUser("carol")
 	for _, user := range []Asker{AsUser(store.Visitor), {}, disabled} {

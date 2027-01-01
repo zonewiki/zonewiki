@@ -663,7 +663,7 @@ An admin who doesn't own a made space doesn't write its guide.
 
 **The wiki's guide is a place of its own, with a fixed list: every user reads it, admins write it** (`Place.WikiGuide`; `PlaceOf` gives it for `wiki-guide` and the top's `AGENTS.md` and `CLAUDE.md`).
 It is read whatever the main space's list says, narrowed or off, its file missing too, and by a connection given only some spaces or none.
-It is kept at the wiki's top, and its history is the main space's: it is in no search result, list or history of someone outside the main space (`Finds`, `CanFind`).
+It is kept at the wiki's top, and its history is the main space's: it is in no search result or list of someone outside the main space (`Finds`, `CanFind`), and in the history of an admin there alone (below).
 A visitor and Zonewiki itself read it where they read the main space; a disabled user doesn't.
 
 #### Why guides are their owners'
@@ -679,6 +679,26 @@ They read it as a viewer reads a page (`readOnly`: no Edit, the editor a 403), a
 Ask an admin of this wiki." for the wiki's guide (`msgGuide`), "Only an owner of the space dev can change this page …" for a space's, the main space's title Wiki by default (`MsgSpaceGuide`; `ReadOnlyWhy`).
 An MCP write is refused with it before the guides are asked for (`checkGuides`); `replace_in_pages` leaves the guides out.
 Tests: `TestGuidesAreAnAdmins` in `tests/test_roles.py`, `go/internal/wiki/mainspace_test.go`, `tests/test_main_space.py`.
+
+#### The wiki's guide's past outside the main space
+
+An admin who isn't in the main space sees and takes back earlier versions of the wiki's guide, which they read and write anyway, and of nothing else there.
+An editor or a viewer outside, and an admin's connection not given the main space, see none of it; a space's guide stays its members'.
+
+| Where | What such an admin gets |
+|---|---|
+| The guide's History, a version, a diff, `history` with its slug | its versions, but those from when the page had another name in the main space |
+| Changes, `history` without a slug, the news of a watched guide | the commits that changed the guide: one that changed it alone as written, one that changed other files too (by hand as well) in Zonewiki's words, for the guide alone |
+| Uncommitted Changes, Commit all | the guide, where it is not committed |
+| Deleted Pages | the guide, if it was deleted |
+| Undo, `undo_changes` | of a commit that changed the guide alone; one that changed other files too is answered as no change at all, as an undo takes a commit back whole |
+| Restore, `restore_page` | any of its versions, the guide alone, from a commit that changed other files too |
+| Search, page lists, the sidebar, a clone | nothing |
+
+It is one question, `FindsPast` in `go/internal/access/membership.go` (who finds the guide, or writes it), asked by every door to the past; `Finds` stays as it is.
+The main space's history is asked for them (`PastFolders`), each file judged by itself: where it can't be read, Changes, Deleted Pages and Uncommitted Changes are refused to them as to its members, never shorter without a word.
+Of what isn't committed they are asked the main space's top alone (`SeenPartsScope`), so a folder in it that can't be opened isn't told to them.
+Tests: `go/internal/web/guidepast_test.go`, `go/internal/mcp/guidepast_test.go`, `go/internal/access/mainspace_test.go`, `go/internal/pages/undoguide_test.go`.
 
 #### Guides in private and group folders
 
@@ -1797,7 +1817,7 @@ So nothing in `spaces/` is anyone's there, and what was in `private/` or `groups
 **Only the doors that read the past ask it**: a page's history (`PageLog`), a version, a diff, Changes and the MCP tool `history` (a commit's files, `WikiChanges`), the names in a commit's message (`HideCommitNames`: a path is named to who reads it in the history; to anyone else "a group's page" in any made space's folder, "a task's file", and "a private page" anywhere else, a main-space path hidden from anyone outside the main space, a visitor or a connection too), Deleted Pages and the news of a watched page (`changesSince`).
 **What lies in `private/` or `groups/` now is the main space's** too (in format 4 `main/private/` and `main/groups/`): every door to what is on disk asks `CanSeePath` (a page's view and editor, search, grep, the uncommitted list and Commit all, uploads, guides, watching), and what rewrites pages wherever they are (links re-pointed for a rename, a folder's move, a note appended, a group renamed or ended; a tag or a list renamed in embeds) rewrites them as any main-space page.
 A no one's page (`~/<removed user>/`) is rewritten only by what rewrites every space (a tag's rename), never by a move, whose links follow only where someone reads (`ReadByNoOne`).
-A page's history, versions and diffs are read by who sees the page (`SeesPast`: `CanSee`, and not hidden in this response, `HiddenPage`): for a page's name `HistoryPlaceOf` names a place of the same people as `PlaceOf`, and `CanSeeInHistory` asks no more than `CanSee` (a task's file, whose past is read apart, is never a page), so no page is seen in its past alone.
+A page's history, versions and diffs are read by who sees the page (`SeesPast`: `FindsPast`, and not hidden in this response, `PastHiddenTold`; of the wiki's guide fewer than read it): for a page's name `HistoryPlaceOf` names a place of the same people as `PlaceOf`, and `CanSeeInHistory` asks no more than `CanSee` (a task's file, whose past is read apart, is never a page), so no page is seen in its past alone.
 **Restoring a page in `private/` or `groups/`, or undoing a change there, goes through as for any main-space page**: Restore is offered to who writes there (`NoRestoreWhy` asks `PlaceOf`), and an undo is judged on what lies there now (`undoable`, `UndoChangesOp` ask `CanSeePath`).
 A page moved within its space is restored where it is now to a version from before its move, as any other.
 **No name inherits the past in `spaces/`**: a sign-up's name is taken while the history holds the user's folder in `spaces/`, or one lies there (`userNameHasHistory`; a removed user's home does even if they never wrote, as it is made with the user): in the history in any ASCII case, as git's icase finds a path, and on disk in any case (`FolderLies`; a folder on the way that can't be listed holds it), or a commit names the user as its author or co-writer (`authoredBy`).
