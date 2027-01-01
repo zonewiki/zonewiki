@@ -56,8 +56,9 @@ Open **Settings**, then the **Password** tab.
 Type **Your password now**, then the new one twice (at least 8 characters), and click **Change password**.
 You are signed out everywhere else, so this also ends a session someone else got hold of.
 Your assistants can still act as you: to stop them, end their connections and revoke your token on the **Assistant** tab of **Settings**.
-[Share links](#share-links) made with your account stay open too, unless a reset link for you is open, in which case they end with the change.
-Revoke those you don't know, or ask an owner of the space, who sees them all under **Manage…**.
+[Share links](#share-links) made with your account stay open too.
+Only if a reset link for you is open do the connections and share links end with the change.
+Revoke the links you don't know, or ask an owner of the space, who sees them all under **Manage…**.
 
 Forgot your password?
 Where the wiki sends mail, click **Forgot your password?** under the sign-in form and type your user name or mail address.
