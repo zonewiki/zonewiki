@@ -115,7 +115,8 @@ func (sps *Spaces) dropRemovedUsersFiles(ph shared.PagesHeld, key storage.StoreK
 		oplog.Logf("the home of %s is deleted for good, but %s is a user again: the drafts, proposals, watches and tasks seen under the name stay, and are theirs", user, user)
 		return nil
 	}
-	return errors.Join(sps.DropUserDrafts(ph, user), sps.DropUserProposals(ph, user), sps.DropWatchFile(user), sps.DropSeenFile(user))
+	_, proposals := sps.DropUserProposals(ph, user)
+	return errors.Join(sps.DropUserDrafts(ph, user), proposals, sps.DropWatchFile(user), sps.DropSeenFile(user))
 }
 
 // homeUser: whose home the space key is; false for any other space.

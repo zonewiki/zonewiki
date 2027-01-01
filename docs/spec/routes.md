@@ -142,7 +142,7 @@ The header `Zone-Search-Part: 1`: a part of the wiki the asker sees couldn't be 
 | GET    | `/changes`            | Changes: the wiki's commits, newest first, each as its reader may see it; `?user=`, `?assistant=1`, `?under=`, `?since=`, `?watched=1`, `?n=` (git only; see Version history) |
 | POST   | `/changes/undo`       | Undo changes: `sha` (one, or several: an assistant's run of work), `back` (the list's address); see below |
 | GET    | `/guide-proposals`    | Proposed changes of guides: those an assistant proposed that the asker may confirm, each whole; 404 for anyone else and in sharing mode (Confirming it in the browser in `docs/spec/users.md`) |
-| POST   | `/guide-proposals/confirm` | Confirm the proposal `id`: its text is written to its guide; back to the page, which says so, or the page with the reason (404 no longer there, 409 can't be confirmed) |
+| POST   | `/guide-proposals/confirm` | Confirm the proposal `id`: its text is written to its guide; back to the page, which says so, or the page with the reason (404 no longer there, 409 can't be confirmed, 413 its page is too large by now to compare) |
 | POST   | `/guide-proposals/dismiss` | Dismiss the proposal `id`, or one that can't be read by `who` and `page` |
 | POST   | `/watch`              | Watch a page (`page`) or a folder (`folder`), or with `on=0` no longer; back to `back`, else the page (Watching pages in `docs/spec/navigation.md`) |
 | POST   | `/watch/read`         | Mark all read: every watched page's news is read, no guide's (`/updates/read`); back to `back`, else the watched changes |

@@ -409,7 +409,7 @@ func (sv *Server) userDisableRoute(w http.ResponseWriter, r *http.Request) {
 // userRemoveRoute: POST /admin/users/{name}/remove. Under the page lock
 // (writesPages), as the user's stores leave the wiki with the change: a
 // page's move into or out of them ends first.
-func (sv *Server) userRemoveRoute(_ shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
+func (sv *Server) userRemoveRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	u := sv.targetUser(w, r)
 	if u == nil {
 		return
@@ -441,7 +441,7 @@ func (sv *Server) userRemoveRoute(_ shared.PagesHeld, w http.ResponseWriter, r *
 		// Noted before the save, so no stranger signs up as them; a name that
 		// can't be noted isn't removed, nor one whose connections or open link
 		// can't be ended.
-		if ended, err = sv.wk.BeginRemoval(u.Name); err != nil {
+		if ended, err = sv.wk.BeginRemoval(ph, u.Name); err != nil {
 			return err
 		}
 		return nil

@@ -81,12 +81,18 @@ func (pg *Pages) DropUserDrafts(ph shared.PagesHeld, user string) error {
 
 // DropUserProposals: DropUserDrafts for the changes of guides the
 // user's assistants proposed (ProposeGuideOp), so that no later user of
-// the name is taken for who proposed them. Under the page lock (ph).
-func (pg *Pages) DropUserProposals(ph shared.PagesHeld, user string) error {
+// the name is taken for who proposed them: as the user is removed, when none
+// can be confirmed any more, and with their home. had: some were there.
+// Under the page lock (ph).
+func (pg *Pages) DropUserProposals(ph shared.PagesHeld, user string) (had bool, err error) {
 	if err := pg.CheckHeld(ph, "DropUserProposals"); err != nil {
-		return err
+		return false, err
 	}
-	return pg.dropUserFolder(pg.guideProposalsDir(), user, "proposals")
+	if folderUser(user) {
+		pages, _ := pg.proposedPages(user) // where that can't be told, the deletion says so
+		had = len(pages) > 0
+	}
+	return had, pg.dropUserFolder(pg.guideProposalsDir(), user, "proposals")
 }
 
 // folderUser: user can have a folder of their name in .zone/ (their drafts,

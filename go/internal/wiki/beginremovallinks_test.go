@@ -45,7 +45,7 @@ func TestARemovalIsRefusedWhileTheLinkCantBeEnded(t *testing.T) {
 			if err := c.block(links); err != nil {
 				t.Fatal(err)
 			}
-			ended, err := wk.BeginRemoval("bob")
+			ended, err := wk.BeginRemovalByCommand("bob")
 			if err == nil || !strings.Contains(err.Error(), "bob isn't removed") || !strings.Contains(err.Error(), ".zone/links") ||
 				strings.Contains(err.Error(), wk.Store.Cfg.Data) {
 				t.Errorf("%v; want it refused, naming .zone/links alone", err)
@@ -62,13 +62,13 @@ func TestARemovalIsRefusedWhileTheLinkCantBeEnded(t *testing.T) {
 			if err := c.mend(links); err != nil {
 				t.Fatal(err)
 			}
-			if ended, err := wk.BeginRemoval("bob"); err != nil || !strings.Contains(ended, "open link") {
+			if ended, err := wk.BeginRemovalByCommand("bob"); err != nil || !strings.Contains(ended, "open link") {
 				t.Errorf("mended: %q, %v", ended, err)
 			}
 			if left, err := wk.Spaces.ReadLinks(); err != nil || len(left) != 0 {
 				t.Errorf("links left: %v, %v", left, err)
 			}
-			if ended, err := wk.BeginRemoval("bob"); err != nil || ended != "" {
+			if ended, err := wk.BeginRemovalByCommand("bob"); err != nil || ended != "" {
 				t.Errorf("with nothing left to end: %q, %v", ended, err)
 			}
 		})

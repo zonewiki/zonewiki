@@ -4,6 +4,7 @@ guide. What may be confirmed is decided and tested in
 go/internal/pages/guideproposals_test.go."""
 
 import html
+import json
 import re
 import subprocess
 
@@ -191,6 +192,8 @@ def test_proposals_that_cant_be_listed_are_no_empty_page(client, wiki):
     assert "Whether a proposed change of this guide waits couldn't be read" in page(client, f"/page/{GUIDE}")
     sign_in(client, "bob")
     page(client, status=404)
+    for act in ACTS:
+        assert answer(client, act, follow=False, id="none", who="alice", page=GUIDE).status_code == 404, act
 
 
 @pytest.mark.parametrize("who", ["bob", "alice sharing", "nobody", "a token"])
@@ -250,3 +253,32 @@ def test_a_spaces_guide_is_its_owners_to_confirm(client, wiki):
     body = answer(client, "confirm")
     assert "Confirmed: the change is in the guide now." in body and f'href="/page/{guide}"' in body
     assert (wiki / f"{guide}.md").read_text() == "# Beds\n\nWrite plainly.\n"
+
+
+def test_the_names_of_hidden_places_arent_told(client, monkeypatch, wiki):
+    """To bob, an admin by now, who doesn't see alice's own pages."""
+    propose(client, old_string="plumbly", new_string="ill", summary="From ~/alice/home/divorce", source="~/alice/home/lawyer")
+    assert "~/alice/home/divorce" in page(client) and "~/alice/home/lawyer" in page(client)
+    resp = client.post("/admin/users/bob/role", data={"role": "admin"}, headers=HOST)
+    assert resp.status_code == 303, resp.data
+    sign_in(client, "bob")
+    body = page(client)
+    assert ("add", "+Write ill.") in lines(body) and "divorce" not in body and "lawyer" not in body
+
+
+def test_a_page_too_large_to_compare_is_said(client, wiki):
+    propose(client, old_string="plumbly", new_string="ill")
+    shown = re.search(r'name="id" value="([^"]+)"', page(client)).group(1)
+    (wiki / f"{GUIDE}.md").write_text(FIRST + "x" * (256 << 10))
+    body = page(client)
+    assert "too large to be compared" in body and "diff-view" not in body and '/confirm"' not in body
+    assert "too large to be compared" in answer(client, "confirm", follow=False, id=shown).get_data(as_text=True)
+    assert "Dismissed" in answer(client, "dismiss")
+
+
+def test_changes_no_longer_kept_are_counted(client, wiki):
+    propose(client, old_string="plumbly", new_string="ill", summary="Say ill")
+    assert "before these" not in page(client)
+    kept = wiki / ".zone/guide-proposals/alice" / f"{GUIDE}.json"
+    kept.write_text(json.dumps({**json.loads(kept.read_text()), "older": 7}))
+    assert "and 7 more before these" in page(client)

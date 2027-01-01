@@ -53,8 +53,9 @@ var namedOnly = []namedRow{
 		why:     "it reads the tasks of any page it is handed, asking no one; search filters its texts by reader",
 		instead: "Name of the kinds what reads no task (Strip, IsEmbed), or show the page's text to its reader through the renderer."},
 	{names: []string{"WithPagesLocked"}, of: "internal/shared", on: []string{"Shared"}, in: []string{"internal/web/", "internal/shared/sharedtest/",
-		// The start, before a door is open, and the idle saves' loop, beside none.
-		"internal/wiki/startup.go (*Wiki).MakeReady", "internal/wiki/idlesaves.go (*Wiki).saveIdleDrafts"},
+		// The start, before a door is open, the idle saves' loop, beside none, and a command, a door itself.
+		"internal/wiki/startup.go (*Wiki).MakeReady", "internal/wiki/idlesaves.go (*Wiki).saveIdleDrafts",
+		"internal/wiki/wiki.go (*Wiki).BeginRemovalByCommand"},
 		why:     "only a door takes the page writes' lock: a layer that took it below one that holds it would wait for ever",
 		instead: "Take a PagesHeld as the first parameter instead, from the door that calls it."},
 	{names: []string{"PagesHeld"}, of: "internal/shared", in: []string{"internal/shared/", "internal/pages/", "internal/tasks/",

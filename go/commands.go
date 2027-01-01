@@ -851,7 +851,7 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	if !ok {
 		return 1
 	}
-	ended, err := wk.BeginRemoval(c.name)
+	ended, err := wk.BeginRemovalByCommand(c.name)
 	unlock()
 	if err == nil {
 		err = c.written(wk)

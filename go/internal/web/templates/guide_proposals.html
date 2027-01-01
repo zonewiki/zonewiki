@@ -25,6 +25,9 @@
   {{- range .Changes}}
     <li>{{.When}}, through {{template "shown_parts" .Via}}: {{if .Summary}}{{template "shown_parts" .Summary}}{{else}}no summary{{end}}{{with .Source}} (source: {{template "shown_parts" .}}){{end}}</li>
   {{- end}}
+  {{- with .Older}}
+    <li>and {{.}} more before these</li>
+  {{- end}}
   </ul>
   {{- if .New}}
   <p>It makes a new page.</p>
@@ -32,7 +35,7 @@
   {{- with .Why}}
   <p class="users-error">{{.}}</p>
   {{- end}}
-  {{- if not .Already}}
+  {{- if not .Undrawn}}
   <p>The whole page, as it is now and as proposed: <span class="hist-del">red</span> is taken out, <span class="hist-add">green</span> put in. A character that doesn't show is given by its code, <span class="unseen">U+200B</span>.</p>
   <pre class="diff-view diff-whole">{{range .Lines}}<span class="{{.Class}}">{{.Sign}}{{template "shown_parts" .Parts}}{{if .Unended}}<b class="unseen">no line break at the end</b>{{end}}</span>{{else}}<span class="diff-ctx">(empty)</span>{{end}}</pre>
   {{- end}}

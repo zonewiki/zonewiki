@@ -302,7 +302,9 @@ func (wk *Wiki) Settle() {
 
 // BeginRemoval: what comes before a user is taken out of the settings, on
 // the Users tab and by zonewiki user remove: their name noted (NoteRemoved),
-// and the share links they made, their assistants' connections and their
+// and the share links they made, their assistants' connections, the changes
+// of guides those proposed (none can be confirmed from then on, and whoever
+// gets the name later isn't who proposed them) and their
 // open link (an invite not taken, a reset) ended. An error, for who removes
 // them, where any of it can't be done, and they aren't removed: a
 // connection or an invite left would let someone in as whoever gets the
@@ -310,8 +312,12 @@ func (wk *Wiki) Settle() {
 // is found first, before anything is changed; the link goes last, as a
 // reset's may be the record of connections still to end (staleReset).
 // ended says what has ended, "" for nothing: for the answer where the
-// removal fails, here or after.
-func (wk *Wiki) BeginRemoval(name string) (ended string, err error) {
+// removal fails, here or after: done again, it ends the rest. Under the
+// page lock (ph), as a proposal is written.
+func (wk *Wiki) BeginRemoval(ph shared.PagesHeld, name string) (ended string, err error) {
+	if err := wk.Shared.CheckHeld(ph, "BeginRemoval"); err != nil {
+		return "", err
+	}
 	why := func(err error) error { // in the log whole
 		oplog.Logf("%s isn't removed: %v", name, err)
 		return atomicfile.WithoutPath(err)
@@ -334,19 +340,31 @@ func (wk *Wiki) BeginRemoval(name string) (ended string, err error) {
 	}
 	connections, err := wk.Access.RevokeGrantsOf(name)
 	if err != nil {
-		return removalEnded(false, false, shares > 0), errors.New(msgRemovalGrantsLeft.With(name, people.StateDirName, why(err)).String())
+		return removalEnded(false, false, false, shares > 0), errors.New(msgRemovalGrantsLeft.With(name, people.StateDirName, why(err)).String())
+	}
+	proposals, err := wk.Pages.DropUserProposals(ph, name)
+	if err != nil {
+		return removalEnded(false, false, connections > 0, shares > 0), errors.New(msgRemovalProposalsLeft.With(name, people.StateDirName, why(err)).String())
 	}
 	link, err := wk.Spaces.RevokeLink(name)
-	ended = removalEnded(link, connections > 0, shares > 0)
+	ended = removalEnded(link, proposals, connections > 0, shares > 0)
 	if err != nil {
 		return ended, errors.New(msgRemovalLinkLeft.With(name, people.StateDirName, why(err)).String())
 	}
 	return ended, nil
 }
 
+// BeginRemovalByCommand: BeginRemoval for zonewiki user remove, a door with
+// no request, under the page lock of its own process: a Zonewiki that
+// serves the wiki beside it isn't held up by it.
+func (wk *Wiki) BeginRemovalByCommand(name string) (ended string, err error) {
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { ended, err = wk.BeginRemoval(ph, name) })
+	return ended, err
+}
+
 // removalEnded: BeginRemoval's word on what of a user's has ended, "" for
 // nothing.
-func removalEnded(link, connections, shares bool) string {
+func removalEnded(link, proposals, connections, shares bool) string {
 	var gone []string
 	if link {
 		gone = append(gone, msgRemovalEndedLink.With().String())
@@ -356,6 +374,9 @@ func removalEnded(link, connections, shares bool) string {
 	}
 	if shares {
 		gone = append(gone, msgRemovalEndedShares.With().String())
+	}
+	if proposals {
+		gone = append(gone, msgRemovalEndedProposals.With().String())
 	}
 	if len(gone) == 0 {
 		return ""

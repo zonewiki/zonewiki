@@ -980,7 +980,8 @@ rename_page moves a folder with such a guide within its space, to a folder where
 | An edit, a heading or a merge that doesn't fit the waiting text | Refused; the refusal says that a proposal waits, as read_page shows the page's text alone |
 | A guide that isn't there | write_page proposes it; edit_page and append_to_page change what waits, or find no page |
 | More than 256 KB, before or after the change (`guideProposalMost`), or bytes that are no UTF-8 | Refused: an admin couldn't be shown all of it |
-| A proposal for one more guide where 20 of the user's wait (`guideProposalsWaiting`) | Refused until some are confirmed or dismissed; those that wait stay |
+| A proposal for one more guide where 20 of the user's wait (`guideProposalsWaiting`) | Refused until some are confirmed or dismissed; those that wait stay. One that can't be confirmed now as the user doesn't keep its guide (its space closed or archived, or no longer theirs) doesn't count; one that can't be read does |
+| A change of a guide whose name differs from that of one with a waiting change in upper and lower case alone | Refused, naming the other, whose change stays |
 | A waiting one that can't be read | Refused until who confirms it dismisses it |
 
 Each call's `summary` and `source`, its connection and the time are kept with the proposal, one entry a change it is made of.

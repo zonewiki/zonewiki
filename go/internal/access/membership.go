@@ -340,11 +340,12 @@ func (ac *Access) ConfirmsGuides(user Asker) bool {
 // guide slug (MayProposeGuide), still is one who writes it: asked by the
 // name alone, as no request of theirs is there, of whose the guide is
 // (keepsGuide) and whether they write there (Writes: no viewer, nobody in an
-// archived space) under the settings in effect. No one of any page but a
-// shared guide.
+// archived space) under the settings in effect, and who has an account still:
+// a list that names a user who is gone admits no one. No one of any page
+// but a shared guide.
 func (ac *Access) ProposerKeepsGuide(who, slug string) bool {
 	p := ac.PlaceOf(slug)
-	return ac.SharedGuide(slug) && ac.Writes(p, AsUser(who)) && ac.keepsGuide(p, AsUser(who))
+	return ac.SharedGuide(slug) && ac.hasAccount(AsUser(who)) && ac.Writes(p, AsUser(who)) && ac.keepsGuide(p, AsUser(who))
 }
 
 // keepsGuide: a guide kept at p is user's to write, whatever they ask with

@@ -36,8 +36,14 @@ import (
 const guideProposalMost = 256 << 10
 
 // guideProposalsWaiting: how many proposals of one user may wait, one a
-// guide, so that no assistant fills the list they are confirmed from.
+// guide, so that no assistant fills the list they are confirmed from. Those
+// nobody can confirm now don't count (proposalsCounted).
 const guideProposalsWaiting = 20
+
+// guideChangesKept: how many of the changes a proposal is made of are kept,
+// the latest; of those before them their number (GuideProposal.Older), so
+// that no assistant fills the page above the text.
+const guideChangesKept = 50
 
 // GuideChange: one change an assistant made to a proposal: the summary and
 // the source it gave, each on one line ("" none), the connection it came
@@ -54,7 +60,8 @@ type GuideChange struct {
 
 // GuideProposal: a change of a guide that waits for who writes it: its
 // id, new at every write, so that a yes is to the text that was shown; whose
-// assistant proposed it; the changes it is made of, oldest first; the whole
+// assistant proposed it; the changes it is made of, oldest first, and how
+// many older ones are no longer kept (guideChangesKept); the whole
 // text it gives the page, and the one it was made from (New: there was no
 // page).
 type GuideProposal struct {
@@ -62,6 +69,7 @@ type GuideProposal struct {
 	Page    string        `json:"page"`
 	Who     string        `json:"who"`
 	Changes []GuideChange `json:"changes"`
+	Older   int           `json:"older,omitempty"`
 	Text    string        `json:"text"`
 	Base    string        `json:"base"`
 	New     bool          `json:"new,omitempty"`
@@ -70,7 +78,8 @@ type GuideProposal struct {
 // WaitingGuide: a proposal as who may confirm it is shown it: with the
 // page's text as it is now ("" with no page), which the change is shown against, and why
 // it can't be confirmed (a refusal, RefusedUnchanged where the page already
-// reads so), nil where it can: it is dismissed then.
+// reads so, RefusedTooLarge where the page is too large to show the change
+// against), nil where it can: it is dismissed then.
 // Open to the doors: the web shows it to who confirms it.
 //
 //zone:door
@@ -198,7 +207,8 @@ func (pg *Pages) guideNow(slug string) (text string, there bool, err error) {
 // from the text it is given, so what waited is replaced. The new proposal
 // takes the other's place, with a new id. Where the text is the page's
 // (unchanged), none waits any more. An error keeps what waited as it was,
-// also where that couldn't be read.
+// also where that couldn't be read, or is of another guide, whose name
+// differs in case alone.
 func (pg *Pages) ProposeGuideOp(ph shared.PagesHeld, user access.Asker, slug string, c GuideChange, whole bool, change func(old string) (string, error)) (earlier Earlier, unchanged bool, err error) {
 	if err := pg.CheckHeld(ph, "ProposeGuideOp"); err != nil {
 		return EarlierNone, false, err
@@ -206,10 +216,9 @@ func (pg *Pages) ProposeGuideOp(ph shared.PagesHeld, user access.Asker, slug str
 	if !pg.MayProposeGuide(user, slug) {
 		return EarlierNone, false, refusal.RefuseSaid(refusal.RefusedReadOnly, pg.ReadOnlyWhy(user, slug))
 	}
-	waiting, err := pg.guideProposal(user.Name, slug)
+	waiting, err := pg.proposalBefore(user.Name, slug)
 	if err != nil {
-		oplog.Logf("the change of %s proposed for %s couldn't be read: %v", slug, user.Name, err)
-		return EarlierNone, false, refusal.RefuseAs(refusal.RefusedConflict, msgGuideProposalUnread, slug, pg.GuideConfirmedBy(slug))
+		return EarlierNone, false, err
 	}
 	now, there, err := pg.guideNow(slug)
 	if err != nil {
@@ -218,7 +227,7 @@ func (pg *Pages) ProposeGuideOp(ph shared.PagesHeld, user access.Asker, slug str
 	p := GuideProposal{ID: rand.Text(), Page: slug, Who: user.Name, Base: now, New: !there}
 	old := now
 	if earlier = waiting.before(p, whole); earlier == EarlierKept {
-		old, p.Changes = waiting.Text, waiting.Changes
+		old, p.Changes, p.Older = waiting.Text, waiting.Changes, waiting.Older
 	}
 	if !there && !whole && earlier != EarlierKept {
 		return EarlierNone, false, refusal.RefuseAs(refusal.RefusedNotFound, access.MsgNoPage, slug)
@@ -233,7 +242,26 @@ func (pg *Pages) ProposeGuideOp(ph shared.PagesHeld, user access.Asker, slug str
 		return earlier, true, err
 	}
 	p.Changes = append(p.Changes, c)
+	if more := len(p.Changes) - guideChangesKept; more > 0 {
+		p.Changes, p.Older = p.Changes[more:], p.Older+more
+	}
 	return earlier, false, pg.keepGuideProposal(p, waiting == nil)
+}
+
+// proposalBefore: who's proposal for the page slug that the next takes the
+// place of, nil for none; refused where what is there can't be read, or is
+// of another guide, whose name differs in case alone and which so has the
+// same place (guideProposalPath): neither is ever written over.
+func (pg *Pages) proposalBefore(who, slug string) (*GuideProposal, error) {
+	p, err := pg.guideProposal(who, slug)
+	switch {
+	case err != nil:
+		oplog.Logf("the change of %s proposed for %s couldn't be read: %v", slug, who, err)
+		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgGuideProposalUnread, slug, pg.GuideConfirmedBy(slug))
+	case p != nil && p.Page != slug:
+		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgGuideProposalOther, p.Page, slug, pg.GuideConfirmedBy(p.Page))
+	}
+	return p, nil
 }
 
 // before: what becomes of p, a user's proposal that waits (nil: none), as
@@ -242,12 +270,25 @@ func (p *GuideProposal) before(next GuideProposal, whole bool) Earlier {
 	switch {
 	case p == nil:
 		return EarlierNone
-	case p.Page != next.Page || p.New != next.New || p.Base != next.Base:
+	case p.New != next.New || p.Base != next.Base:
 		return EarlierOutdated
 	case whole:
 		return EarlierReplaced
 	}
 	return EarlierKept
+}
+
+// proposalsCounted: how many of the proposals of the user who, for the
+// pages waiting (proposedPages), count as waiting (guideProposalsWaiting):
+// those of a guide who still keeps (ProposerKeepsGuide), and those that
+// can't be read; not one nobody can confirm now, of a closed space, say.
+func (pg *Pages) proposalsCounted(who string, waiting []string) (n int) {
+	for _, slug := range waiting {
+		if p, err := pg.guideProposal(who, slug); err != nil || p != nil && pg.ProposerKeepsGuide(who, p.Page) {
+			n++
+		}
+	}
+	return n
 }
 
 // keepGuideProposal: p written in the place of its user's for the page;
@@ -258,13 +299,17 @@ func (pg *Pages) keepGuideProposal(p GuideProposal, more bool) error {
 	if err != nil {
 		return fmt.Errorf("the changes proposed to guides can't be listed: %w", err)
 	}
+	counted := 0
+	if more && len(wait) >= guideProposalsWaiting {
+		counted = pg.proposalsCounted(p.Who, wait)
+	}
 	switch {
 	case len(p.Text) > guideProposalMost || len(p.Base) > guideProposalMost:
 		return refusal.RefuseAs(refusal.RefusedTooLarge, msgGuideProposalTooLarge, p.Page, fmt.Sprintf("%d KB", guideProposalMost>>10))
 	case !utf8.ValidString(p.Text) || !utf8.ValidString(p.Base): // JSON would keep another text
 		return refusal.Refuse(msgGuideProposalNoText, p.Page)
-	case more && len(wait) >= guideProposalsWaiting:
-		return refusal.RefuseAs(refusal.RefusedConflict, msgGuideProposalsFull, len(wait))
+	case counted >= guideProposalsWaiting:
+		return refusal.RefuseAs(refusal.RefusedConflict, msgGuideProposalsFull, counted)
 	}
 	file, err := pg.guideProposalPath(p.Who, p.Page)
 	if err != nil {
@@ -354,12 +399,17 @@ func (pg *Pages) WaitingGuideByID(user access.Asker, id string) (WaitingGuide, e
 
 // guideStands: nil where p can be confirmed while its page reads now (there:
 // there is one), else the refusal: the page reads so already, asked first
-// as a stop between ConfirmGuideOp's two writes leaves it so; the proposer
-// doesn't write it any more; or the page isn't what it was made from.
+// as a stop between ConfirmGuideOp's two writes leaves it so; the page is
+// too large by now to show the change against it (RefusedTooLarge,
+// guideProposalMost), asked before the rest, so that whoever shows it knows;
+// the proposer doesn't write it any more; or the page isn't what it was
+// made from.
 func (pg *Pages) guideStands(p GuideProposal, now string, there bool) error {
 	switch {
 	case there && now == p.Text:
 		return refusal.RefuseAs(refusal.RefusedUnchanged, msgGuideProposalThere, p.Page)
+	case len(now) > guideProposalMost:
+		return refusal.RefuseAs(refusal.RefusedTooLarge, msgGuideProposalPageLarge, p.Page, fmt.Sprintf("%d KB", guideProposalMost>>10))
 	case !pg.ProposerKeepsGuide(p.Who, p.Page):
 		return refusal.RefuseAs(refusal.RefusedConflict, msgGuideProposalNotTheirs, p.Who, p.Page)
 	case there == p.New || now != p.Base:

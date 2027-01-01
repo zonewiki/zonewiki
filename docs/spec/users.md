@@ -712,7 +712,7 @@ Nothing but an admin's Confirm writes the guide from it (`go/internal/pages/guid
 **A space's guide, and a folder's in the main space, is proposed and confirmed the same way, by the space's owners**: read "an owner of its space" for "an admin" below.
 An admin who doesn't own the space is shown none of its proposals and confirms none, nor is a member.
 
-It is kept in `.zone/guide-proposals/<user>/<page>.json` (`main/wiki-guide.json`; 0600, never in git), one a user and page: a random id, new at every change; whose assistant, and for each change its summary, source, connection and time; the whole text, and the whole text it was made from, or that there was no page.
+It is kept in `.zone/guide-proposals/<user>/<page>.json` (`main/wiki-guide.json`; 0600, never in git), one a user and page: a random id, new at every change; whose assistant, and for each change its summary, source, connection and time, of the latest 50 and with the number of those before them (`guideChangesKept`); the whole text, and the whole text it was made from, or that there was no page.
 
 | | |
 |---|---|
@@ -732,7 +732,8 @@ The commit is the confirming admin's own, with no Assistant trailer: "Update mai
 
 A proposal that can't be read (broken, cut off) is an error, never none: it is listed by its user and page, can only be dismissed, and its user's assistant can't propose for that page until it is.
 A folder that can't be listed is an error too.
-A removed user's proposals can't be confirmed, and go when their home is deleted for good (`DropUserProposals`).
+A removed user's proposals go as they are removed (`DropUserProposals`, in `BeginRemoval`), and again with their home as that is deleted for good; those of one taken out of the settings file by hand can't be confirmed (`ProposerKeepsGuide` asks for an account).
+A page over 256 KB by now (`guideProposalMost`) isn't compared with its proposal: that is said, and it can only be dismissed.
 
 **A proposal goes by its page's name, and follows no move.**
 
@@ -760,7 +761,8 @@ It shows each change that waits for the asker:
 
 Nothing of it is rendered as markdown or HTML.
 **Confirm** and **Dismiss** are forms with the proposal's id.
-One that can't be confirmed has its reason and **Dismiss** alone, as has one the page reads as already, or that can't be read.
+One that can't be confirmed has its reason and **Dismiss** alone, as has one the page reads as already, one whose page is too large by now to compare, or one that can't be read.
+Its page is drawn after the page lock is let go.
 Refused, the page comes again with the operation's words, and what still waits.
 
 Who confirms changes of a guide (an admin, an owner of a space) and has none waiting reads that none does (`ConfirmsGuides`); anyone else gets a 404, whether one waits or not, and so does everyone in sharing mode.
@@ -1154,6 +1156,7 @@ any other name is refused and nothing changes: a new group is made on Groups.
 Remove…'s dialog is opened by `js/admin.js` with what the row's `<details>` holds, and without JavaScript the `<details>` unfolds instead:
 their private pages, notes and tasks stay in `~/NAME/`, seen by no one, and someone added again under that name gets them back;
 they also get back (the dialog doesn't say it) the drafts the user left (of shared pages as well), what they watched, their kinds of mail and what news they had seen (`.zone/drafts/<name>/`, `.zone/watch/<name>.json`, `.zone/seen/<name>.json`): all of it stays until their home is deleted for good (What other places keep of a deleted space in `docs/spec/spaces.md`);
+not the changes of guides their assistants proposed (`.zone/guide-proposals/<name>/`), which go as the removal begins, and nor is the user removed where those can't be deleted (`BeginRemoval`; tried again, it ends what is left);
 the page after it says so again where that folder held something as they were removed (`?done=remove-kept`: once they are gone no store of theirs is listed);
 where the users' folders can't be listed, the dialog and that page (`remove-unread`) say that it couldn't be read whether anything stays, never as if nothing did, and the removal goes on;
 an open link of theirs goes too, and the share links they made and their assistants' connections end, before they are taken out, as with `zonewiki user remove` (`BeginRemoval`: where any can't be ended, they aren't removed); a hand edit of the file that leaves them out ends the connections (`EndGoneUsersGrants`), and an invite of theirs ended when they became a user (Making a link, below).

@@ -63,7 +63,7 @@ func TestARemovalEndsTheUsersShareLinks(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				ended, err := wk.BeginRemoval("bob")
+				ended, err := wk.BeginRemovalByCommand("bob")
 				if err == nil || !strings.Contains(err.Error(), "bob isn't removed") || !strings.Contains(err.Error(), c.says) || strings.Contains(err.Error(), wk.Store.Cfg.Data) {
 					t.Errorf("%v; want it refused, naming %s alone", err, c.says)
 				}
@@ -80,7 +80,7 @@ func TestARemovalEndsTheUsersShareLinks(t *testing.T) {
 					t.Errorf("refused, %q and %d connections are left", shares, connections)
 				}
 			}
-			if ended, err := wk.BeginRemoval("bob"); err != nil || strings.Contains(ended, "share links") != (c.ended == "") {
+			if ended, err := wk.BeginRemovalByCommand("bob"); err != nil || strings.Contains(ended, "share links") != (c.ended == "") {
 				t.Errorf("the removal: %q, %v", ended, err)
 			}
 			if shares, connections := left(); shares != "of-alice " || connections != 0 {

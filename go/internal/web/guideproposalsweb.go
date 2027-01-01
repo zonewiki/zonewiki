@@ -23,8 +23,8 @@ import (
 
 func (sv *Server) guideProposalsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /guide-proposals", sv.guideProposalsRoute)
-	mux.HandleFunc("POST /guide-proposals/confirm", sv.writesPages(sv.confirmGuideRoute))
-	mux.HandleFunc("POST /guide-proposals/dismiss", sv.writesPages(sv.dismissGuideRoute))
+	mux.HandleFunc("POST /guide-proposals/confirm", sv.confirmGuideRoute)
+	mux.HandleFunc("POST /guide-proposals/dismiss", sv.dismissGuideRoute)
 }
 
 // guideProposalsView: the page (guide_proposals.html).
@@ -44,7 +44,8 @@ type guideProposalRow struct {
 	New           bool   // there was no page: it makes one
 	By            string // who may confirm it, in words
 	Changes       []guideChangeRow
-	Already       bool   // the page reads so: nothing to show or to confirm
+	Older         int    // how many changes before those are no longer kept
+	Undrawn       bool   // the change isn't drawn, as Why says: the page reads so, or is too large
 	Why           string // why it can't be confirmed, "" where it can
 	Lines         []proposedLine
 }
@@ -77,7 +78,7 @@ func proposedLines(now, text string) []proposedLine {
 // guideProposalRowOf: w as rq's user is shown it: what its assistant said of
 // it without the names of places they don't see, as in the history.
 func (sv *Server) guideProposalRowOf(rq *shared.Req, w pages.WaitingGuide) guideProposalRow {
-	row := guideProposalRow{ID: w.ID, Page: w.Page, Who: w.Who, New: w.New, By: sv.wk.Access.GuideConfirmedBy(w.Page)}
+	row := guideProposalRow{ID: w.ID, Page: w.Page, Who: w.Who, New: w.New, Older: w.Older, By: sv.wk.Access.GuideConfirmedBy(w.Page)}
 	for _, c := range w.Changes {
 		c = sv.wk.Pages.GuideChangeTold(rq.User, w.Page, c)
 		row.Changes = append(row.Changes, guideChangeRow{
@@ -88,11 +89,11 @@ func (sv *Server) guideProposalRowOf(rq *shared.Req, w pages.WaitingGuide) guide
 		})
 	}
 	if rf, ok := refusal.RefusalOf(w.Refused); ok {
-		row.Why, row.Already = rf.Text(), rf.Kind == refusal.RefusedUnchanged
+		row.Why, row.Undrawn = rf.Text(), rf.Kind == refusal.RefusedUnchanged || rf.Kind == refusal.RefusedTooLarge
 	} else if w.Refused != nil {
 		row.Why = sv.withoutDataPath(w.Refused)
 	}
-	if !row.Already {
+	if !row.Undrawn {
 		row.Lines = proposedLines(w.Now, w.Text)
 	}
 	return row
@@ -145,43 +146,48 @@ func (sv *Server) showGuideProposals(w http.ResponseWriter, r *http.Request, sta
 
 // confirmGuideRoute: POST /guide-proposals/confirm: the proposal of the
 // form's id written to its guide.
-func (sv *Server) confirmGuideRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
-	if sharingOn(r) {
-		http.NotFound(w, r)
-		return
-	}
-	slug, already, err := sv.wk.Pages.ConfirmGuideOp(ph, userOf(r), r.PostFormValue("id"))
-	did := "confirmed"
-	if already {
-		did = "already"
-	}
-	sv.guideProposalAnswered(w, r, did, slug, err)
+func (sv *Server) confirmGuideRoute(w http.ResponseWriter, r *http.Request) {
+	sv.answerGuideProposal(w, r, func(ph shared.PagesHeld) (did, slug string, err error) {
+		slug, already, err := sv.wk.Pages.ConfirmGuideOp(ph, userOf(r), r.PostFormValue("id"))
+		if already {
+			return "already", slug, err
+		}
+		return "confirmed", slug, err
+	})
 }
 
 // dismissGuideRoute: POST /guide-proposals/dismiss: the proposal of the
 // form's id taken away, or, without one, the one of who for page that
 // can't be read.
-func (sv *Server) dismissGuideRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
+func (sv *Server) dismissGuideRoute(w http.ResponseWriter, r *http.Request) {
+	sv.answerGuideProposal(w, r, func(ph shared.PagesHeld) (did, slug string, err error) {
+		who, slug, id := r.PostFormValue("who"), r.PostFormValue("page"), r.PostFormValue("id")
+		if id != "" {
+			p, err := sv.wk.Pages.WaitingGuideByID(userOf(r), id)
+			if err != nil {
+				return "", "", err
+			}
+			who, slug = p.Who, p.Page
+		}
+		return "dismissed", slug, sv.wk.Pages.DismissGuideOp(ph, userOf(r), who, slug, id)
+	})
+}
+
+// answerGuideProposal: op, Confirm or Dismiss of a change of the guide slug,
+// under the page lock, the form read before it, and then the page again,
+// saying what it did, or what refused it, with what still waits: drawn with
+// the lock let go, as the changes may take seconds to draw.
+func (sv *Server) answerGuideProposal(w http.ResponseWriter, r *http.Request, op func(ph shared.PagesHeld) (did, slug string, err error)) {
 	if sharingOn(r) {
 		http.NotFound(w, r)
 		return
 	}
-	who, slug, id := r.PostFormValue("who"), r.PostFormValue("page"), r.PostFormValue("id")
-	if id != "" {
-		p, err := sv.wk.Pages.WaitingGuideByID(userOf(r), id)
-		if err != nil {
-			sv.guideProposalAnswered(w, r, "", "", err)
-			return
-		}
-		who, slug = p.Who, p.Page
+	if !formRead(w, r) {
+		return
 	}
-	sv.guideProposalAnswered(w, r, "dismissed", slug, sv.wk.Pages.DismissGuideOp(ph, userOf(r), who, slug, id))
-}
-
-// guideProposalAnswered: after Confirm or Dismiss of a change of the guide
-// slug: the page again, saying what it did, or what refused it, with what
-// still waits.
-func (sv *Server) guideProposalAnswered(w http.ResponseWriter, r *http.Request, did, slug string, err error) {
+	var did, slug string
+	var err error
+	sv.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { did, slug, err = op(ph) })
 	if rf, ok := refusal.RefusalOf(err); ok {
 		sv.showGuideProposals(w, r, refusalStatus(rf.Kind), &guideProposalsView{Error: rf.Text()})
 		return

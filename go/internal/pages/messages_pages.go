@@ -378,6 +378,8 @@ const (
 	msgGuideProposalNoText    message = "Nothing was proposed: %s holds bytes that are no text (UTF-8), before or after the change, so not all of it could be shown to who confirms it."
 	msgGuideProposalUnread    message = "Nothing was proposed: a change of %s proposed before couldn't be read. It has to be dismissed first, in the browser, by %s."
 	msgGuideProposalsFull     message = "Nothing was proposed: %d changes of guides already wait for this user, as many as may. Some have to be confirmed or dismissed first, in the browser."
+	msgGuideProposalOther     message = "Nothing was proposed: a change of %s waits, another guide than %s, whose name differs in upper and lower case alone: only one of the two can have a change that waits. That one has to be confirmed or dismissed first, in the browser, by %s."
+	msgGuideProposalPageLarge message = "Nothing was written: %s is over %s by now, too large to be compared with the change proposed to it. Dismiss the change."
 	msgGuideProposalGone      message = "Nothing was done: this proposal no longer waits. It was confirmed, dismissed, or replaced by a newer one."
 	msgGuideProposalThere     message = "%s already reads as this change proposes."
 	msgGuideProposalChanged   message = "Nothing was written: %s was changed since this change of it was proposed. Dismiss it, and have it proposed again."

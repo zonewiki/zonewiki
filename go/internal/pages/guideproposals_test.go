@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
@@ -205,7 +206,7 @@ func TestAGuideThatIsntThereIsProposed(t *testing.T) {
 // written and the proposal stays.
 func TestAGuidesProposalIsConfirmedOnlyAsItStands(t *testing.T) {
 	t.Parallel()
-	guide := "# Guide\n"
+	guide, grown := "# Guide\n", "# By hand\n"+strings.Repeat("x", guideProposalMost)
 	for name, c := range map[string]struct {
 		before func(pg *Pages)
 		who    access.Asker
@@ -216,6 +217,9 @@ func TestAGuidesProposalIsConfirmedOnlyAsItStands(t *testing.T) {
 		"the page changed": {func(pg *Pages) {
 			accesstest.ByHand(t, pg.Access, proposalGuide+".md", new("# By hand\n"))
 		}, access.AsUser("erin"), refusal.RefusedConflict, "# By hand\n", true},
+		"the page grown": {func(pg *Pages) {
+			accesstest.ByHand(t, pg.Access, proposalGuide+".md", new(grown))
+		}, access.AsUser("erin"), refusal.RefusedTooLarge, grown, true},
 		"the proposer lowered":  {func(pg *Pages) { pg.Settings().Users["dana"].Role = people.RoleEditor }, access.AsUser("erin"), refusal.RefusedConflict, guide, true},
 		"the proposer disabled": {func(pg *Pages) { pg.Settings().Users["dana"].Disabled = true }, access.AsUser("erin"), refusal.RefusedConflict, guide, true},
 		"the proposer gone":     {func(pg *Pages) { delete(pg.Settings().Users, "dana") }, access.AsUser("erin"), refusal.RefusedConflict, guide, true},
@@ -243,6 +247,34 @@ func TestAGuidesProposalIsConfirmedOnlyAsItStands(t *testing.T) {
 				t.Errorf("%s dismisses it: %v", name, err)
 			}
 			proposalsWaiting(t, pg, 1)
+		}
+	}
+}
+
+// A change of a folder's guide proposed for an owner whose account is gone
+// from the settings, though the space's list still names them, can't be
+// confirmed: in the main space, which everyone is in, as in a made one.
+func TestAGuidesProposalOfAnOwnerWithoutAnAccount(t *testing.T) {
+	t.Parallel()
+	for slug, c := range map[string][3]string{
+		"main/f/CLAUDE": {place.MainSpaceFile, "members = everyone, erin:owns, bob:owns\n", "# F\n"},
+		"dev/a/AGENTS":  {"dev", "members = erin:owns, bob:owns\n", carriedText},
+	} {
+		pg, _ := carriedPages(t)
+		accesstest.WriteSpace(t, pg.Access, c[0], c[1])
+		if _, _, err := propose(t, pg, access.Asker{Name: "bob", ByToken: true}, slug, "", "more\n", false); err != nil {
+			t.Fatal(err)
+		}
+		if w := proposalsWaiting(t, pg, 1)[0]; w.Refused != nil {
+			t.Errorf("%s, before: %v", slug, w.Refused)
+		}
+		delete(pg.Settings().Users, "bob")
+		w := proposalsWaiting(t, pg, 1)[0]
+		if _, err := confirmGuide(pg, access.AsUser("erin"), w.ID); w.Refused == nil || !refusedAs(err, refusal.RefusedConflict) {
+			t.Errorf("%s: shown as %v, confirmed: %v", slug, w.Refused, err)
+		}
+		if text, _, err := pg.GuideText(slug); err != nil || text != c[2] {
+			t.Errorf("%s reads %q, %v", slug, text, err)
 		}
 	}
 }
@@ -340,6 +372,9 @@ func TestAGuidesProposalThatCantBeReadIsNotNone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if fi, err := os.Stat(file); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("kept as %v, %v; want it its owner's alone", fi, err)
+	}
 	whole, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
@@ -426,6 +461,82 @@ func TestOnlySoManyGuidesProposalsWait(t *testing.T) {
 	}
 }
 
+// Of a user's proposals those count that somebody can answer: a closed
+// space's, shown to nobody and there again with the space, stop no other.
+func TestProposalsOfAClosedSpaceStopNoOther(t *testing.T) {
+	t.Parallel()
+	pg, alice := carriedPages(t)
+	pg.Settings().Users["alice"].Role = people.RoleAdmin
+	for i := range guideProposalsWaiting {
+		if _, _, err := propose(t, pg, alice, fmt.Sprintf("dev/n%d/AGENTS", i), "", "x\n", true); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	if _, _, err := propose(t, pg, alice, proposalGuide, "", "A\n", false); !refusedAs(err, refusal.RefusedConflict) {
+		t.Errorf("one more than may wait: %v", err)
+	}
+	accesstest.WriteSpace(t, pg.Access, "dev", "title = The devs\nmembers = alice:owns, bob:writes\nended = closed\n")
+	if _, _, err := propose(t, pg, alice, proposalGuide, "", "A\n", false); err != nil {
+		t.Errorf("with the space closed: %v", err)
+	}
+	if w, unread, err := pg.WaitingGuides(access.AsUser("alice")); err != nil || len(unread) != 0 || len(w) != 1 || w[0].Page != proposalGuide {
+		t.Errorf("waiting: %+v, %v, %v", w, unread, err)
+	}
+}
+
+// Two guides whose names differ in case alone have one place for a user's
+// proposal: the second is refused, by the first's name, and the first stays,
+// also where the second would propose nothing new.
+func TestAProposalIsntDroppedForAGuideOfTheNameInOtherCase(t *testing.T) {
+	t.Parallel()
+	pg, alice := carriedPages(t)
+	for _, rel := range []string{"dev/Sub/AGENTS.md", "dev/sub/AGENTS.md"} {
+		accesstest.ByHand(t, pg.Access, rel, new("# Sub\n"))
+	}
+	if _, _, err := propose(t, pg, alice, "dev/Sub/AGENTS", "", "A\n", false); err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{"B\n", ""} {
+		_, _, err := propose(t, pg, alice, "dev/sub/AGENTS", "", text, false)
+		if !refusedAs(err, refusal.RefusedConflict) || !strings.Contains(err.Error(), "a change of dev/Sub/AGENTS waits") {
+			t.Errorf("proposing %q for the other: %v", text, err)
+		}
+	}
+	waiting, _, err := pg.WaitingGuides(access.AsUser("alice"))
+	if err != nil || len(waiting) != 1 || waiting[0].Page != "dev/Sub/AGENTS" || waiting[0].Text != "# Sub\nA\n" {
+		t.Errorf("waiting: %+v, %v", waiting, err)
+	}
+}
+
+// A proposal keeps its latest changes and how many came before them, one of
+// a file without that number too.
+func TestAProposalKeepsItsLatestChanges(t *testing.T) {
+	t.Parallel()
+	pg, dana := proposalPages(t, "# Guide\n")
+	for i := range guideChangesKept {
+		if _, _, err := propose(t, pg, dana, proposalGuide, fmt.Sprint("say ", i), "A\n", false); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	p := proposalsWaiting(t, pg, 1)[0]
+	file, err := pg.guideProposalPath("dana", proposalGuide)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kept, err := os.ReadFile(file); err != nil || strings.Contains(string(kept), `"older"`) || p.Older != 0 || len(p.Changes) != guideChangesKept {
+		t.Errorf("as many as are kept: %d and %d older, %v", len(p.Changes), p.Older, err)
+	}
+	for range 2 {
+		p = proposed(t, pg, dana, "last", "B\n", false, EarlierKept)
+	}
+	if len(p.Changes) != guideChangesKept || p.Older != 2 || p.Changes[0].Summary != "say 2" || p.Changes[guideChangesKept-1].Summary != "last" {
+		t.Errorf("%d changes from %q and %d older", len(p.Changes), p.Changes[0].Summary, p.Older)
+	}
+	if p = proposed(t, pg, dana, "whole", "# New\n", true, EarlierReplaced); len(p.Changes) != 1 || p.Older != 0 {
+		t.Errorf("replaced whole: %d changes and %d older", len(p.Changes), p.Older)
+	}
+}
+
 // A proposal is dismissed by the id shown, never one that took its place,
 // and no name leads out of the proposals' folder; a deleted user's go with
 // them, and no other's.
@@ -463,10 +574,12 @@ func TestAGuidesProposalIsDismissedOrDropped(t *testing.T) {
 		}
 	}
 	pg.WithPagesLocked(func(ph shared.PagesHeld) {
-		if err := pg.DropUserProposals(ph, "dana"); err != nil {
-			t.Error(err)
+		for _, had := range []bool{true, false} { // again: none is left
+			if got, err := pg.DropUserProposals(ph, "dana"); err != nil || got != had {
+				t.Errorf("dropped: %v, %v; want %v", got, err, had)
+			}
 		}
-		if err := pg.DropUserProposals(ph, ".."); err == nil {
+		if _, err := pg.DropUserProposals(ph, ".."); err == nil {
 			t.Error("dropped the folder above")
 		}
 	})
