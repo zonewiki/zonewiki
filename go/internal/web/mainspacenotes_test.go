@@ -16,9 +16,9 @@ import (
 func TestUsersTabSaysWhatANewUserSeesWhereNobodyIsInMain(t *testing.T) {
 	t.Parallel()
 	const (
-		invite = "Nobody is in the main space. A user you invite sees only their own pages"
-		viewer = "so a new account sees nothing until"
-		editor = "so a new account sees only its own pages until"
+		invite = "Nobody is in the main space. A user you invite sees only their own pages and the spaces that take them in; a viewer, who has no pages of their own, only those spaces."
+		viewer = "so a new account sees only the spaces that take it in."
+		editor = "so a new account sees only its own pages and the spaces that take it in."
 		link   = `<a href="/spaces#main-space">Add the main space…</a>`
 	)
 	for _, c := range []struct {

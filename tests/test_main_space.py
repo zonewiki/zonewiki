@@ -513,14 +513,18 @@ def test_an_outsiders_list_rename_writes_only_their_places(client, wiki, monkeyp
 # ── A public wiki's visitor ──────────────────────────────────────────────────
 
 @pytest.mark.parametrize("public", ["view", "edit"])
-@pytest.mark.parametrize("members", [NARROWED, OFF, ""])
+@pytest.mark.parametrize("members", [NARROWED, OFF, "", "members =\n"])
 def test_a_visitor_reaches_only_the_sign_in_page(client, git_wiki_dir, monkeypatch, public, members):
     """Without everyone in the main space a visitor reaches nothing of a
     public wiki, to read or to edit, the wiki's guide neither: only the
-    sign-in page."""
+    sign-in page. Where nobody is in it the start says that, not that the
+    wiki is public."""
     monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": public})
-    wiki = make_wiki(git_wiki_dir, monkeypatch)
+    wiki = make_wiki(git_wiki_dir, monkeypatch, members or NARROWED)
     with_main(client, wiki, members)
+    log, nobody = client.live.log.read_text(), members == "members =\n"
+    assert ("this wiki is public: anyone reads" in log) is not nobody
+    assert (f"ZONE_PUBLIC={public} shows visitors nothing but the sign-in page" in log) is nobody
     before = main_files(wiki)
     for path in ("/page/main/index", "/page/main/plans", "/page/main/wiki-guide", "/pages", "/search?q=" + QUERY, "/_assets/photo.png",
                  "/history/main/plans", "/edit/main/plans", "/help"):

@@ -124,7 +124,7 @@
 <details class="settings-new"{{if .NewOpen}} open{{end}}>
   <summary class="btn btn-primary">Invite user</summary>
   {{- if .NewOpen}}<p class="users-error" role="alert">{{.Error}}</p>{{end}}
-  {{- if .NobodyInMain}}<p class="users-help" role="note">Nobody is in the main space. A user you invite sees only their own pages, and a viewer, who has none, sees nothing, until a space takes them in. {{template "add_main_space"}}</p>{{end}}
+  {{- if .NobodyInMain}}<p class="users-help" role="note">Nobody is in the main space. A user you invite sees only their own pages and the spaces that take them in; a viewer, who has no pages of their own, only those spaces. {{template "add_main_space"}}</p>{{end}}
   <form method="post" action="/admin/users/invite" id="new" class="users-invite">
     <input type="text" name="name" value="{{.NewName}}" placeholder="User name" required pattern="[a-z0-9]+(-[a-z0-9]+)*" title="Lowercase letters, digits and hyphens" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="User name">
     <select name="role" aria-label="Role">
@@ -157,7 +157,7 @@
 <p class="users-help users-signup">Anyone{{with .SignupDomains}} with an address at {{range $i, $d := .}}{{if $i}}, {{end}}{{$d}}{{end}}{{end}} can sign up at <a href="/signup">/signup</a>, as {{.SignupRole}}{{if .SignupApproval}}; you approve each account{{end}}.
   {{- template "help_tip" (dict "ID" "help-signup" "About" "Sign-up" "Text" "The settings signup-role, signup-domains and signup-approval change who can. To turn sign-up off, take ZONE_SIGNUP out of the deployment's .env.")}}</p>
 {{- if .NobodyInMain}}
-<p class="users-help" role="note">Nobody is in the main space, so a new account sees {{if eq .SignupRole "viewer"}}nothing{{else}}only its own pages{{end}} until a space takes it in. {{template "add_main_space"}}</p>
+<p class="users-help" role="note">Nobody is in the main space, so a new account sees only {{if ne .SignupRole "viewer"}}its own pages and {{end}}the spaces that take it in. {{template "add_main_space"}}</p>
 {{- end}}
 {{- end}}
 <datalist id="user-groups">{{range .Groups}}<option value="{{.}}">{{end}}</datalist>

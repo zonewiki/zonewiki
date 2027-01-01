@@ -15,9 +15,9 @@ import (
 func TestStartSaysWhatNobodyInMainMeansForNewcomers(t *testing.T) {
 	t.Parallel()
 	const (
-		viewer  = "a new account sees nothing until"
-		editor  = "a new account sees only its own pages until"
-		visitor = "ZONE_PUBLIC=view shows visitors nothing but the sign-in page"
+		viewer  = "a new account sees only the spaces that take it in."
+		editor  = "a new account sees only its own pages and the spaces that take it in."
+		visitor = "ZONE_PUBLIC=view shows visitors nothing but the sign-in page, as nobody is in the main space: only everyone on its member list shows them its pages."
 	)
 	for _, c := range []struct {
 		name, main   string // the main space's file, "none": there is none
@@ -36,14 +36,21 @@ func TestStartSaysWhatNobodyInMainMeansForNewcomers(t *testing.T) {
 		{"no file", "none", "", store.PublicView, true, nil},
 		{"an emptied file", "", "", store.PublicView, true, nil},
 		{"a file that can't be read", "nonsense = 1\n", "", store.PublicView, true, nil},
+		{"not named yet", "members =\n", "", store.PublicView, true, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			wk, _ := spacesConfig(t, "base-url = https://wiki.example.org\nsignup-role = "+c.role+"\n"+userSection("dana", "role = admin\n"))
+			wk := namingReloadWiki(t)
+			if c.name != "not named yet" {
+				wk, _ = spacesConfig(t, "base-url = https://wiki.example.org\nsignup-role = "+c.role+"\n"+userSection("dana", "role = admin\n"))
+			}
 			spacesWriteSpace(t, wk, "main", c.main)
 			if c.main == "none" {
 				mustDo(t, os.Remove(wk.StatePath(people.SpaceFilesDir, "main")))
 				wk.TakeSpacesNow()
+			}
+			if nobody := wk.Settings().NobodyInMain(); nobody != (c.main == "members =\n") {
+				t.Fatalf("nobody is in the main space: %v", nobody)
 			}
 			wk.Cfg.Signup, wk.Cfg.Mail.Host, wk.Cfg.Public = c.signup, "smtp.example.org", c.public
 			lines := strings.Join(wk.SpacesStartLines(), "\n")

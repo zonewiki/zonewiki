@@ -387,25 +387,26 @@ func (sps *Spaces) SpacesStartLines() []string {
 	return lines
 }
 
-// nobodyInMainLines: the start's lines on what the server's settings open to
-// people who then see nothing, as nobody is in the main space: sign-up and a
-// public wiki. None of a wiki not named yet, where neither is on.
+// nobodyInMainLines: the start's lines on what sign-up and a public wiki show
+// while nobody is in the main space. Another space may take in everyone, so a
+// new account isn't said to see nothing; a visitor is in no other space. None
+// of a wiki not named yet, where neither is on.
 func (sps *Spaces) nobodyInMainLines() []string {
 	s := sps.Settings()
 	if s.Users == nil || !s.NobodyInMain() {
 		return nil
 	}
-	const add = "An admin adds people to it on Spaces (or: zonewiki space members main +everyone:writes +admins:owns)"
+	const add = "on Spaces (or: zonewiki space members main +everyone:writes +admins:owns)"
 	var lines []string
 	if sps.SignupOn(s) {
-		sees := "nothing"
+		sees := "only the spaces that take it in"
 		if s.SignupRole == people.RoleEditor {
-			sees = "only its own pages"
+			sees = "only its own pages and the spaces that take it in"
 		}
-		lines = append(lines, fmt.Sprintf("sign-up is on, but nobody is in the main space: a new account sees %s until a space takes it in. %s", sees, add))
+		lines = append(lines, fmt.Sprintf("sign-up is on, but nobody is in the main space: a new account sees %s. An admin adds people to it %s", sees, add))
 	}
 	if sps.Cfg.Public != "" {
-		lines = append(lines, fmt.Sprintf("ZONE_PUBLIC=%s shows visitors nothing but the sign-in page, as nobody is in the main space. %s", sps.Cfg.Public, add))
+		lines = append(lines, fmt.Sprintf("ZONE_PUBLIC=%s shows visitors nothing but the sign-in page, as nobody is in the main space: only everyone on its member list shows them its pages. An admin adds it %s", sps.Cfg.Public, add))
 	}
 	return lines
 }

@@ -183,6 +183,7 @@ func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 	case sv.wk.Store.Cfg.Public != "" && s.Users == nil:
 		oplog.Logf("ZONE_PUBLIC=%s does nothing yet: a public wiki needs users, to tell its visitors from "+
 			"(zonewiki user add NAME). Until then the wiki shows nothing but its setup page.", sv.wk.Store.Cfg.Public)
+	case sv.wk.Store.Settings().NobodyInMain(): // no page is shown to visitors: SpacesStartLines says so
 	case sv.wk.Store.Cfg.Public == store.PublicView:
 		oplog.Logf("this wiki is public: anyone reads its shared pages without signing in (ZONE_PUBLIC=view)")
 	case sv.wk.Store.Cfg.Public == store.PublicEdit:
