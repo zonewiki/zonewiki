@@ -3752,10 +3752,15 @@ main > .sheet > h2.changes-day {
    goes on unseen past the edge. What doesn't show is marked by its code. */
 .diff-view.diff-whole span { white-space: pre-wrap; overflow-wrap: anywhere; }
 .unseen { font: 600 var(--text-xs) var(--mono); color: var(--error-text); background: var(--error-bg); border: 1px solid currentColor; border-radius: var(--radius-s); padding: 0 .2rem; }
-.guide-proposal { margin-bottom: 2.5rem; overflow-wrap: anywhere; }
-.guide-proposal-answer { display: flex; flex-wrap: wrap; gap: .75rem; }
+.guide-proposal { margin: 2rem 0 2.5rem; overflow-wrap: anywhere; }
+.guide-proposal > h2 { margin: 0 0 .5rem; }
+.guide-proposal > p { margin: .75rem 0; }
+.guide-proposal > ul { margin: .75rem 0; padding-left: 1.25rem; }
+.guide-proposal li + li { margin-top: .25rem; }
+.guide-proposal-answer { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
 .guide-waits { padding: .5rem .75rem; margin: 0 0 1rem; border-radius: var(--radius-m); background: var(--code-bg); font-size: var(--text-s); }
 @media print { .guide-waits { display: none; } }
+.guide-waits a, .space-guide a { color: var(--link); }
 
 /* An old version, or what one save changed (/revision, /diff): where it
    stands, its actions, and ← Older · Newer → to step through versions. */

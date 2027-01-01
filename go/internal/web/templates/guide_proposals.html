@@ -4,8 +4,8 @@
     through shown_parts: text, never markdown, what doesn't show marked. */ -}}
 {{define "guide_proposals.html/crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "guide_proposals.html/body"}}
-<div class="sheet guide-proposals">
-<header class="page-header"><h1>{{.Shell.Title}}</h1></header>
+<div class="sheet settings guide-proposals">
+<h1>{{.Shell.Title}}</h1>
 {{- with .Done}}
 <p class="users-done" role="status">{{.}} <a href="{{url "page" $.DonePage}}">Open {{$.DonePage}}</a></p>
 {{- end}}
