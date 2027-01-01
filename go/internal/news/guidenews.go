@@ -61,7 +61,8 @@ func (nw *News) guidesOf(user access.Asker) map[string]history.LastCommit {
 // guideNews: the guides with news for user (guidesOf), by slug, each with
 // its last commit: someone else's that isn't the one they last saw
 // (Unseen), and any where they never looked. unread: the lines for what isn't known of them
-// (guidesUnread); what was known before is told still meanwhile. None, and
+// (guidesUnread); what was known before is told still meanwhile; news nil
+// while no last commit is known. None, and
 // nothing unread, in sharing mode, for who is no user, and without git.
 // rq: nil for the morning's mail.
 func (nw *News) guideNews(user access.Asker, rq *shared.Req) (news map[string]history.LastCommit, unread []string) {
@@ -209,10 +210,14 @@ func (nw *News) GuideShown(rq *shared.Req) (rows []GuideRow, unread []string) {
 // Updates): slug → its Sha. One made since that row was shown stays news. What they had seen before is
 // kept for UnreadWatched. A change that isn't the page's reads nothing, nor
 // does any of a guide whose last change they saw; else the row's is what they
-// saw, so that a row shown long ago leaves more news, never less. An error, and nothing read, where the
+// saw, so that a row shown long ago leaves more news, never less. Sent twice,
+// the first counts. An error, and nothing read, where the
 // guide's history can't be read, or as ReadWatched's.
 func (nw *News) ReadGuides(rq *shared.Req, shown map[string]string) error {
-	news, _ := nw.guideNews(rq.Who(), rq)
+	news, unread := nw.guideNews(rq.Who(), rq)
+	if news == nil && len(unread) > 0 && len(shown) > 0 {
+		return changesNotKnown()
+	}
 	read := map[string]shared.SeenAt{}
 	for slug, sha := range shown {
 		c, ok := news[slug]
@@ -229,7 +234,9 @@ func (nw *News) ReadGuides(rq *shared.Req, shown map[string]string) error {
 	}
 	rq.WatchNews, rq.GuideNews = nil, nil
 	return nw.KeepWatches(rq.Who().Name, func(w *shared.Watched) bool {
-		maps.DeleteFunc(read, func(slug string, _ shared.SeenAt) bool { return w.Seen[slug].Sha == news[slug].Sha })
+		maps.DeleteFunc(read, func(slug string, at shared.SeenAt) bool {
+			return w.Seen[slug].Sha == news[slug].Sha || w.Seen[slug].Sha == at.Sha
+		})
 		if len(read) == 0 {
 			return false
 		}
@@ -305,16 +312,21 @@ func (nw *News) WikiGuideFor(rq *shared.Req) *WikiGuideNow {
 }
 
 // WikiGuideMayBe: the wiki's guide is there as the last commits in memory
-// say, or whether it is isn't known (no git, a history that can't be read):
-// for the user menu, drawn on every page, so no store is asked for it. A
-// guide put there or taken away by hand counts once that is committed.
+// say, or whether it is isn't known (a history that can't be read): for the
+// user menu, drawn on every page, so no store is asked for it. A guide put
+// there or taken away by hand counts once that is committed. Without git the
+// store is asked for that one page; where it can't say, the guide may be.
 func (nw *News) WikiGuideMayBe(rq *shared.Req) bool {
 	slug := access.WikiGuideSlug()
+	if !nw.Cfg.Caps.History {
+		there, err := nw.PageThere(rq, slug)
+		return there || err != nil
+	}
 	there := func() bool {
 		return len(nw.GuideCommits(func(s string) bool { return s == slug })) > 0
 	}
 	// The bell brought the last commits up to date for this page already.
-	return !nw.Cfg.Caps.History || there() || !nw.LastCommitsNow(rq) || there() ||
+	return there() || !nw.LastCommitsNow(rq) || there() ||
 		slices.ContainsFunc(nw.LastCommitsUnread(), func(folder string) bool { return shared.InFolder(slug, folder) })
 }
 
@@ -326,7 +338,7 @@ func (d digest) guidePart(b *strings.Builder, link func(path string)) {
 	if len(d.Guides) == 0 && len(d.guidesUnread) == 0 {
 		return
 	}
-	b.WriteString("\nGUIDES YOUR ASSISTANTS FOLLOW\n")
+	b.WriteString("\nGUIDES FOR YOU AND YOUR ASSISTANTS\n")
 	for _, line := range d.guidesUnread {
 		b.WriteString("\n  " + line + "\n")
 	}

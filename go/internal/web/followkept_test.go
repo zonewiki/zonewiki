@@ -200,7 +200,7 @@ func TestAMarkOnUpdatesNotKeptIsSaid(t *testing.T) {
 				{"/updates/unread", "mention=main/b"}, {"/updates/unread", "ask=garden/dan"},
 			} {
 				w := followKeptAsk(t, wk, "POST", c.target, "application/x-www-form-urlencoded", c.form)
-				if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "wasn't all kept") {
+				if w.Code != http.StatusInternalServerError || !strings.HasPrefix(w.Body.String(), "Not saved: what you marked wasn't all kept") /* js/pagewrite.js shows a 500 that begins so */ {
 					t.Errorf("%s %s: %d %s", c.target, c.form, w.Code, w.Body)
 				}
 			}

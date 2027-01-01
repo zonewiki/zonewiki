@@ -5,6 +5,7 @@ on a public wiki, a visitor. A guide that can't be read is
 go/internal/web/guidelinksweb_test.go's."""
 
 import re
+import shutil
 
 import pytest
 
@@ -80,6 +81,11 @@ def test_a_spaces_folder_leads_its_members_to_its_guide(client, wiki):
     body = page(client, "/folder/garden")
     assert all(f'<a href="/page/garden/{name}">{name}</a>' in body for name in ("AGENTS", "CLAUDE"))
     assert f'<a href="/page/{GUIDE}">how this wiki is kept</a>' in page(client, "/folder/main")
+    (wiki / f"~/{MEMBER}/home").mkdir(parents=True, exist_ok=True)
+    (wiki / f"~/{MEMBER}/home/AGENTS.md").write_text("# Mine\n")
+    sign_in(client, MEMBER)
+    body = page(client, f"/folder/~/{MEMBER}/home")
+    assert f'href="/page/~/{MEMBER}/home/AGENTS"' in body and SPACE not in body, "a private space's has no line"
     sign_in(client, ADMIN)
     assert "AGENTS" not in page(client, "/folder/garden", status=404)
 
@@ -140,10 +146,24 @@ def test_the_wiki_tab_edits_the_wikis_guide(client, wiki):
     assert "/guide-proposals" not in page(client, "/admin/wiki")
     client.delete_cookie("zone-sharing")
     (wiki / f"{GUIDE}.md").unlink()
-    assert f'href="/edit/{GUIDE}">Write one</a>' in page(client, "/admin/wiki")
+    write = f'href="/edit/{GUIDE}">Write one</a>'
+    assert write in page(client, "/admin/wiki")
+    (wiki / "main/AGENTS.md").write_text("# Agents\n")   # a guide of the wiki's too, but not the one the menu leads to
+    body = page(client, "/admin/wiki")
+    assert 'href="/edit/main/AGENTS">Edit AGENTS</a>' in body and write in body
+    (wiki / f"{GUIDE}.md").write_text("# Guide\n")
+    body = page(client, "/admin/wiki")
+    assert f'href="/edit/{GUIDE}">Edit wiki-guide</a>' in body and ">Edit AGENTS</a>" in body and "Write one" not in body
 
 
 def test_proposals_that_cant_be_listed_are_said(client, wiki):
+    """One that alone can't be read waits all the same."""
+    kept = wiki / f".zone/guide-proposals/{OWNER}/garden/agents.json"
+    kept.parent.mkdir(parents=True)
+    kept.write_text("{")
+    sign_in(client, OWNER)
+    assert WAITS in row(page(client, "/spaces"))
+    shutil.rmtree(wiki / ".zone/guide-proposals")
     (wiki / ".zone/guide-proposals").write_text("")
     sign_in(client, ADMIN)
     assert "Whether a proposed change of this guide waits couldn't be read" in page(client, "/admin/wiki")

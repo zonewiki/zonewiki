@@ -32,7 +32,8 @@ Open **Settings**, then the **Notifications** tab, and tick what you want under 
 - **Mentions**: someone mentions you (@name) on a page or in a task ([Mentioning someone](writing.md#mentioning-someone)), or wants you to see a page ([Telling someone about a page](writing.md#telling-someone-about-a-page)).
 - **Tasks**: a task is given to you, or someone comments on a task you have, gave or follow ([News about your tasks](tasks.md#news-about-your-tasks)).
 - **Each morning**: one mail with what is new on your tasks, the pages that mention you, the [pages you watch](history.md#watching-pages) that changed, and what is due today.
-  A morning with nothing new sends nothing.
+  It lists the [guides](wiki-guide.md#find-and-edit-a-guide) others changed too.
+  A morning with nothing new, or with a changed guide alone, sends nothing.
 
 All are off until you tick them.
 
@@ -627,7 +628,7 @@ An address from sign-up or `./run.sh user email` counts as confirmed.
 ### Who changes guides
 
 Only admins change the wiki's guide, and only a space's owners change its guides ([Who may change guides](wiki-guide.md#who-may-change-guides)).
-You edit the wiki's guide from **Admin › Wiki**, and a space you own has its guide under **Manage…** on **Spaces**.
+You edit the wiki's guide from **Admin › Wiki**, and the guide of a space you own, other than the main space, under **Manage…** on **Spaces**.
 What an assistant proposes for a guide waits until one of them [confirms it](wiki-guide.md#when-an-assistant-changes-a-guide).
 
 ### Commands for self-hosting admins

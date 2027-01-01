@@ -9,6 +9,7 @@ package news
 
 import (
 	"cmp"
+	"errors"
 	"maps"
 	"net/url"
 	"slices"
@@ -433,9 +434,13 @@ func (nw *News) LastCommitIs(slug, sha string) bool {
 // request's user (Mark read and Mark all read on Updates), of all of them
 // with none named (POST /watch/read), but no guide,
 // watched or not: ReadGuides reads those, by what was shown. What they had seen of each before is kept (MarkReadUndo),
-// for UnreadWatched. An error where it couldn't be written (KeepWatches),
-// or their watch file, so what is news to them, can't be read.
+// for UnreadWatched; sent twice, the first counts. An error where it couldn't be written (KeepWatches),
+// where their watch file, so what is news to them, can't be read, or while
+// who changed the pages last isn't known.
 func (nw *News) ReadWatched(rq *shared.Req, slugs ...string) error {
+	if nw.Cfg.Caps.History && !nw.LastCommitsNow(rq) {
+		return changesNotKnown()
+	}
 	news := nw.WatchNews(rq)
 	if len(slugs) > 0 {
 		only := map[string]history.LastCommit{}
@@ -449,6 +454,7 @@ func (nw *News) ReadWatched(rq *shared.Req, slugs ...string) error {
 	maps.DeleteFunc(news, func(slug string, _ history.LastCommit) bool { return nw.GuideTold(slug) })
 	rq.WatchNews, rq.GuideNews = nil, nil
 	return nw.KeepWatches(rq.Who().Name, func(w *shared.Watched) bool {
+		maps.DeleteFunc(news, func(slug string, c history.LastCommit) bool { return w.Seen[slug].Sha == c.Sha })
 		if len(news) == 0 {
 			return false
 		}
@@ -459,6 +465,12 @@ func (nw *News) ReadWatched(rq *shared.Req, slugs ...string) error {
 		}
 		return true
 	})
+}
+
+// changesNotKnown: why nothing is marked read while the pages' last commits
+// aren't known (LastCommitsNow): what is news isn't either.
+func changesNotKnown() error {
+	return pagefiles.NothingWritten("what changed isn't known yet", errors.New("try again in a moment"))
 }
 
 // UnreadWatched: the watched pages slugs, or guides, that the request's user marked

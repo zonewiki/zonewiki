@@ -776,9 +776,9 @@ A guide is for the people who write where it holds, and their assistants follow 
 
 | Where | Who | What |
 |---|---|---|
-| The user menu: **Wiki guide** | every signed-in user, in the main space or not; no visitor; in sharing mode as the lines beside it | leads to `main/wiki-guide`, where that page is there or that can't be told (no git, a history that can't be read). Asked with every page, so from the last commits in memory alone (`WikiGuideMayBe`): a guide put there or deleted by hand counts once that is committed |
+| The user menu: **Wiki guide** | every signed-in user, in the main space or not; no visitor; in sharing mode as the lines beside it | leads to `main/wiki-guide`, where that page is there or that can't be told. Asked with every page, so from the last commits in memory alone (`WikiGuideMayBe`): a guide put there or deleted by hand counts once that is committed. Without git the store is asked for that one page |
 | A space's own folder view: "Guide: how this space is kept" | who is in the space; not in sharing mode | its guide, or both by name where it has an `AGENTS.md` and a `CLAUDE.md`; nothing where there is none, in the folders below and in a private space (`spaceGuideOf`). `/folder/main` leads its members to the wiki's guides, "how this wiki is kept" |
-| The Admin page's **Wiki** tab: The wiki's guide | admins | **Edit** (one for each guide at the top of `main/`), or **Write one** (`main/wiki-guide`) where there is none, and that a change waits; who may not write it (`CanWrite`) gets its name alone (`wikiGuideKept`) |
+| The Admin page's **Wiki** tab: The wiki's guide | admins | **Edit** (one for each guide at the top of `main/`, with the page's name where there are several or the one isn't `wiki-guide`), **Write one** while `main/wiki-guide`, which the user menu leads to, isn't there, and that a change waits; who may not write it (`CanWrite`) gets its name alone (`wikiGuideKept`) |
 | **Manage…** on **Spaces** | who writes the space's guides, its owners; not in sharing mode | **Edit** or **Write one** (`AGENTS` in its folder), and that a change waits, of a guide in any of its folders (`spacesGuides`) |
 
 An admin who isn't an owner of the space finds nothing of its guide under its Manage…, not whether there is one; of an archived or a closed space nobody does, as nothing is written there.

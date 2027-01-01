@@ -18,12 +18,14 @@ Keep it short and to the point: an assistant reads it every time, and a very lon
 Like any page, it has a history, so you can see who changed it and restore an older version.
 
 Everyone who can sign in can read this page, also people who aren't in the main space.
+On a [public wiki](teams.md#a-public-wiki) whose main space is open to everyone, visitors who aren't signed in read it too.
 Don't put names or details in it that are meant for the main space alone.
 
 ### No guide yet
 
-Without a `wiki-guide` page, assistants are told to offer to start one.
-When you tell an assistant how you want something kept ("meeting notes go under `meetings/`, one page per meeting"), it offers to write that down on the guide.
+Without a `wiki-guide` page, an admin's assistant that may write is told to offer to start one.
+When you, as an admin, tell it how you want something kept ("meeting notes go under `meetings/`, one page per meeting"), it offers to propose that for the guide, and you [confirm it](#when-an-assistant-changes-a-guide).
+Anyone else's assistant is told that an admin can write the guide.
 That way the guide grows from what you actually decide.
 
 ## Find and edit a guide
@@ -34,7 +36,9 @@ That way the guide grows from what you actually decide.
 | A space's | the line **Guide: how this space is kept** on the space's folder page | **Edit** under **Manage…** on **Spaces** (the space's owners) |
 
 Where there is no guide yet, **Write one** stands in place of **Edit**.
-When someone else changes the wiki's guide or a guide of a space you are in, you are told on [Updates](navigation.md#updates) and in the morning's mail, without watching anything.
+If your wiki has only an `AGENTS` or `CLAUDE` page at the top of `main/`, **Admin › Wiki** has both: **Edit** with that page's name, and **Write one** for `wiki-guide`, the page that **Wiki guide** in the user menu opens.
+When someone else changes the wiki's guide or a guide of a space you are in, you are told on [Updates](navigation.md#updates), without watching anything.
+The morning's mail, if you [turned it on](teams.md#notifications), lists it too when it has other news.
 
 ## Folder guides
 

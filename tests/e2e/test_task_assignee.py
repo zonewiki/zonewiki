@@ -1833,9 +1833,18 @@ def test_changed_guides_are_rows_of_updates(alice, bob, monkeypatch, size):
     expect(folders.locator("li a[href^='/page/']")).to_have_count(2)
     expect(folders.locator("li").first).to_contain_text("changed by bob")
     assert alice.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    # Mark read takes the row's guides, Mark unread gives them back.
-    read = folders.locator(".updates-row-read")
-    read.click()
+    # Mark read takes the row's guides, Mark unread gives them back. A
+    # second press while the first is under way sends nothing.
+    read, asked = folders.locator(".updates-row-read"), []
+    def hold_first(route):
+        asked.append(route)
+        if len(asked) > 1:
+            route.fallback()
+    alice.route("**/updates/read", hold_first)
+    read.dblclick()
+    expect(read).to_have_attribute("aria-disabled", "true")
+    assert len(asked) == 1
+    asked[0].fallback()
     expect(read).to_have_text("Mark unread")
     expect(bell).to_have_text("1")
     read.click()

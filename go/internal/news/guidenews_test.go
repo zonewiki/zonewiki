@@ -12,6 +12,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -196,7 +197,12 @@ func TestTheGuidesNewsIsRead(t *testing.T) {
 	read("0000000")
 	want("a change that isn't its own marked", unseen)
 	read(first)
+	read(first) // the same press again: what was seen before it is kept
 	want("two changes after the one marked", guideRow{"main/wiki-guide", "carol and ann", 2, true})
+	if err := wk.UnreadWatched(rq, "main/wiki-guide"); err != nil {
+		t.Fatal(err)
+	}
+	want("marked twice, then unread", unseen)
 	read(second)
 	want("one change after the one marked", unseen)
 	last := guideSha(t, wk, rq)
@@ -389,12 +395,26 @@ func TestWhatCantBeReadOfTheGuideIsSaid(t *testing.T) {
 	alice := access.AsUser("alice")
 	t.Run("not known yet", func(t *testing.T) {
 		wk := guideNewsWiki(t)
+		sha := guideSha(t, wk, &shared.Req{User: alice})
 		watchUnreadRestart(wk)
 		ended, end := context.WithCancel(context.Background())
 		end()
 		rq := &shared.Req{User: alice, Ctx: ended}
 		if rows, unread := wk.GuideShown(rq); len(rows) != 0 || !slices.Equal(unread, []string{guidesUnreadSaid}) {
 			t.Errorf("rows %+v, the lines %q", rows, unread)
+		}
+		if !wk.WikiGuideMayBe(rq) {
+			t.Error("the user menu leaves the guide out")
+		}
+		for what, err := range map[string]error{
+			"a guide": wk.ReadGuides(rq, map[string]string{"main/wiki-guide": sha}), "a watched page": wk.ReadWatched(rq, "main/a"),
+		} {
+			if !pagefiles.NothingChanged(err) {
+				t.Errorf("Mark read of %s: %v", what, err)
+			}
+		}
+		if err := wk.ReadGuides(rq, nil); err != nil {
+			t.Errorf("no guide marked read: %v", err)
 		}
 		wk.Settings().Users["oscar"].Disabled = true
 		if rows, unread := wk.GuideShown(&shared.Req{User: access.AsUser("oscar"), Ctx: ended}); rows != nil || unread != nil {
@@ -428,6 +448,12 @@ func TestWhatCantBeReadOfTheGuideIsSaid(t *testing.T) {
 				if rows, unread := wk.GuideShown(&shared.Req{User: access.AsUser(name)}); len(rows) != known || !slices.Equal(unread, want) {
 					t.Errorf("%s, %s: rows %+v, the lines %q", when, name, rows, unread)
 				}
+			}
+			if g := wk.WikiGuideFor(&shared.Req{User: alice}); g == nil || !g.At.IsZero() || g.By != "" {
+				t.Errorf("%s, Connect an assistant: %+v, want the guide without a date", when, g)
+			}
+			if !wk.WikiGuideMayBe(&shared.Req{User: alice}) {
+				t.Errorf("%s: the user menu leaves the guide out", when)
 			}
 			if when == "later" {
 				if err := wk.ReadGuides(&shared.Req{User: alice}, map[string]string{"main/wiki-guide": "0000000"}); err == nil {
@@ -487,7 +513,7 @@ func TestTheMorningsMailHasTheGuide(t *testing.T) {
 			continue
 		}
 		rows, _ := wk.GuideShown(&shared.Req{User: access.AsUser(c.name)})
-		want := "\nGUIDES YOUR ASSISTANTS FOLLOW\n\n  The wiki's guide changed\n  main/wiki-guide, " + c.by + "on " + rows[0].Pages[0].At.Format("Jan 2, 15:04") + c.end
+		want := "\nGUIDES FOR YOU AND YOUR ASSISTANTS\n\n  The wiki's guide changed\n  main/wiki-guide, " + c.by + "on " + rows[0].Pages[0].At.Format("Jan 2, 15:04") + c.end
 		if !strings.Contains(body, want) || c.by == "" && strings.Contains(body, "carol") {
 			t.Errorf("%s: no %q in:\n%s", c.name, want, body)
 		}
@@ -700,6 +726,9 @@ func TestTheWikisGuideIsNamedWithItsLastChange(t *testing.T) {
 	want("no one", shared.Req{User: access.Asker{Name: store.Visitor}}, "none")
 	wk.Cfg.Caps.History = false
 	want("without a history", alice, undated)
+	if !wk.WikiGuideMayBe(&alice) {
+		t.Error("without a history the user menu leaves the guide out")
+	}
 	wk.Cfg.Caps.History = true
 	if _, err := wk.Store.Land(store.Landing{User: "carol", Message: commitwords.Subject("Delete"), Writes: []storage.Write{{Rel: "main/wiki-guide.md"}}}); err != nil {
 		t.Fatal(err)
@@ -710,8 +739,13 @@ func TestTheWikisGuideIsNamedWithItsLastChange(t *testing.T) {
 		t.Error("deleted, the user menu leads to the guide still")
 	}
 	wk.Cfg.Caps.History = false
-	if !wk.WikiGuideMayBe(&alice) {
-		t.Error("without a history the user menu leaves the guide out")
+	if wk.WikiGuideMayBe(&alice) {
+		t.Error("deleted, without a history the user menu leads to the guide")
+	}
+	ended, end := context.WithCancel(context.Background())
+	end()
+	if !wk.WikiGuideMayBe(&shared.Req{User: access.AsUser("alice"), Ctx: ended}) {
+		t.Error("without a history, and no answer, the user menu leaves the guide out")
 	}
 }
 

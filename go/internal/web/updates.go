@@ -148,8 +148,8 @@ func guidesNamed(values []string) map[string]string {
 func updatesMarked(w http.ResponseWriter, r *http.Request, kept []error) {
 	if err := errors.Join(kept...); err != nil {
 		oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
-		http.Error(w, "What you marked wasn't all kept: the file this wiki keeps it in couldn't be read, or couldn't be saved. "+
-			"Tell whoever runs this wiki: its log says why.", http.StatusInternalServerError)
+		http.Error(w, "Not saved: what you marked wasn't all kept, as what that needs couldn't be read, or couldn't be saved. "+
+			"Try again in a moment; if it stays so, tell whoever runs this wiki: its log says why.", http.StatusInternalServerError)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

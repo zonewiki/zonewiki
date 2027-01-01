@@ -9,6 +9,7 @@ package web
 
 import (
 	"path"
+	"slices"
 	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
@@ -29,12 +30,14 @@ type guidePageLink struct {
 // guidesKept: the guides at the top of a folder, for who writes them
 // (guides_kept): each to edit, or where there is none Write, the page to
 // make. Unread: which there are can't be told, never shown as none. MayWrite:
-// they may be changed by who is shown them; else they are only named.
+// they may be changed by who is shown them; else they are only named. Named:
+// Edit says which page it opens, also where there is one alone.
 type guidesKept struct {
 	Pages    []guidePageLink
 	Write    string
 	Unread   bool
 	MayWrite bool
+	Named    bool
 	Waits    guideWaitsView
 }
 
@@ -91,12 +94,17 @@ func (sv *Server) guidesWaiting(rq *shared.Req) func(place.Place) guideWaitsView
 }
 
 // wikiGuideKept: the wiki's guide on the Admin page's Wiki tab, and that a
-// change of it waits (not in sharing mode, as guideWaits).
+// change of it waits (not in sharing mode, as guideWaits). While the page
+// wiki-guide isn't there, which the user menu leads to, it is offered to
+// write, and an AGENTS or a CLAUDE there is named.
 func (sv *Server) wikiGuideKept(rq *shared.Req) guidesKept {
 	guide := access.WikiGuideSlug()
 	g := sv.guidesAt(place.MainFolder(), guide)
 	if g.MayWrite = sv.wk.Access.CanWrite(rq.User, guide); g.MayWrite && !rq.Sharing {
 		g.Waits = sv.guidesWaiting(rq)(sv.wk.Access.PlaceOf(guide))
+	}
+	if g.MayWrite && !g.Unread && !slices.ContainsFunc(g.Pages, func(p guidePageLink) bool { return p.Slug == guide }) {
+		g.Named, g.Write = true, guide
 	}
 	return g
 }

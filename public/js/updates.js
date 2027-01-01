@@ -105,9 +105,11 @@ if (page && button && rowsEl) {
   rowsEl.addEventListener('click', async e => {
     const btn = e.target.closest('.updates-row-read');
     const row = btn?.closest('.updates-row');
-    if (!row || busy) return;
+    if (!row || busy || btn.getAttribute('aria-disabled')) return;
     const read = !row.classList.contains('updates-read');
+    btn.setAttribute('aria-disabled', 'true');   // one press, one answer; disabled, it would lose the focus
     const ok = await send(read ? '/updates/read' : '/updates/unread', { [row.dataset.kind]: sent(row) });
+    btn.removeAttribute('aria-disabled');
     if (!ok) return;
     setRead(row, read);
     undo = null;

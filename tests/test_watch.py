@@ -14,6 +14,7 @@ from tests import said as say
 from tests import layout, settings
 from tests.conftest import HOST, move_yes
 from tests.test_git import commit_messages, save
+from tests.test_guide_proposals import git
 from tests.test_task_notify import alice, login, smtp  # noqa: F401  (fixtures)
 
 
@@ -457,7 +458,7 @@ def guide_rows(client):
         r'<li class="updates-row updates-guide-row" data-kind="guide" data-slug="([^"]*)"(.*?)>Mark read</button>', html, re.S)}
 
 
-def test_a_changed_guide_is_told_to_everyone_and_marked_read(guided):
+def test_a_changed_guide_is_told_to_everyone_and_marked_read(guided, wiki_dir):
     """A guide someone else changed is on Updates without a watch, a row a
     space, and counts as one on the bell, not as a watched page; Mark read
     reads up to the change shown, Mark unread takes it back. A name or a
@@ -493,6 +494,15 @@ def test_a_changed_guide_is_told_to_everyone_and_marked_read(guided):
     # Opened, it is read.
     alice.get("/page/main/wiki-guide", headers=HOST)
     assert list(guide_rows(alice)) == ["main"] and bell(alice) == 1
+    # A row sends its guides past those it lists too.
+    for n in range(31):
+        (wiki_dir / f"main/f{n:02}").mkdir()
+        (wiki_dir / f"main/f{n:02}/AGENTS.md").write_text("# Guide\n")
+    git(wiki_dir, "add", "-A")
+    git(wiki_dir, "commit", "-qm", "Write many guides")
+    assert "And 3 more<" in alice.get("/updates", headers=HOST).get_data(as_text=True)
+    many = guide_rows(alice)["main"]
+    assert len(many) == 33 and post("/updates/read", *many) == 204 and guide_rows(alice) == {} and bell(alice) == 0
 
 
 def test_changes_mark_all_read_leaves_a_watched_guide(guided):
