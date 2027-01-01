@@ -151,7 +151,7 @@ func TestShareTextTitleTldrSources(t *testing.T) {
 	}
 	// Frontmatter that noshare is read from is none of the text, whatever is
 	// before it; without one the text is as it was.
-	for _, before := range []string{"", "\ufeff", "\n\n", "\n \t\ufeff\n"} {
+	for _, before := range []string{"", "\ufeff", "\n\n", "\n \t\ufeff\n", "\u200b\n\f\u00a0\n"} {
 		if got := v.shareText(before+"---\ntags: [acme]\ntldr: short\n---\n# Plan\n", "dev/plans/road-map"); got.Text != "# Plan\n" || got.Title != "Plan" || got.Tldr != "short" {
 			t.Errorf("frontmatter after %q: %+v", before, got)
 		}

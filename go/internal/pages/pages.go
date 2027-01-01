@@ -230,11 +230,11 @@ func noshareTagged(tags map[string]bool, text string) bool {
 }
 
 // strangersFrontmatter: mdtext.ParseFrontmatter for what strangers may read,
-// where one after a byte order mark or empty lines counts too: a file made
-// elsewhere may start with them, and is all text to its members, but its
-// writer meant the tags. Without one the text is as it was.
+// where one after a byte order mark or empty lines counts too, lines of
+// characters nobody sees as well: a file made elsewhere may start with them,
+// and is all text to its members, but its writer meant the tags. Without one the text is as it was.
 func strangersFrontmatter(text string) (mdtext.Frontmatter, string) {
-	from := strings.TrimLeft(text, "\ufeff \t\n")
+	from := strings.TrimLeftFunc(text, func(r rune) bool { return unicode.IsSpace(r) || unicode.Is(unicode.Cf, r) })
 	meta, body := mdtext.ParseFrontmatter(from)
 	if len(body) == len(from) {
 		return meta, text
