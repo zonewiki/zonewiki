@@ -271,11 +271,11 @@ The wiki's guide is not part of it (Guides in a space, below).
 ### A wiki for one person
 
 Whoever sets up a new wiki says who it is for: "Just me" leaves nobody in the main space, "Me and others" puts everyone in it (Who a new wiki is for, in `docs/spec/users.md`).
-An admin adds the main space later, on Spaces with **Add the main space…** or with `zonewiki space members main +everyone:writes +admins:owns`; once added, it can't be taken away again, only narrowed.
-Zonewiki never adds it by itself, and a wiki that is there already changes nothing.
+An admin adds the main space later, on Spaces with **Add the main space…** or with `zonewiki space members main +everyone:writes +admins:owns`; once added, it can't be taken away again, only narrowed, as a list with an owner keeps one.
+Zonewiki never adds it by itself, and an existing wiki stays as it is.
 
 Nobody in it is a list, `members =`, not a missing one: `main/` and its repository are there, with the home page and the wiki's guide.
-The state has one question, `NobodyInMain`, and is never told as a choice, as an import or the last entry taken out leaves the same.
+The state has one question, `NobodyInMain`, and is never told as a choice, as other ways lead there too: an import that found the list lost, the last user it names removed, or the host's command on a list without an owner.
 What comes of it:
 
 | Where | While nobody is in the main space |
@@ -284,7 +284,8 @@ What comes of it:
 | Sidebar, search, lists, Changes, Deleted Pages, **New page** | Without the main space, as for anyone outside it (above) |
 | A task in no list | The user's own Inbox, as ever |
 | A new task list, an import, an upload for no page | The main space isn't offered, an import asks for a space, and such an upload is refused |
-| An assistant | Is told that the wiki has no shared main space yet, and who adds it (`GroupsNote`, `docs/spec/mcp.md`); a page or list it names in `main/` is refused, but for the wiki's guide |
+| A new user | Sees only their own pages and the spaces that take them in (another space's list may have `everyone`); a viewer only those spaces |
+| An assistant | Is told that the wiki has no shared main space yet, and who adds it, unless its connection wasn't given the main space (`GroupsNote`, `docs/spec/mcp.md`); a page or list it names in `main/` is refused, but for the wiki's guide |
 | Export and import | The list goes along as it is, and the import says so (`docs/spec/deployment.md`) |
 | Other spaces | Made, shared and used as ever: a wiki can share without its main space |
 

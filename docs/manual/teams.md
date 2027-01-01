@@ -288,7 +288,7 @@ The full rules: [A space deleted for good](../spec/spaces.md#a-space-deleted-for
 ### The main space
 
 Everything in `main/` is the **main space**, called Wiki unless its owners give it another title.
-At first everyone is in it and the admins own it, so every user reads the shared pages.
+At first everyone is in it and the admins own it, so every user reads the shared pages, unless the wiki was set up with **Just me** ([Adding the main space](#adding-the-main-space)).
 Its owners change its member list with **Manage…** on **Settings › Spaces**, like any space's.
 
 Taking `everyone` out narrows it, and Zonewiki asks first, naming who loses it.
@@ -302,7 +302,7 @@ In a wiki set up with **Just me**, nobody is in the main space, so it isn't show
 An admin adds it when there is something to share:
 
 1. Open **Settings › Spaces** and click **Add the main space…** at the top.
-2. Choose who is in it first: **Everyone who uses this wiki**, or **Only people I choose**, which starts with you alone.
+2. Choose who is in it first: **Everyone who uses this wiki**, or **Only people I choose**, which starts with you alone: you then add the others under **Manage…**.
 3. Click **Add it…**.
    Zonewiki asks first, saying who will see the main space and how many pages are in it.
 
@@ -555,7 +555,8 @@ Open links are listed under **Open links**, with **Revoke** to take one back.
 A new link for the same name replaces the old one.
 A link stops working for good when the admin who made it is disabled, removed or no longer an admin.
 
-While nobody is in the main space, a new user sees only their own pages, and a viewer sees nothing, until you put them in a space or [add the main space](#adding-the-main-space).
+While nobody is in the main space, a new user sees only their own pages and the spaces that take them in, and a viewer only those spaces.
+To share with them, put them in a space or [add the main space](#adding-the-main-space).
 The Users tab says so.
 
 ### Sign-up

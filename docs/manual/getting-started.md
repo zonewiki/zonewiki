@@ -33,7 +33,8 @@ A new wiki's home page is empty, and while it is, it shows a **Getting started**
 The box is never part of the page, and it goes as soon as the home page has anything on it.
 
 In a wiki just for you the box is on your private home page.
-It offers the import, the example pages and the manual, all for your private pages, and below them **Add the main space…** and **invite people**.
+It offers the import, the example pages and the manual, and below them **Add the main space…** and **invite people**.
+What you import there, and the example pages, go into your private pages.
 
 **Add example pages** makes a short tour in the folder `tour` beside the home page, linked from it, to try things out on.
 To remove it, **Undo** the change "Add the example pages" in **Changes** ([Undoing a change](history.md#undoing-a-change)).
