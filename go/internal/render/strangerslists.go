@@ -86,6 +86,7 @@ var (
 
 	cssCommentRE  = regexp.MustCompile(`(?s)/\*.*?(?:\*/|$)`)
 	cssURLRE      = regexp.MustCompile(`(?i)url\([ \t\r\n\f]*(?:"([^"\n]*)"|'([^'\n]*)'|([^"'()\s]*))[ \t\r\n\f]*\)`)
+	cssPartRE     = regexp.MustCompile(`^#[\pL\pN_:.-]+$`) // a part of the page, by its id
 	cssRuleRE     = regexp.MustCompile(`@([A-Za-z0-9_-]*)`)
 	cssFunctionRE = regexp.MustCompile(`([A-Za-z0-9_-]+)\(`)
 )
@@ -124,7 +125,9 @@ func (w *strangerWalk) css(style string) (string, bool) {
 }
 
 // cssURL: the url() that cssURLRE matched at m in style, as strangers get
-// it.
+// it. One that starts within a string ('url("#') is none to a browser, and
+// its target is then whatever follows, up to the next quote: rules that css
+// hasn't asked about. So only what can't end a string is kept.
 func (w *strangerWalk) cssURL(style string, m []int) string {
 	target := ""
 	for g := 2; g < len(m); g += 2 {
@@ -135,11 +138,14 @@ func (w *strangerWalk) cssURL(style string, m []int) string {
 	if strings.ContainsAny(target, `\<`) {
 		return "none"
 	}
-	if strings.HasPrefix(target, "#") && w.Words(target) == target {
-		return `url("` + target + `")`
+	if strings.HasPrefix(target, "#") {
+		if cssPartRE.MatchString(target) && w.Words(target) == target {
+			return `url("` + target + `")`
+		}
+		return "none"
 	}
 	addr, ok := w.Load(target)
-	if !ok || strings.ContainsAny(addr, "\"\\\n<") {
+	if !ok || strings.ContainsAny(addr, "\"'\\\n<") {
 		return "none"
 	}
 	return `url("` + addr + `")`
