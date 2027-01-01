@@ -235,7 +235,9 @@ func noshareTagged(tags map[string]bool, text string) bool {
 // and is all text to its members, but its writer meant the tags. Without one
 // the text is as it was.
 func strangersFrontmatter(text string) (mdtext.Frontmatter, string) {
-	from := strings.TrimLeftFunc(text, func(r rune) bool { return unicode.IsSpace(r) || unicode.Is(unicode.Cf, r) })
+	from := strings.TrimLeftFunc(text, func(r rune) bool { // unseen as people.NoshareTag has it
+		return unicode.IsSpace(r) || unicode.In(r, unicode.Cc, unicode.Cf, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
+	})
 	meta, body := mdtext.ParseFrontmatter(from)
 	if len(body) == len(from) {
 		return meta, text
