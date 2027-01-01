@@ -121,10 +121,10 @@ func (pg *Pages) LeftEditing(rq *shared.Req, slug string) {
 
 // editingNow: who else than rq's user has slug's editor open, seen within
 // editingFor of now, by name, without their lines. Told only a signed-in
-// user who sees the page, never a visitor; nil where nothing is told.
+// user who sees the page and reads its past (toldWriters), never a visitor; nil where nothing is told.
 func (pg *Pages) editingNow(rq *shared.Req, slug string, now time.Time) []EditingUser {
 	user, ok := editingAsker(rq)
-	if !ok || !pg.CanSee(user, slug) {
+	if !ok || !pg.toldWriters(user, slug) {
 		return nil
 	}
 	return pg.editing.others(user.Name, slug, now, nil)
@@ -138,7 +138,7 @@ func (pg *Pages) editingNow(rq *shared.Req, slug string, now time.Time) []Editin
 // fails or the section isn't there once, no lines, never the page's.
 func (pg *Pages) EditingAt(rq *shared.Req, slug, page, h string, inSection bool, now time.Time) []EditingUser {
 	user, ok := editingAsker(rq)
-	if !ok || !pg.CanSee(user, slug) {
+	if !ok || !pg.toldWriters(user, slug) {
 		return nil
 	}
 	if !pg.CanWrite(user, slug) {

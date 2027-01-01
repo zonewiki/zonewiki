@@ -317,7 +317,8 @@ func (pg *Pages) MayCommit(user access.Asker, rel string) bool {
 // the draft's writers, the last writer last (storage.Unversioned.Writers;
 // store.Visitor for a public wiki's visitor). None where nothing is told:
 // to who doesn't see the page, no one signed in (no request or no
-// user) or a visitor,
+// user) or a visitor; to who doesn't read its past (toldWriters: the wiki's
+// guide, outside the main space) their own name alone, where they are one;
 // where no writer is noted (a hand edit; on git a draft from before a
 // restart) and where the store can't say (no name rather than a guess).
 // Whether the draft is ticks alone is the caller's (DraftOnlyTicks, kept
@@ -334,7 +335,17 @@ func (pg *Pages) DraftWriters(rq *shared.Req, slug string) []string {
 	if err != nil {
 		return nil
 	}
+	if !pg.toldWriters(user, slug) {
+		return slices.DeleteFunc(slices.Clone(d.Writers), func(name string) bool { return name != user.Name })
+	}
 	return d.Writers
+}
+
+// toldWriters: user is told who else writes the page slug, its draft's
+// writers and who has its editor open: who sees it and reads its past
+// (FindsPast), which would name them once the text is a version.
+func (pg *Pages) toldWriters(user access.Asker, slug string) bool {
+	return pg.CanSee(user, slug) && pg.FindsPast(pg.PlaceOf(slug), user)
 }
 
 // DraftOnlyTicks: the page at rel differs from its newest version by

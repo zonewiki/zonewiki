@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -216,26 +217,124 @@ func TestTheGuidesNewsIsRead(t *testing.T) {
 	want("opened")
 }
 
-// A row marked read after a newer change was seen elsewhere takes that look
-// back to nothing older.
+// A row marked read after the last change was seen elsewhere takes that
+// look back to nothing older; with a change since, what is newer than the
+// row is news again, never less.
 func TestAnOlderGuideRowTakesNoLookBack(t *testing.T) {
-	newsOnDiskOnly(t, "commits dated by git's own clock")
 	t.Parallel()
 	wk := guideNewsWiki(t)
 	rq := &shared.Req{User: access.AsUser("alice")}
 	shown := guideSha(t, wk, rq)
-	later := shared.SeenAt{At: time.Now().Unix() + 60, Sha: strings.Repeat("a", 40)}
-	wk.ChangeWatches("alice", func(w *shared.Watched) bool { w.Seen["main/wiki-guide"] = later; return true })
-	wk.LastCommits.Lock()
-	c := wk.LastCommits.Pages["main/wiki-guide.md"]
-	c.At, c.Sha = later.At+60, strings.Repeat("b", 40)
-	wk.LastCommits.Pages["main/wiki-guide.md"] = c
-	wk.LastCommits.Unlock()
-	if err := wk.ReadGuides(rq, map[string]string{"main/wiki-guide": shown}); err != nil {
+	change := func(text string) {
+		newsCommitText(t, wk, "carol", "main/wiki-guide.md", "# Guide\n\n"+text+"\n", "Update")
+	}
+	read := func() {
+		t.Helper()
+		if err := wk.ReadGuides(rq, map[string]string{"main/wiki-guide": shown}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	change("three")
+	wk.LookedAt(rq, "main/wiki-guide")
+	if read(); len(guideTold(t, wk, rq)) != 0 {
+		t.Error("the last change, seen, is news again")
+	}
+	change("four")
+	if read(); !slices.Equal(guideTold(t, wk, rq), []guideRow{{"main/wiki-guide", "carol", 2, true}}) {
+		t.Errorf("after one more: %+v, want both after the row's", guideTold(t, wk, rq))
+	}
+}
+
+// guideByHand: text committed at rel with git alone, by mallory, dated at.
+func guideByHand(t *testing.T, wk *newsWiki, rel, text string, at time.Time) {
+	t.Helper()
+	page := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+	if err := os.WriteFile(page, []byte(text), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if got := wk.WatchesOf("alice").Seen["main/wiki-guide"]; got != later {
-		t.Errorf("seen %+v, want %+v", got, later)
+	day := at.UTC().Format(time.RFC3339)
+	for _, args := range [][]string{{"add", filepath.Base(page)}, {"commit", "-q", "-m", "by hand"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = filepath.Dir(page)
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=mallory", "GIT_AUTHOR_EMAIL=m@x", "GIT_COMMITTER_NAME=mallory", "GIT_COMMITTER_EMAIL=m@x", "GIT_AUTHOR_DATE="+day, "GIT_COMMITTER_DATE="+day)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+}
+
+// A change of a guide is news whatever its commit's date: one made by hand
+// and dated before the one seen, and one after a commit of a clock that was
+// ahead. All since the one seen is told; where that is in the history no
+// more, the changes the history has, with the last one's diff.
+func TestAGuidesChangeIsNewsWhateverItsDate(t *testing.T) {
+	newsOnDiskOnly(t, "commits made by git alone")
+	t.Parallel()
+	for _, c := range []struct {
+		name  string
+		after func(t *testing.T, wk *newsWiki, look func())
+		by    string
+		n     int
+		since bool
+	}{
+		{"dated before", func(t *testing.T, wk *newsWiki, look func()) {
+			look()
+			guideByHand(t, wk, "main/wiki-guide.md", "# Guide\n\nhand\n", time.Now().Add(-time.Hour))
+		}, "mallory", 1, false},
+		{"dated before, and one more", func(t *testing.T, wk *newsWiki, look func()) {
+			look()
+			guideByHand(t, wk, "main/wiki-guide.md", "# Guide\n\nhand\n", time.Now().Add(-time.Hour))
+			newsCommitText(t, wk, "carol", "main/wiki-guide.md", "# Guide\n\nnext\n", "Update")
+		}, "carol and mallory", 2, true},
+		{"after a clock ahead", func(t *testing.T, wk *newsWiki, look func()) {
+			guideByHand(t, wk, "main/wiki-guide.md", "# Guide\n\nhand\n", time.Now().Add(24*time.Hour))
+			look()
+			newsCommitText(t, wk, "carol", "main/wiki-guide.md", "# Guide\n\nnext\n", "Update")
+		}, "carol", 1, false},
+		{"the one seen is gone", func(t *testing.T, wk *newsWiki, look func()) {
+			wk.ChangeWatches("alice", func(w *shared.Watched) bool {
+				w.Seen["main/wiki-guide"] = shared.SeenAt{At: time.Now().Unix() + 60, Sha: strings.Repeat("f", 40)}
+				return true
+			})
+		}, "carol", 2, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			wk := guideNewsWiki(t)
+			rq := &shared.Req{User: access.AsUser("alice")}
+			c.after(t, wk, func() { wk.LookedAt(rq, "main/wiki-guide") })
+			rows, _ := wk.GuideShown(rq)
+			if len(rows) != 1 || wk.GuideCount(rq) != 1 {
+				t.Fatalf("rows %+v", rows)
+			}
+			if r := rows[0].Pages[0]; r.By != c.by || r.Changes != c.n || strings.Contains(r.DiffHref, "?since=") != c.since {
+				t.Errorf("by %q, %d changes, %s", r.By, r.Changes, r.DiffHref)
+			}
+			if guideReadAll(t, wk, "alice"); len(guideTold(t, wk, &shared.Req{User: rq.User})) != 0 {
+				t.Error("marked read, it is news still")
+			}
+		})
+	}
+}
+
+// Changes' Mark all read reads the watched pages, and no guide, watched or
+// not: it is told on Updates, where who doesn't read its past sees it alone.
+func TestMarkAllReadOnChangesLeavesTheGuides(t *testing.T) {
+	t.Parallel()
+	wk := guideNewsWiki(t)
+	rq := &shared.Req{User: access.AsUser("alice")}
+	wk.ChangeWatches("alice", func(w *shared.Watched) bool {
+		w.Watch = map[string]int64{"main/wiki-guide": 1, "main/a": 1}
+		return true
+	})
+	newsCommitText(t, wk, "carol", "main/a.md", "# A\n\ncarol's\n", "Update main/a")
+	if n := wk.WatchCount(rq); n != 1 {
+		t.Fatalf("%d watched pages with news", n)
+	}
+	if err := wk.ReadWatched(rq); err != nil {
+		t.Fatal(err)
+	}
+	if n, guides := wk.WatchCount(rq), guideTold(t, wk, rq); n != 0 || len(guides) != 1 {
+		t.Errorf("after it %d watched pages with news, the guides %+v", n, guides)
 	}
 }
 
@@ -668,6 +767,8 @@ func TestAGuideGoneWhileItsSpaceIsUnreadIsNotTold(t *testing.T) {
 func TestASpacesGuidesThatCantBeReadAreSaidToItsMembers(t *testing.T) {
 	newsOnDiskOnly(t, "a space's folder that can't be read")
 	wk := guideSpacesWiki(t)
+	// A folder with a guide's name is no guide: a watch of it has its line.
+	wk.ChangeWatches("alice", func(w *shared.Watched) bool { w.Watch = map[string]int64{"recipes/agents/": 1}; return true })
 	watchUnreadRestart(wk)
 	for _, rel := range []string{"recipes", "~/alice/home"} {
 		dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
@@ -680,5 +781,8 @@ func TestASpacesGuidesThatCantBeReadAreSaidToItsMembers(t *testing.T) {
 		if _, unread := wk.GuideShown(&shared.Req{User: access.AsUser(name)}); !slices.Equal(unread, want) {
 			t.Errorf("%s: %q, want %q", name, unread, want)
 		}
+	}
+	if wk.WatchUnread(access.AsUser("alice")) != watchUnreadSaid {
+		t.Error("no line for a watch of recipes/agents/")
 	}
 }

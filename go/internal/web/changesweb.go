@@ -119,7 +119,7 @@ func changesFiltered(of wiki.ChangesOf) bool {
 // changesWatchView: what Changes shows of the reader's watches: the news,
 // what they watch, and Watch of the folder shown.
 func (sv *Server) changesWatchView(rq *shared.Req, of wiki.ChangesOf, v *changesPageView) {
-	v.News = len(sv.wk.News.WatchNews(rq)) > 0
+	v.News = sv.wk.News.WatchCount(rq) > 0
 	if of.Watched {
 		v.Watching = sv.wk.News.WatchedItems(rq.User)
 	}
@@ -262,7 +262,7 @@ type changesPageView struct {
 	UndoError      string             // or that it did nothing, and why (undoRefused)
 	Watches        bool               // the reader can watch pages: the Watched filter is offered
 	Watching       []news.WatchedItem // what they watch, listed with the watched changes
-	News           bool               // something they watch has news for them, a guide too (Mark all read)
+	News           bool               // a page they watch, but a guide, has news for them (Mark all read)
 	WatchFolder    string             // the folder the list is of, which they can watch
 	FolderWatched  bool               // and whether they do
 	BreadcrumbHTML template.HTML

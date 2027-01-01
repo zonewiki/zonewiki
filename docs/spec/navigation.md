@@ -716,11 +716,11 @@ It is a kind of news of its own, not a watch: nobody has to watch a guide for it
 | Who never looked at it | is told, once: a new user learns that there is a guide, who joins a space that it has some, all in one row, and after an upgrade nobody misses a change |
 | Who leaves a space | is told nothing more of its guides; back in it, only what changed meanwhile. An archived space's are told while you still see it, a closed one's to nobody |
 | Your own change | no news, and it takes away what was, as on a page you watch; your assistant's change is news |
-| A rename or a move to where it is a guide again, a restore, an undo, a commit made by hand | a change like any other |
+| A rename or a move to where it is a guide again, a restore, an undo, a commit made by hand | a change like any other, whatever its date: news is a last change that isn't the one you last saw, so one dated before that, or after one of a clock that was ahead, is told too |
 | **A guide that is gone** | not told: deleted, or renamed to a name that is no guide, it steers nobody any more. A change of it not yet read is gone with it; made again, it is news. One deleted by hand in the wiki's folder is gone once that is committed |
 | **Not committed yet** | an edit steers the assistants as soon as it is saved, by an auto-save too, before its commit; the news comes with the commit |
-| Read | by opening the guide or what its last change did, or by **Mark read**, which reads up to the changes its row showed: one made since stays news. What an assistant reads for you is no look of yours |
-| Who watches it too | is told once, here: it is not among the watched pages' rows, their count or their part of the mail. One look reads it for both (the **new** mark in Changes), and beginning to watch it doesn't read it |
+| Read | by opening the guide or what its last change did, or by **Mark read**, which reads up to the changes its row showed: one made since stays news, and a row shown long ago at worst makes more of them news again. **Mark all read** on the watched changes reads none. What an assistant reads for you is no look of yours |
+| Who watches it too | is told once, here: it is not among the watched pages' rows, their count or their part of the mail. Opening it reads it for both (the **new** mark in Changes, which goes by the watch's rule, times too), and beginning to watch it doesn't read it |
 | Nothing is told | in sharing mode, to a visitor, and without git |
 | **What can't be read is said** | "Whether the wiki's guide changed couldn't be read just now.", and "Whether a guide of Recipes changed …" a space, to who is in it alone, where its history can't be read; "Whether a guide changed …" where the pages' last commits aren't known yet. What was known before stays. A watch file that can't be read is no look, so the news shows, and **Mark read** fails |
 
@@ -729,7 +729,7 @@ An assistant is told nothing of it: no tool lists this news.
 How: `go/internal/news/guidenews.go`.
 `guidesOf` says which guides an asker is told of (`Shared.GuideTold`, by `SharedGuide` in `go/internal/access/guidepages.go`: a guide whose place isn't a user's own; and who sees it now), and everything else goes over its pages.
 It is asked with every page every user opens, so it reads no file and walks no list of pages: the names of the guides are kept beside the last commits and change with them (`guides` in `LastCommits`, `GuideCommits` in `go/internal/pages/lastchangeagain.go`).
-`guideNews` is the rule, the watched pages' without the watch (`Unseen`, which `Newer` asks too), by the same last commits and the same `seen` (How watching works, below), which for a guide is kept whether it is watched or not.
+`guideNews` is the rule, the watched pages' without the watch and its times (`Unseen`: the last commit isn't the one seen), by the same last commits and the same `seen` (How watching works, below), which for a guide is kept whether it is watched or not.
 `GuideShown` gives the rows (`GuideRow`) and the lines, `GuideCount` how many rows they are, `ReadGuides` marks a row's guides read, each by its commit, and `UnreadWatched` takes that back for a day.
 On Updates a row is `guide_row` in `templates/updates.html`; each of its guides has in `data-guide` the change it was shown with and its name (`<sha>@<slug>`), which **Mark read** sends (`guide` of `/updates/read`), so a change made since stays news, and a name or a change that isn't the row's reads nothing.
 At most 30 guides a row are listed (`guidesListedMost`), as each costs a read of its page and, looked at before, of its history.
@@ -827,7 +827,7 @@ A watched page has news for you when its last change is someone else's, made sin
 | A page you no longer see | none: not its changes, not that it moved there (`CanSee`) |
 | Sharing mode | no count and no marks, as Updates isn't shown |
 
-**Looking reads it**: opening the page, opening what its last change did (its diff, where Changes' rows lead, and Updates' **What changed**, which is that diff or the one of everything since you looked), **Mark read** on its row on Updates, or **Mark all read** there and on the watched changes.
+**Looking reads it**: opening the page, opening what its last change did (its diff, where Changes' rows lead, and Updates' **What changed**, which is that diff or the one of everything since you looked), **Mark read** on its row on Updates, or **Mark all read** there and on the watched changes (but a guide, which is read on Updates or by opening it: When a guide changes, above).
 What an assistant reads for you is no look of yours.
 
 ### Where the news shows
@@ -836,7 +836,7 @@ What an assistant reads for you is no look of yours.
   The user menu's **Watched pages** has no count of its own, and its button no dot.
 - **Watched pages** opens Changes with **Only what I watch** ticked (`/changes?watched=1`): the changes to the pages you watch and nothing else, with the other filters as ever.
   A change that is news is marked **new** (`.changes-new`), in the unfiltered Changes too.
-- **Mark all read** beside the heading there, while there is news, and on Updates.
+- **Mark all read** beside the heading there, while a page you watch has news (a guide's doesn't count: it is on Updates), and on Updates.
 - The morning's mail has them too, for who turned it on (The morning's mail in `docs/spec/tasks.md`).
 
 ### How watching works

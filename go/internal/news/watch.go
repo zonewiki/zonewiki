@@ -176,11 +176,12 @@ func changesSince(w shared.Watched, nw *News, user access.Asker, slug string) (n
 	if path == "" {
 		return 0, "", ""
 	}
-	since, _ := w.Covers(slug)
-	if nw.GuideTold(slug) {
-		since = 0
-	}
 	seen := w.Seen[slug]
+	since, _ := w.Covers(slug)
+	since = max(since, seen.At)
+	if nw.GuideTold(slug) {
+		since = 0 // to the commit seen, whatever the times (Unseen)
+	}
 	var names []string
 	log, err := nw.GitLog(path, watchedLogMost)
 	if err != nil {
@@ -191,7 +192,7 @@ func changesSince(w shared.Watched, nw *News, user access.Asker, slug string) (n
 			break
 		}
 		// The commit seen, or one from before it or the watch (Newer's times).
-		if (seen.Sha != "" && string(e.Sha.ID) == seen.Sha) || e.At < max(since, seen.At) {
+		if (seen.Sha != "" && string(e.Sha.ID) == seen.Sha) || e.At < since {
 			base = string(e.Sha.ID)
 			break
 		}
@@ -347,7 +348,8 @@ func (nw *News) WatchUnread(user access.Asker) string {
 		return ""
 	}
 	for key := range nw.WatchesOf(user.Name).Watch {
-		if !nw.GuideTold(key) && slices.ContainsFunc(unread, func(place string) bool { return watchLacks(nw, user, key, place) }) {
+		guide := !strings.HasSuffix(key, "/") && nw.GuideTold(key) // a folder may have a guide's name
+		if !guide && slices.ContainsFunc(unread, func(place string) bool { return watchLacks(nw, user, key, place) }) {
 			return watchUnreadSaid
 		}
 	}
@@ -429,8 +431,8 @@ func (nw *News) LastCommitIs(slug, sha string) bool {
 
 // ReadWatched: the news of the watched pages slugs is read by the
 // request's user (Mark read and Mark all read on Updates), of all of them
-// with none named (POST /watch/read), a watched guide among
-// them. What they had seen of each before is kept (MarkReadUndo),
+// with none named (POST /watch/read), but no guide,
+// watched or not: ReadGuides reads those, by what was shown. What they had seen of each before is kept (MarkReadUndo),
 // for UnreadWatched. An error where it couldn't be written (KeepWatches),
 // or their watch file, so what is news to them, can't be read.
 func (nw *News) ReadWatched(rq *shared.Req, slugs ...string) error {
@@ -444,6 +446,7 @@ func (nw *News) ReadWatched(rq *shared.Req, slugs ...string) error {
 		}
 		news = only
 	}
+	maps.DeleteFunc(news, func(slug string, _ history.LastCommit) bool { return nw.GuideTold(slug) })
 	rq.WatchNews, rq.GuideNews = nil, nil
 	return nw.KeepWatches(rq.Who().Name, func(w *shared.Watched) bool {
 		if len(news) == 0 {

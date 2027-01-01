@@ -289,6 +289,12 @@ func TestLastCommitsScanANewSpaceAlone(t *testing.T) {
 	if pg.LastCommitsNow(nil); !slices.Equal(guides(), []string{"main/wiki-guide", "yard/b/AGENTS"}) {
 		t.Errorf("the guides, yard made: %q", guides())
 	}
+	r5SplitLand(t, pg, "bob", "main/AGENTS.md", r5SplitText("# Guide\n"))
+	pg.LastCommitsNow(nil)
+	r5SplitLand(t, pg, "bob", "main/AGENTS.md", nil)
+	if pg.LastCommitsNow(nil); !slices.Equal(guides(), []string{"main/wiki-guide", "yard/b/AGENTS"}) {
+		t.Errorf("the guides, one deleted: %q", guides())
+	}
 	marks := must(pg.HistoryMarks())
 	delete(marks, "yard")
 	pg.forgetStores(marks)

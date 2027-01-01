@@ -495,15 +495,17 @@ def test_a_changed_guide_is_told_to_everyone_and_marked_read(guided):
     assert list(guide_rows(alice)) == ["main"] and bell(alice) == 1
 
 
-def test_a_watched_guides_news_is_marked_read_on_changes(guided):
-    """The button reads a watched guide's news too, which the bell counts
-    once, with the guides."""
+def test_changes_mark_all_read_leaves_a_watched_guide(guided):
+    """The button shows for the watched pages that are no guides, and reads
+    those: a watched guide's news stays on Updates."""
     alice = guided
-    as_user(alice, "bob", "main/wiki-guide", "# How we write\n")
+    for page in ("main/wiki-guide", "main/plan"):
+        as_user(alice, "bob", page, "# Page\n")
+        watch(alice, page=page)
     button = lambda: 'id="watch-read-btn"' in alice.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
-    assert not button()                              # not watched: nothing of it there
-    watch(alice, page="main/wiki-guide")
-    as_user(alice, "bob", "main/wiki-guide", "# How we write\n\nOne.\n")
-    assert button() and bell(alice) == 1 and count(alice) == 0
+    as_user(alice, "bob", "main/wiki-guide", "# Page\n\nOne.\n")
+    assert not button() and bell(alice) == 1 and count(alice) == 0
+    as_user(alice, "bob", "main/plan", "# Page\n\nOne.\n")
+    assert button() and bell(alice) == 2 and count(alice) == 1
     assert alice.post("/watch/read", data={}, headers=HOST).status_code == 303
-    assert not button() and bell(alice) == 0
+    assert not button() and bell(alice) == 1 and count(alice) == 0 and list(guide_rows(alice)) == [""]

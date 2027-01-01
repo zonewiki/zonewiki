@@ -17,7 +17,7 @@ import (
 // commas.
 func draftWriterTold(t *testing.T, cn *Pages) {
 	t.Helper()
-	for _, rel := range []string{"main/a.md", "main/v.md", "main/h.md", "main/s.md", "main/w.md", layouttest.Own("alice", "mine.md")} {
+	for _, rel := range []string{"main/a.md", "main/v.md", "main/h.md", "main/s.md", "main/w.md", "main/wiki-guide.md", layouttest.Own("alice", "mine.md")} {
 		versionsTestWrite(t, cn, rel, "# Page\n", "Create "+rel)
 	}
 	accesstest.LandDraft(t, cn.Access, "bob", "main/a.md", "# Page\n\nbob typed\n")
@@ -28,7 +28,12 @@ func draftWriterTold(t *testing.T, cn *Pages) {
 	accesstest.LandDraft(t, cn.Access, store.Visitor, "main/w.md", "# Page\n\na visitor typed\n")
 	accesstest.LandDraft(t, cn.Access, "bob", "main/w.md", "# Page\n\na visitor typed\n\nbob typed\n")
 	accesstest.LandDraft(t, cn.Access, "alice", layouttest.Own("alice", "mine.md"), "# Page\n\nalice typed\n")
+	accesstest.LandDraft(t, cn.Access, "alice", "main/wiki-guide.md", "# Page\n\nalice typed\n")
+	accesstest.LandDraft(t, cn.Access, "bob", "main/wiki-guide.md", "# Page\n\nalice typed\n\nbob typed\n")
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
+	outside := func(name string) *shared.Req { // who reads the wiki's guide, and not its past
+		return &shared.Req{User: access.Asker{Name: name, OnlySpaces: true, Spaces: []string{"dev"}}}
+	}
 	for _, c := range []struct {
 		name string
 		rq   *shared.Req
@@ -48,6 +53,9 @@ func draftWriterTold(t *testing.T, cn *Pages) {
 		{"no user", &shared.Req{}, "main/a", ""},
 		{"no request", nil, "main/a", ""},
 		{"a page the reader doesn't see", &shared.Req{User: bob}, layouttest.Own("alice", "mine"), ""},
+		{"the wiki's guide, in the main space", &shared.Req{User: access.AsUser("vera")}, "main/wiki-guide", "alice,bob"},
+		{"the wiki's guide, outside", outside("vera"), "main/wiki-guide", ""},
+		{"the wiki's guide, outside, one's own and another's", outside("alice"), "main/wiki-guide", "alice"},
 		{"one's private page", &shared.Req{User: alice}, layouttest.Own("alice", "mine"), "alice"},
 	} {
 		if got := strings.Join(cn.DraftWriters(c.rq, c.slug), ","); got != c.want {
@@ -56,8 +64,8 @@ func draftWriterTold(t *testing.T, cn *Pages) {
 	}
 }
 
-// A draft's writer is told only a signed-in reader who sees the page, in
-// sharing mode too; a draft no one is noted for names no one (on
+// A draft's writer is told only a signed-in reader who sees the page and
+// its past, in sharing mode too; a draft no one is noted for names no one (on
 // SQLite: content's TestOnSQLiteDraftWriterIsTheEntrysWriter).
 func TestDraftWriterIsToldWhoSeesThePage(t *testing.T) {
 	draftWriterTold(t, importOpContent(t))

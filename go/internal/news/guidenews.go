@@ -59,8 +59,8 @@ func (nw *News) guidesOf(user access.Asker) map[string]history.LastCommit {
 }
 
 // guideNews: the guides with news for user (guidesOf), by slug, each with
-// its last commit: someone else's, after the one they last saw, and any
-// where they never looked. unread: the lines for what isn't known of them
+// its last commit: someone else's that isn't the one they last saw
+// (Unseen), and any where they never looked. unread: the lines for what isn't known of them
 // (guidesUnread); what was known before is told still meanwhile. None, and
 // nothing unread, in sharing mode, for who is no user, and without git.
 // rq: nil for the morning's mail.
@@ -75,7 +75,7 @@ func (nw *News) guideNews(user access.Asker, rq *shared.Req) (news map[string]hi
 	w := nw.WatchesOf(user.Name)
 	news = nw.guidesOf(user)
 	maps.DeleteFunc(news, func(slug string, c history.LastCommit) bool {
-		return !w.Unseen(user, slug, c.At, c.Sha, nw.CommitAuthor(c.Author), c.Email, history.CommitMark{Assistant: c.Assistant, With: c.With})
+		return !w.Unseen(user, slug, c.Sha, nw.CommitAuthor(c.Author), c.Email, history.CommitMark{Assistant: c.Assistant, With: c.With})
 	})
 	nw.dropGone(news, folders)
 	return news, nw.guidesUnread(user, folders)
@@ -207,8 +207,9 @@ func (nw *News) GuideShown(rq *shared.Req) (rows []GuideRow, unread []string) {
 // ReadGuides: the news of the guides shown is read by the request's user up
 // to the change each was shown with (Mark read on a space's row of
 // Updates): slug → its Sha. One made since that row was shown stays news. What they had seen before is
-// kept for UnreadWatched. A change that isn't the page's, or is from before
-// what they saw, reads nothing. An error, and nothing read, where the
+// kept for UnreadWatched. A change that isn't the page's reads nothing, nor
+// does any of a guide whose last change they saw; else the row's is what they
+// saw, so that a row shown long ago leaves more news, never less. An error, and nothing read, where the
 // guide's history can't be read, or as ReadWatched's.
 func (nw *News) ReadGuides(rq *shared.Req, shown map[string]string) error {
 	news, _ := nw.guideNews(rq.Who(), rq)
@@ -228,7 +229,7 @@ func (nw *News) ReadGuides(rq *shared.Req, shown map[string]string) error {
 	}
 	rq.WatchNews, rq.GuideNews = nil, nil
 	return nw.KeepWatches(rq.Who().Name, func(w *shared.Watched) bool {
-		maps.DeleteFunc(read, func(slug string, at shared.SeenAt) bool { return at.At < w.Seen[slug].At })
+		maps.DeleteFunc(read, func(slug string, _ shared.SeenAt) bool { return w.Seen[slug].Sha == news[slug].Sha })
 		if len(read) == 0 {
 			return false
 		}

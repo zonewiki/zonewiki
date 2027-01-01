@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 )
@@ -16,12 +17,15 @@ import (
 func editingReq(user string) *shared.Req { return &shared.Req{User: access.AsUser(user)} }
 
 // Who edits a page is noted for a writer of it alone and told to who sees
-// it, never the asker itself; a section's heading line gives its text.
+// it and its past, never the asker itself; a section's heading line gives
+// its text.
 func TestEditingNowIsToldWhoSeesThePage(t *testing.T) {
 	cn := importOpContent(t)
+	cn.Settings().Users["bob"].Role = people.RoleAdmin // who writes the wiki's guide
 	at := time.Unix(1_000_000, 0)
 	alice, bob, vera := editingReq("alice"), editingReq("bob"), editingReq("vera")
 	cn.SeenEditing(bob, "main/a", editingPage, "## Setup ##", true, "", "", at)
+	cn.SeenEditing(bob, "main/wiki-guide", editingPage, "", false, "", "", at)
 	cn.SeenEditing(alice, "main/a", editingPage, "", false, "", "", at)
 	cn.SeenEditing(vera, "main/a", editingPage, "", false, "", "", at) // a viewer: may not write
 	cn.SeenEditing(editingReq(store.Visitor), "main/a", editingPage, "", false, "", "", at)
@@ -29,6 +33,7 @@ func TestEditingNowIsToldWhoSeesThePage(t *testing.T) {
 	cn.SeenEditing(nil, "main/a", editingPage, "", false, "", "", at)
 	cn.SeenEditing(alice, layouttest.Own("alice", "mine"), editingPage, "## C#", true, "", "", at)
 	cn.SeenEditing(bob, layouttest.Own("alice", "mine"), editingPage, "", false, "", "", at) // not his to write
+	outside := &shared.Req{User: access.Asker{Name: "vera", OnlySpaces: true, Spaces: []string{"dev"}}}
 	for _, c := range []struct {
 		name string
 		rq   *shared.Req
@@ -40,6 +45,8 @@ func TestEditingNowIsToldWhoSeesThePage(t *testing.T) {
 		{"to a viewer", vera, "main/a", []EditingUser{{Name: "alice"}, {Name: "bob", Section: "Setup"}}},
 		{"to a visitor", editingReq(store.Visitor), "main/a", nil},
 		{"in sharing mode", &shared.Req{User: access.AsUser("vera"), Sharing: true}, "main/a", []EditingUser{{Name: "alice"}, {Name: "bob", Section: "Setup"}}},
+		{"the wiki's guide", vera, "main/wiki-guide", []EditingUser{{Name: "bob"}}},
+		{"the wiki's guide, outside the main space", outside, "main/wiki-guide", nil},
 		{"to no user", &shared.Req{}, "main/a", nil},
 		{"to no request", nil, "main/a", nil},
 		{"a page bob doesn't see", bob, layouttest.Own("alice", "mine"), nil},
@@ -47,6 +54,9 @@ func TestEditingNowIsToldWhoSeesThePage(t *testing.T) {
 	} {
 		if got := cn.editingNow(c.rq, c.slug, at); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+		if got := cn.EditingAt(c.rq, c.slug, editingPage, "", false, at); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s, to an editor: %v, want %v", c.name, got, c.want)
 		}
 	}
 	if !cn.IsEditingNow(alice, "main/a", "bob", at) || cn.IsEditingNow(bob, "main/a", "bob", at) || cn.IsEditingNow(editingReq(store.Visitor), "main/a", "bob", at) {

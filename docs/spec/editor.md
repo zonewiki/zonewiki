@@ -1069,6 +1069,7 @@ Who may ask is who may open the page's editor (`refusePage`, `refuseWrite`), fro
 
 An open editor says in its file row, after who sees the page and in a tinted pill, who else has the page's editor open: "bob is also editing", or "bob is editing ‘Setup’" when bob's editor is a section's, several joined by commas (`#editing-note` in `file_row`, `editingNote` in `js/editor.js`).
 The page's view says "bob is editing now" after the draft's words while another writer of it has its editor open, in their place while every writer has and the reader is none of them ("bob is editing now" for bob's draft; Edits not saved yet in `docs/spec/routes.md`).
+On the wiki's guide neither is said to who is outside the main space, who doesn't read its past (Who is shown who else is editing in `docs/spec/security.md`).
 
 It rides on Live changes' question: the editor asks once on opening and then as Live changes says, with `h` for a section's editor, also while it has typed (with `hash`, Taken while you type) or the banner is up (then without `hash`, so nothing comes to take).
 Each question notes its asker as editing the page, on the section `h` heads in the page as it stands (`Pages.SeenEditing`): the heading's text without its marks (a setext heading's too), found as a save finds its section (`render.FindSection`), cut to 120 characters; an `h` that heads no section of the page once (made up, or gone) notes the whole page.

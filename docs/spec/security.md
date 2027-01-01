@@ -703,15 +703,15 @@ and vectors made of a text with a task's title in it are no visitor's while the 
 
 ### Who is shown a draft's writer
 
-A page's view names who wrote its text not yet in a version (Edits not saved yet in `docs/spec/routes.md`) only to a signed-in reader who sees the page (`refusePage`): the same people see the name in its history once the text is a version, and the changes behind `/diff-uncommitted/` are refused to anyone else.
+A page's view names who wrote its text not yet in a version (Edits not saved yet in `docs/spec/routes.md`) only to a signed-in reader who sees the page (`refusePage`) and reads its past (`FindsPast`; of the wiki's guide, who is outside the main space doesn't, and is told of their own edits alone): the same people see the name in its history once the text is a version, and the changes behind `/diff-uncommitted/` are refused to anyone else.
 A visitor reading is shown no writer; a visitor among a draft's writers is named "a visitor", never by the session or address it came from.
 Where the store can't say who wrote a draft, no name is shown, and no reader is told the edits are theirs.
-The rule is `Pages.DraftWriters`'s (it checks `CanSee` and a visitor itself), so any door that shows a draft's writer asks it.
+The rule is `Pages.DraftWriters`'s (it checks `CanSee`, the past and a visitor itself), so any door that shows a draft's writer asks it.
 
 ### Who is shown who else is editing
 
 The editor's poll notes who has a page's editor open, and on which section (Who else is editing in `docs/spec/editor.md`): only a signed-in user who may write the page, never a visitor (`Pages.SeenEditing`).
-The names, and the heading text of a section edited, are told only to a signed-in user who sees the page (`Pages.EditingAt`, `IsEditingNow`): the same people who would see the name on the draft, never a visitor; the line an editor's caret is in only to who may write the page, through the poll alone (Who else is editing in `docs/spec/editor.md`).
+The names, and the heading text of a section edited, are told only to a signed-in user who sees the page and reads its past (`Pages.EditingAt`, `IsEditingNow`): the same people who would see the name on the draft, never a visitor; the line an editor's caret is in only to who may write the page, through the poll alone (Who else is editing in `docs/spec/editor.md`).
 A check that fails notes and tells nothing.
 The section told is a heading of the page as it stands, which its readers already see: the editor names it by its heading line, and a line that heads no section of the page notes none (cut to 120 characters, shown escaped).
 The question that notes is a POST behind the Origin check, so another site's link or form notes or drops no one.

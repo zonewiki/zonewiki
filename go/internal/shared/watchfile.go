@@ -512,14 +512,15 @@ func OwnChange(user access.Asker, author, email string, m history.CommitMark) bo
 // commit they last saw.
 func (w Watched) Newer(user access.Asker, slug string, at int64, sha, author, email string, m history.CommitMark) bool {
 	since, ok := w.Covers(slug)
-	return ok && at >= since && w.Unseen(user, slug, at, sha, author, email, m)
+	return ok && at >= since && w.Seen[slug].after(at, sha) && !OwnChange(user, author, email, m)
 }
 
-// Unseen: Newer of a page watched or not: not user's own, and after the
-// commit they last saw of it; any commit where they saw none. What is news
-// of a guide (GuideTold).
-func (w Watched) Unseen(user access.Asker, slug string, at int64, sha, author, email string, m history.CommitMark) bool {
-	return w.Seen[slug].after(at, sha) && !OwnChange(user, author, email, m)
+// Unseen: the commit sha, the last one of the guide slug (GuideTold), is
+// news to user: not the one they last saw of it, whatever the two's times
+// (one made by hand can be dated before it, or come after one of a clock
+// that was ahead), and not their own; any where they saw none.
+func (w Watched) Unseen(user access.Asker, slug, sha, author, email string, m history.CommitMark) bool {
+	return w.Seen[slug].Sha != sha && !OwnChange(user, author, email, m)
 }
 
 // WatchesMoved: pages moved by mover (slug → new slug), and with folder
