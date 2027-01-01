@@ -73,6 +73,9 @@ func TestSpacesAddsTheMainSpace(t *testing.T) {
 	if page := do("dana", "GET", done, nil).Body.String(); !strings.Contains(page, saved) {
 		t.Error("dana isn't told that it was saved")
 	}
+	if page := do("dana", "GET", "/spaces?done=restored&space=main", nil).Body.String(); strings.Contains(page, "Reopened Wiki") {
+		t.Error("a link tells dana that the main space was reopened, which it never is")
+	}
 	if res := do("bob", "GET", "/page/main/p", nil); res.Code != http.StatusOK {
 		t.Errorf("bob doesn't read its pages: %d", res.Code)
 	}

@@ -272,8 +272,8 @@ func (c pageCounts) said(name string) said {
 // (main) the pages of the main space's place; from rq's list of the pages
 // (PagesApart), walked once for the request: a space that couldn't be
 // listed has no count, and takes no other's away; nor has one with a folder
-// or a page in it that the listing went past as it couldn't be read
-// (LeftOut), whose count would be too small, nor a made space
+// in it that the listing went past as it couldn't be read (LeftOut; where
+// pages are rows, a page too), whose count would be too small, nor a made space
 // whose file can't be looked at (SpaceFileUnseen), whose store isn't listed.
 func (sps *Spaces) spacePages(rq *shared.Req) pageCounts {
 	if rq == nil {

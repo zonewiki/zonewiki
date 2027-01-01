@@ -154,7 +154,11 @@ func (sv *Server) spacesDone(r *http.Request) string {
 	if !told {
 		return ""
 	}
-	switch q.Get("done") {
+	done := q.Get("done")
+	if sp.Name == place.MainSpaceFile && done != "members" && done != "title" {
+		return "" // the main space is never made, listed, archived or reopened
+	}
+	switch done {
 	case "made":
 		return "Made the space " + sp.Title + "."
 	case "members":
