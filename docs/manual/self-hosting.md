@@ -341,9 +341,10 @@ Every `.zone/config` key is in [The wiki's keys](../spec/users.md#the-wikis-keys
 A new wiki shows nothing until it has its first user, on your own laptop too: Zonewiki can't tell who reaches it.
 Whoever reaches a new wiki first sets that user, so do it right after the first start:
 
-- **In the browser:** open the wiki, choose a user name and a password (at least 8 characters, twice), and click **Set the login**.
+- **In the browser:** open the wiki, choose a user name and a password (at least 8 characters, twice), say who the wiki is for ([A new wiki](getting-started.md#a-new-wiki)), and click **Set the login**.
 - **In a terminal:** `./run.sh user add anna` asks for anna's password twice.
   For a script, give it on the standard input: `printf 'pw\npw\n' | ./run.sh user add anna`.
+  For a wiki just for anna, add `--just-me`: without it, everyone who gets a login shares the main space.
 
 The first user is the wiki's admin, and can invite others.
 The login works at once, Zonewiki running or not: no restart is needed.
@@ -589,7 +590,7 @@ Run them on the machine Zonewiki runs on: `./run.sh …` in a container, `zonewi
 | `./run.sh update` | Update Zonewiki and start it again |
 | `./run.sh config check` | Each setting in effect, or what's wrong |
 | `./run.sh config set KEY VALUE` | Set a key in `.zone/config`; `config unset KEY` for its default |
-| `./run.sh user add NAME` | A new user, asking for the password; `--role viewer` or `--role admin` for another role than editor |
+| `./run.sh user add NAME` | A new user, asking for the password; `--role viewer` or `--role admin` for another role than editor; `--just-me` for a new wiki's first user, to have it for them alone |
 | `./run.sh user invite NAME` | A link for a new user to choose a password, valid 7 days; `--role` as with `add` |
 | `./run.sh user passwd NAME` | A new password for a user |
 | `./run.sh user reset NAME` | A link for a user to set a new password, valid 24 hours |

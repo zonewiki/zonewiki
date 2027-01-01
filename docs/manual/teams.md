@@ -13,7 +13,7 @@ Each person who uses a wiki is a **user**, with their own user name and password
 - They get private pages, notes and tasks that no one else sees (a viewer has none: [Roles](#roles)).
 
 An admin adds the users ([For admins](#for-admins)).
-A new wiki first asks for its first user's name and password: that user becomes the admin.
+A new wiki first asks for its first user's name and password, and who it is for ([A new wiki](getting-started.md#a-new-wiki)): that user becomes the admin.
 
 ## Signing in
 
@@ -296,6 +296,26 @@ People outside the main space don't see its pages, lists, history or uploads, an
 They still read the wiki's guide ([Who may change guides](wiki-guide.md#who-may-change-guides)).
 The main space can't be removed, and its last owner can't leave it.
 
+### Adding the main space
+
+In a wiki set up with **Just me**, nobody is in the main space, so it isn't shown.
+An admin adds it when there is something to share:
+
+1. Open **Settings › Spaces** and click **Add the main space…** at the top.
+2. Choose who is in it first: **Everyone who uses this wiki**, or **Only people I choose**, which starts with you alone.
+3. Click **Add it…**.
+   Zonewiki asks first, saying who will see the main space and how many pages are in it.
+
+**Wiki** is then in the sidebar of everyone who is in it.
+Your private pages stay private: [move a page](#moving-a-page-to-more-or-fewer-readers) to share it.
+
+> [!WARNING]
+> You can't remove the main space again, only take people out of it.
+
+You can also share without it: [make a space](#making-a-space) for the people who need it.
+
+The full rules: [A wiki for one person](../spec/spaces.md#a-wiki-for-one-person).
+
 ## Groups
 
 A **group** is a set of users with a name, such as `dev` or `q3-plan`, and nothing else: it has no folder, pages or lists of its own.
@@ -535,6 +555,9 @@ Open links are listed under **Open links**, with **Revoke** to take one back.
 A new link for the same name replaces the old one.
 A link stops working for good when the admin who made it is disabled, removed or no longer an admin.
 
+While nobody is in the main space, a new user sees only their own pages, and a viewer sees nothing, until you put them in a space or [add the main space](#adding-the-main-space).
+The Users tab says so.
+
 ### Sign-up
 
 Sign-up lets people ask for an account with their mail address.
@@ -619,7 +642,7 @@ Whoever runs the server sets this where Zonewiki is started ([Where settings liv
 | `view` | read the shared pages, search them and see their history |
 | `edit` | also edit pages, make new ones and tick checkboxes |
 
-Visitors see only the main space, and only while `everyone` is in it: never tasks, notes, private pages or the pages of other spaces.
+Visitors see only the main space, and only while `everyone` is in it (else just the sign-in page): never tasks, notes, private pages or the pages of other spaces.
 They can't upload, rename, delete or change a guide.
 Their edits are saved as "anonymous".
 A **Sign in** button lets users sign in as usual.

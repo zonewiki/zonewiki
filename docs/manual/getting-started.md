@@ -21,12 +21,21 @@ Signed in, everyone except viewers also has **Private**, for pages only you see,
 
 ## A new wiki
 
+With its first user's name and password, a new wiki asks **Who is this wiki for?**
+
+- **Just me.** Your pages are private, and the wiki opens on your private home page.
+  The sidebar has no **Wiki** line until you [add the main space](teams.md#adding-the-main-space), whenever you want to share.
+- **Me and others.** You get your private pages and a shared space, **Wiki**, that everyone you invite can read and change, unless you make them a viewer.
+
 A new wiki's home page is empty, and while it is, it shows a **Getting started** box with the ways in:
 **Write your home page**, **Import from Obsidian, DokuWiki or Markdown** (a zip of a vault, of a DokuWiki's `data/` folder or of a folder of Markdown files: [Importing notes](importing.md)), **Add example pages**, **Connect an assistant** ([Assistants](assistants.md)), **Invite people** (for an admin) and **Read the manual**.
 **Markdown in a minute** under them shows the few lines of syntax a first page needs.
 The box is never part of the page, and it goes as soon as the home page has anything on it.
 
-**Add example pages** makes a short tour in the folder `tour`, linked from the home page, to try things out on.
+In a wiki just for you the box is on your private home page.
+It offers the import, the example pages and the manual, all for your private pages, and below them **Add the main space…** and **invite people**.
+
+**Add example pages** makes a short tour in the folder `tour` beside the home page, linked from it, to try things out on.
 To remove it, **Undo** the change "Add the example pages" in **Changes** ([Undoing a change](history.md#undoing-a-change)).
 
 ## Edit your first page
