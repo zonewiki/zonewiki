@@ -1,6 +1,7 @@
 {{- /* A folder (foldersweb.go folderPage): its subfolders with how many
     pages each holds, then its pages, the index first, by name or by last
-    edit; New page here where the asker writes. */ -}}
+    edit; New page here where the asker writes; at a space's own folder the
+    line to its guide (space_guide). */ -}}
 {{define "folder.html/crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "folder.html/body"}}
 <div class="sheet folder-view">
@@ -13,6 +14,7 @@
   </div>
 </header>
 {{- with .Emptied}}<p class="page-reads" role="status" data-said="said">{{.}}</p>{{end}}
+{{- with .Guide}}{{template "space_guide" .}}{{end}}
 {{- with .ShareLink}}
 {{template "share_dialog" .}}{{end}}
 {{- with .Move}}

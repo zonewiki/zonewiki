@@ -84,7 +84,7 @@ The full rules: [The folder view](../spec/navigation.md#the-folder-view).
 
 ## The user menu
 
-Your initial at the foot of the sidebar, on a phone at the top right, opens the user menu: **Changes** and **Watched pages**, **Settings**, **Admin** (for admins), **Help** and **Sign out**.
+Your initial at the foot of the sidebar, on a phone at the top right, opens the user menu: **Changes** and **Watched pages**, **Settings**, **Admin** (for admins), **Help**, **Wiki guide** (where your wiki has [one](wiki-guide.md)) and **Sign out**.
 Signing out also makes this browser forget which pages and task lists you had open and what you folded in the lists.
 
 If whoever runs your Zonewiki takes reports, there is also **Report a problem…**: write what went wrong, add a screenshot if you like, and press **Send**.

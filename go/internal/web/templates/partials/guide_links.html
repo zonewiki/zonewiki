@@ -1,0 +1,42 @@
+{{- /* The lines that lead to the guides (guidelinksweb.go). */ -}}
+
+{{- /* The guides of a folder for who writes them (guidesKept): Edit, or
+    Write one; that one or all can't be read is said, never that there is
+    none. Who may not write them gets their names alone. */}}
+{{define "guides_kept"}}
+{{- if .Unread}}<span class="users-error" role="alert">Whether there is a guide can't be read just now.</span>
+{{- else}}{{$g := .}}
+{{- range $i, $p := .Pages}}{{if $i}} {{end}}
+{{- if $p.Unread}}<span class="users-error" role="alert">{{$p.Name}} is there, but can't be read just now.</span>
+{{- else if $g.MayWrite}}<a class="btn" href="{{url "edit" $p.Slug}}">Edit{{if gt (len $g.Pages) 1}} {{$p.Name}}{{end}}</a>
+{{- else}}<a href="{{url "page" $p.Slug}}">{{$p.Name}}</a>{{end}}{{end}}
+{{- if .Write}}{{if .MayWrite}}<a class="btn" href="{{url "edit" .Write}}">Write one</a>{{else}}There is none yet.{{end}}{{end}}
+{{- end}}
+{{- end}}
+
+{{- /* Manage… on Spaces, for who writes the space's guides (spacesGuides):
+    its guide, and that a change of one waits. The main space's has only
+    the latter. */}}
+{{define "space_guides"}}
+{{- $s := .}}{{with .Guides}}
+      {{- if not $s.Main}}
+      <div class="space-guides"><p class="users-help"><strong>Guide</strong>: how this space is kept, for everyone who writes here; their assistants follow it.</p>
+        <p>{{template "guides_kept" .}}</p></div>
+      {{- end}}
+      {{- if .Waits.Waits}}
+      <p class="guide-waits" role="note">An assistant proposed a change of a guide of this space, which waits to be confirmed. <a href="/guide-proposals">Read the change</a></p>
+      {{- else if .Waits.Unread}}
+      <p class="guide-waits" role="note">Whether a proposed change of a guide of this space waits couldn't be read. <a href="/guide-proposals">Proposed changes</a></p>
+      {{- end}}
+{{- end}}
+{{- end}}
+
+{{- /* A space's own folder view, for who is in it (spaceGuideOf). */}}
+{{define "space_guide"}}
+{{- $what := "how this space is kept"}}{{if .Wiki}}{{$what = "how this wiki is kept"}}{{end}}
+<p class="page-reads space-guide">
+{{- if .Unread}}Whether there is a guide, {{$what}}, can't be read just now.
+{{- else if eq (len .Pages) 1}}Guide: <a href="{{url "page" (index .Pages 0).Slug}}">{{$what}}</a>, for everyone who writes here and their assistants.
+{{- else}}Guides: {{$what}}, for everyone who writes here and their assistants: {{range $i, $p := .Pages}}{{if $i}}, {{end}}<a href="{{url "page" $p.Slug}}">{{$p.Name}}</a>{{end}}.
+{{- end}}</p>
+{{- end}}

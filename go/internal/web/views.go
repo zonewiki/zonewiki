@@ -317,6 +317,9 @@ type pageShell struct {
 	// Report: the "Report a problem" dialog (report.go); nil where there is
 	// none: the menu then has no item for it.
 	Report *reportForm
+	// WikiGuide: the page of the wiki's guide, for the user menu; "" where
+	// it has no line (wikiGuideLink).
+	WikiGuide string
 	// Team: someone besides them uses the wiki (team): the doors that make
 	// team things (Assign, Follow, Tell, Discuss, By person, the Changes'
 	// By) show; body data-team for the JS. CanAssign: someone else may be
@@ -421,6 +424,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, 
 		}
 		sh.Watches = sv.wk.Shared.MayWatch(rq.User) && sv.wk.Store.Cfg.Caps.History
 		sh.Report = sv.reportFormOf(rq)
+		sh.WikiGuide = sv.wikiGuideLink(rq)
 	}
 	// The build's commit, shown in the page's corner (zone_build): "abc1234 2026-09-26 12:00 +dirty".
 	if fields := strings.Fields(sv.wk.Store.Cfg.Build); sv.wk.Store.Cfg.Build != "unknown" && len(fields) > 0 {

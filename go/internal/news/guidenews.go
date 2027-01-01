@@ -303,6 +303,20 @@ func (nw *News) WikiGuideFor(rq *shared.Req) *WikiGuideNow {
 	return g
 }
 
+// WikiGuideMayBe: the wiki's guide is there as the last commits in memory
+// say, or whether it is isn't known (no git, a history that can't be read):
+// for the user menu, drawn on every page, so no store is asked for it. A
+// guide put there or taken away by hand counts once that is committed.
+func (nw *News) WikiGuideMayBe(rq *shared.Req) bool {
+	slug := access.WikiGuideSlug()
+	there := func() bool {
+		return len(nw.GuideCommits(func(s string) bool { return s == slug })) > 0
+	}
+	// The bell brought the last commits up to date for this page already.
+	return !nw.Cfg.Caps.History || there() || !nw.LastCommitsNow(rq) || there() ||
+		slices.ContainsFunc(nw.LastCommitsUnread(), func(folder string) bool { return shared.InFolder(slug, folder) })
+}
+
 // guidePart writes the mail's part of the guides: the lines of what couldn't
 // be read, and a row a space with its guides that changed, those from before
 // the last mail too, by name: a morning a guide alone changed sent none.

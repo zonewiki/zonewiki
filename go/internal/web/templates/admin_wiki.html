@@ -1,7 +1,8 @@
 {{- /* /admin/wiki: the admin page's Wiki tab (admin.go; The wiki's
     timezone in docs/spec/users.md): what an admin sets of the wiki itself
     in the browser: its timezone, whether owners may list a space
-    (listed-spaces), and the editor a page opens in (editor). A setting is
+    (listed-spaces), the editor a page opens in (editor), and its guide
+    (wikiGuideKept), a page edited as any other. A setting is
     a heading, what it does behind the "?" beside it (partials/help_tip.html),
     then its field with Save beside it (.setting-form in style.css): plain
     forms; js/admin.js offers the
@@ -44,5 +45,8 @@
     </select></label>
   <button type="submit" class="btn">Save</button>
 </form>
+<h2>The wiki's guide</h2>{{template "help_tip" (dict "ID" "help-guide" "About" "The wiki's guide" "Text" "How this wiki is kept: for everyone who writes here, and their assistants follow it. Every user can read it, in the main space or not. Only an admin changes it: an assistant proposes a change, which an admin confirms.")}}
+<p class="wiki-guide-links">{{template "guides_kept" .Guide}}</p>
+{{- template "guide_waits" .Guide.Waits}}
 </div>
 {{end}}

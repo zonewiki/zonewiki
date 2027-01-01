@@ -105,6 +105,7 @@ type spaceRow struct {
 	Alone         bool                 // a made space whose people are the user alone: "only you so far"
 	Shares        []pages.ShareRow     // the share links into it, for who manages it (Manage…); none while they are off
 	SharesUnread  bool                 // they can't be told: said, not shown as none
+	Guides        *guidesKept          // its guide, for who writes it (Manage…, spacesGuides); else nil
 }
 
 // SharesChanged: a share link made or revoked is among the Changes, whose
@@ -255,6 +256,7 @@ func (sv *Server) spacesShown(rq *shared.Req, r *http.Request, done, refused str
 		v.Others = slices.DeleteFunc(v.Others, func(s spaceRow) bool { return s.Main })
 	}
 	sv.spacesShares(r.Context(), rq, v.Spaces, v.Others)
+	sv.spacesGuides(rq, v.Spaces)
 	if refused != "" {
 		keepTitle(r, v.Spaces, v.Others)
 	}

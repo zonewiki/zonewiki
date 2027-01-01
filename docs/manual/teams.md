@@ -627,6 +627,8 @@ An address from sign-up or `./run.sh user email` counts as confirmed.
 ### Who changes guides
 
 Only admins change the wiki's guide, and only a space's owners change its guides ([Who may change guides](wiki-guide.md#who-may-change-guides)).
+You edit the wiki's guide from **Admin › Wiki**, and a space you own has its guide under **Manage…** on **Spaces**.
+What an assistant proposes for a guide waits until one of them [confirms it](wiki-guide.md#when-an-assistant-changes-a-guide).
 
 ### Commands for self-hosting admins
 

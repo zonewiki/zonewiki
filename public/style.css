@@ -2602,7 +2602,7 @@ p > .help-tip { margin-left: .35rem; }
 .groups-page .space-who + .users-error { margin-left: 0; }
 .group-form .share-choice > span { flex: 1; min-width: 0; }
 .space-end select { margin: .15rem 0; }
-.space-shares { margin: 1rem 0 0; }
+.space-shares, .space-guides { margin: 1rem 0 0; }
 .space-changes { margin: 1rem 0 0; padding-top: .4rem; border-top: 1px solid var(--border); }
 .space-changes ul { margin: .3rem 0 0; padding: 0; list-style: none; font-size: var(--text-s); }
 .space-changes li { margin: .15rem 0; }

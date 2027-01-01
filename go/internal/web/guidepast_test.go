@@ -270,7 +270,8 @@ func TestAMainSpaceUnreadRefusesTheGuidesReaders(t *testing.T) {
 	wikitest.LandTexts(t, wk, "bob", "Delete", map[string]*string{"main/wiki-guide.md": nil})
 	deleted := func() (int, bool, bool) {
 		w := do("dana", "GET", "/page/_deleted", nil)
-		return w.Code, strings.Contains(w.Body.String(), "main/wiki-guide"), strings.Contains(w.Body.String(), "main/AGENTS")
+		list := strings.Replace(w.Body.String(), `<a href="/page/main/wiki-guide" role="menuitem"`, "", 1) // but the user menu's line
+		return w.Code, strings.Contains(list, "main/wiki-guide"), strings.Contains(w.Body.String(), "main/AGENTS")
 	}
 	if code, guide, top := deleted(); code != http.StatusOK || !guide || !top {
 		t.Errorf("dana's Deleted Pages, the guide deleted: %d, it %v, main/AGENTS %v", code, guide, top)

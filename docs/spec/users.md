@@ -705,7 +705,7 @@ Ask an admin of this wiki." for the wiki's guide (`MsgGuide`; an admin's assista
 An MCP write is refused with it before the guides are asked for (`checkGuides`); `replace_in_pages` leaves the guides out.
 Tests: `TestNoTokenWritesTheWikisGuide`, `TestNoTokenWritesASharedGuide` and `TestAnAssistantCarriesAGuideWithinItsSpace` in `go/internal/access/mainspace_test.go`, `go/internal/pages/guidecarried_test.go`, `test_no_tool_writes_the_wikis_guide_for_an_admins_assistant` in `tests/test_narrowed.py` (every tool that writes), `TestGuidesAreAnAdmins` in `tests/test_roles.py`, `go/internal/wiki/mainspace_test.go`, `tests/test_main_space.py`.
 
-#### A proposed change of the wiki's guide
+#### A proposed change of a guide
 
 What an admin's assistant makes of the wiki's guide (A change of the wiki's guide, in `docs/spec/mcp.md`) waits for an admin: any of them, the one whose assistant it was too.
 Nothing but an admin's Confirm writes the guide from it (`go/internal/pages/guideproposals.go`).
@@ -766,6 +766,24 @@ Refused, the page comes again with the operation's words, and what still waits.
 Who confirms changes of a guide (an admin, an owner of a space) and has none waiting reads that none does (`ConfirmsGuides`); anyone else gets a 404, whether one waits or not, and so does everyone in sharing mode.
 Who isn't signed in is sent to sign in, and a viewer's POST is a 403, as on every such route.
 Tests: `tests/test_guide_proposals.py`, `tests/e2e/test_guide_proposals.py`.
+
+#### Finding a guide
+
+A guide is for the people who write where it holds, and their assistants follow it; each place that leads to one says so (`go/internal/web/guidelinksweb.go`).
+
+| Where | Who | What |
+|---|---|---|
+| The user menu: **Wiki guide** | every signed-in user, in the main space or not; no visitor; in sharing mode as the lines beside it | leads to `main/wiki-guide`, where that page is there or that can't be told (no git, a history that can't be read). Asked with every page, so from the last commits in memory alone (`WikiGuideMayBe`): a guide put there or deleted by hand counts once that is committed |
+| A space's own folder view: "Guide: how this space is kept" | who is in the space; not in sharing mode | its guide, or both by name where it has an `AGENTS.md` and a `CLAUDE.md`; nothing where there is none, in the folders below and in a private space (`spaceGuideOf`). `/folder/main` leads its members to the wiki's guides, "how this wiki is kept" |
+| The Admin page's **Wiki** tab: The wiki's guide | admins | **Edit** (one for each guide at the top of `main/`), or **Write one** (`main/wiki-guide`) where there is none, and that a change waits; who may not write it (`CanWrite`) gets its name alone (`wikiGuideKept`) |
+| **Manage…** on **Spaces** | who writes the space's guides, its owners; not in sharing mode | **Edit** or **Write one** (`AGENTS` in its folder), and that a change waits, of a guide in any of its folders (`spacesGuides`) |
+
+An admin who isn't an owner of the space finds nothing of its guide under its Manage…, not whether there is one; of an archived or a closed space nobody does, as nothing is written there.
+The main space's Manage… tells its owners only of a change that waits to a guide in one of its folders: the guides at its top are the wiki's.
+Which guides a folder has is `GuidesIn`'s answer everywhere; that a change waits (`WaitingGuides`) is read for the Wiki tab, and once for all the rows of Spaces, only where its asker writes a guide.
+
+A guide that can't be read, a folder that can't be listed and proposals that can't be read are each said at the place, never taken for none.
+Tests: `tests/test_guide_links.py`, `go/internal/web/guidelinksweb_test.go`.
 
 #### The wiki's guide's past outside the main space
 
@@ -2084,6 +2102,7 @@ Under Closed the name of one you may delete is in Delete for good…'s question.
 | **Make the space** | whoever may write: no viewer, visitor or connection that only reads | a name, a title (its name when empty) and the other entries, each with its role chosen as under Manage…; its maker's entry owns. Writes the file and makes the space's repository, then goes to `/groups/<name>?made`, whose first visit makes the home |
 | **Manage…**: Members | its owners; an admin, who manages every space without being in it | the list, a row per entry with its role chosen (reads, writes, owns; `everyone` is never offered owns), × to take it out, and a box to add one with its role (`js/rolepick.js`, which writes the field the form sends as before, `bob:reads, @family:writes`, so the server judges it; without JavaScript the field is text, the roles typed after a colon, `:writes` the default); each entry a user or group there is, `everyone` or `admins`; one entry always owns |
 | **Manage…**: Title | its owners; an admin | what the screen calls it; the name stays |
+| **Manage…**: Guide | who writes the space's guides, its owners; not an admin outside it; not of the main space | **Edit** or **Write one**, and that a proposed change waits (this one of the main space too; Finding a guide, above) |
 | **Manage…**: Listed | its owners alone, not an admin outside it; not of the main space; while `listed-spaces` isn't `no` | marks it listed, or not (`POST /spaces/<name>/listed`, `SpaceListedOp`; A listed space, below) |
 | **Manage…**: Archive, Unarchive | its owners; an admin; not of the main space | archives it, brings it back (A space archived, below) |
 | **Manage…**: Close… | its owners; an admin; not of the main space | asks first, naming who loses sight of it, then closes it (A space closed, below) |

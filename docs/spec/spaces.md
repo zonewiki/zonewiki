@@ -154,7 +154,7 @@ It is said to the mover alone, never in sharing mode: the pages' new readers are
 ### Managing a space
 
 **Spaces** lists each space you are in with your role in it: you own it, write in it or read in it (a viewer reads, whatever the list says).
-An owner sees **Manage…** beside the space: its members, a row per entry with its role chosen from reads, writes and owns (`everyone` is never offered owns), × to take it out and a box to add one with its role; its title, **Archive**, **Close…**.
+An owner sees **Manage…** beside the space: its members, a row per entry with its role chosen from reads, writes and owns (`everyone` is never offered owns), × to take it out and a box to add one with its role; its title, its guide to edit or write (Finding a guide in `docs/spec/users.md`), **Archive**, **Close…**.
 Without JavaScript the list is text, each role typed after a colon (`bob:reads, @family`), `:writes` where none is typed; either way the server reads what is sent.
 The box to add one completes as a task's tags do: a user's name as you type (one a task can be assigned to; an admin every user), `everyone` and `admins`, and after `@` a group you are in (an admin every group); Tab, Enter or a click takes the suggestion as an entry, a comma or a space ends a name typed out, and on an admin's page one that names no user or group is marked before the form is sent (Making and managing a space in `docs/spec/users.md` says which names the page carries, and to whom).
 **A change that shows the space to anyone new, or takes it from anyone, is asked first**: adding an entry says who will see the space, its pages, lists and history; taking one out whom it takes what from (for a group, `everyone` or `admins`, the people, more than eight by their number).
@@ -910,7 +910,7 @@ What a list's write changes in users' own registries (a new list's pin, pins re-
 **The wiki's guide is a place of its own, with a fixed list, as a personal space is**: everyone reads, admins write.
 It is kept at the wiki's top, but who is in the main space says nothing about it: it is read when the main space is narrowed or off, and by a connection given only some spaces.
 It is in no search result or list of someone outside the main space, and only an admin there sees its history (The wiki's guide's past outside the main space, in `docs/spec/users.md`).
-A guide is written, renamed, moved, deleted, or made by a rename or a move, only by who may write that guide, and in the browser: an owner's assistant proposes a change of a space's guide, which an owner confirms (A proposed change of the wiki's guide, in `docs/spec/users.md`).
+A guide is written, renamed, moved, deleted, or made by a rename or a move, only by who may write that guide, and in the browser: an owner's assistant proposes a change of a space's guide, which an owner confirms (A proposed change of a guide, in `docs/spec/users.md`).
 **A space's guide is its owners'**: an assistant is given it for a page or folder of that space, and never for work elsewhere, and is told whose it is ("the guide of the space Recipes, written by its owners").
 It still steers an assistant that reaches everything its user does, so a space's guide is read as its owners' word, not the wiki's: what the wiki's guide says holds over it.
 

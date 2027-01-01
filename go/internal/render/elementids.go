@@ -30,7 +30,7 @@ editor-switch-item editing-note
 fmt-attach-input folder-move-dialog folder-move-path
 folder-move-space folder-move-submit format-bar getting-started-title group-people
 help-appearance help-apps-reach help-archived-spaces help-closed-spaces
-help-code-reach help-connections help-counts help-editor help-last-active
+help-code-reach help-connections help-counts help-editor help-guide help-last-active
 help-listed help-listed-spaces help-mail-address help-of-groups
 help-other-groups help-other-spaces help-private-spaces help-read-token
 help-sign-in help-signup help-timezone help-token

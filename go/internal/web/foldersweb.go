@@ -40,6 +40,7 @@ type folderView struct {
 	ShareLink      *shareDialogView // Share link… (shareDialog); nil: not offered
 	Move           *folderMove      // Move folder…, where the asker writes; nil elsewhere
 	Emptied        string           // after a move of all of a private space: what is said of it to its mover (moveSaid); "" else
+	Guide          *spaceGuideView  // a space's own folder's line to its guide (spaceGuideOf); nil: none
 }
 
 // folderMove: the Move folder… dialog (folderMoveAsk): the spaces it
@@ -102,6 +103,7 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	v.ShareLink = sv.shareDialog(rq, pages.ShareTarget{Slug: folder, Folder: true})
+	v.Guide = sv.spaceGuideOf(rq, folder)
 	crumbs := sv.folderCrumbs(rq, folder)
 	if len(crumbs) == 0 { // the top, for one outside the main space who finds a page there
 		crumbs = []access.Crumb{{Label: sv.wk.Access.MainLabel(rq.User)}}

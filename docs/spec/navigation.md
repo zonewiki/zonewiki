@@ -141,6 +141,7 @@ It is how a space's pages are found without a search or a link: its table of con
 - **Sort**: by name (the page's title, A–Z) or, with `?sort=edited`, by last edit, newest first; a link above the list switches, and a subfolder's link keeps the order. The subfolders stay A–Z.
 - **The index first**: a folder's `index` page heads its list whichever the order, and the view lists it; it doesn't open it in place of the folder.
 - **The summary line**: the page's frontmatter `tldr`, or else the first line of its text below the title that is no heading, fence, table or embed, without its markdown, at most 200 characters.
+- **Its guide**: a made space's own folder, and `/folder/main`, has a line that leads who is in the space to its guide, where there is one (Finding a guide in `docs/spec/users.md`).
 - **New page here**, where the asker writes in the folder's space (`MayMakePageIn`), opens `/new?in=<folder>`: the new-page form with the folder named, which then decides the space (no For menu); `POST /new` with `in` makes `<folder>/<name>`, asked as every new page is.
   At the main space's top it opens `/new` as it is.
   The form names the folder asked for or isn't offered: left without it, it would make the page in the main space, for all there to see.
@@ -354,7 +355,7 @@ The **user menu**, opened by the **user button** (a round initial, with the name
 
 1. what changed: **Changes** (`/changes`, **g c**; with git: Version history in `docs/spec/routes.md`) and **Watched pages** (every change to what you watch; which of them are news is on Updates; Watching pages, below);
 2. the settings: **Settings** (the settings pages, below) and **Admin** (admins; Managing users in `docs/spec/users.md`);
-3. **Help** (the manual, `/help`: Help in `docs/spec/routes.md`) and, where the deployment takes reports, **Report a problem…** (Reporting a problem, below);
+3. **Help** (the manual, `/help`: Help in `docs/spec/routes.md`), **Wiki guide** (the page `main/wiki-guide`, for every signed-in user where it is there: Finding a guide in `docs/spec/users.md`) and, where the deployment takes reports, **Report a problem…** (Reporting a problem, below);
 4. **Sign out**.
 
 A group with nothing in it is left out, with its line (no git: no Changes and no Watched pages).

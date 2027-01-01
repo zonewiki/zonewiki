@@ -3,7 +3,8 @@
     wrong with it. Who
     they are, its address and the rest unfold (space_facts): under Manage…
     for who manages it (its list, its title, Listed, Archive or Unarchive,
-    Close, and its share links with Revoke), for anyone else under the number of people; with either the
+    Close, for its owners its guide (space_guides), and its share links
+    with Revoke), for anyone else under the number of people; with either the
     changes to its list (.zone/spaces.log). Leave… for who its list names.
     New space at the heading opens the form that makes one. Then Only you,
     the user's private spaces, the default one first, which has no Close;
@@ -125,6 +126,7 @@
         <button type="submit" class="btn">Save</button>
       </form>
       {{- end}}
+      {{- template "space_guides" $s}}
       {{- template "space_shares" $s}}
       {{- if not $s.Main}}
       <form method="post" action="/spaces/{{$s.Name}}/archive" class="group-form space-archive">

@@ -591,6 +591,9 @@ func TestTheWikisGuideIsNamedWithItsLastChange(t *testing.T) {
 	const named, unnamed, undated = `/page/main/wiki-guide by "carol", dated true`, `/page/main/wiki-guide by "", dated true`, `/page/main/wiki-guide by "", dated false`
 	alice := shared.Req{User: access.AsUser("alice")}
 	want("in the main space", alice, named)
+	if !wk.WikiGuideMayBe(&alice) {
+		t.Error("the user menu leaves the guide out")
+	}
 	want("who made it", shared.Req{User: access.AsUser("carol")}, named)
 	want("an admin outside", shared.Req{User: access.AsUser("ann")}, named)
 	want("an editor outside", shared.Req{User: access.AsUser("oscar")}, unnamed)
@@ -603,6 +606,14 @@ func TestTheWikisGuideIsNamedWithItsLastChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	want("deleted", alice, "none")
+	wk.LastCommitsNow(nil) // as the bell does before the menu
+	if wk.WikiGuideMayBe(&shared.Req{User: access.AsUser("alice")}) {
+		t.Error("deleted, the user menu leads to the guide still")
+	}
+	wk.Cfg.Caps.History = false
+	if !wk.WikiGuideMayBe(&alice) {
+		t.Error("without a history the user menu leaves the guide out")
+	}
 }
 
 // The guides told follow the commits, with no restart: a folder's move and a

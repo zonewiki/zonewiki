@@ -472,6 +472,7 @@ type adminWikiView struct {
 	BreadcrumbHTML                   template.HTML
 	ListedSpaces                     bool   // listed-spaces: a space its owners mark listed is shown to every user
 	Editor                           string // editor: the editor a page opens in for who hasn't chosen, visual or markdown
+	Guide                            guidesKept
 }
 
 // commonZones: what the timezone field offers to pick from; it takes any
@@ -519,8 +520,9 @@ func (sv *Server) showAdminWiki(w http.ResponseWriter, r *http.Request, status i
 		http.NotFound(w, r)
 		return
 	}
-	v.Done, v.Error = done, refused
-	sv.page(w, sv.newReq(r), status, "admin_wiki.html", "Admin · Wiki", shell{}, v)
+	rq := sv.newReq(r)
+	v.Done, v.Error, v.Guide = done, refused, sv.wikiGuideKept(rq)
+	sv.page(w, rq, status, "admin_wiki.html", "Admin · Wiki", shell{}, v)
 }
 
 // adminWikiData: what the Wiki tab shows; typed: the timezone as a refused

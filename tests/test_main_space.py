@@ -335,7 +335,8 @@ def test_every_user_reads_the_wikis_guide(client, git_wiki_dir, monkeypatch, mem
         assert "wiki-guide" not in client.get("/api/search", query_string={"q": "sentences"}, headers=HOST).data.decode()
         reads = who == "dana"
         assert client.get("/history/main/wiki-guide", headers=HOST).status_code == (200 if reads else 404)
-        assert reads or "wiki-guide" not in client.get("/changes", headers=HOST).data.decode()
+        changes = client.get("/changes", headers=HOST).data.decode()
+        assert reads or "wiki-guide" not in changes.replace('<a href="/page/main/wiki-guide" role="menuitem"', ""), "but the user menu's line"
         for tool, args in (("list_pages", {}), ("search_wiki", {"query": "sentences"}), ("history", {}),
                            ("grep_wiki", {"pattern": "sentences"}), ("history", {"slug": "main/wiki-guide"})):
             said = mcp(client, who, tool, **args)

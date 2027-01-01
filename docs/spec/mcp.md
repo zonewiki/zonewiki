@@ -984,7 +984,7 @@ rename_page moves a folder with such a guide within its space, to a folder where
 | A waiting one that can't be read | Refused until who confirms it dismisses it |
 
 Each call's `summary` and `source`, its connection and the time are kept with the proposal, one entry a change it is made of.
-How one is kept, confirmed and dismissed: A proposed change of the wiki's guide, in `docs/spec/users.md`.
+How one is kept, confirmed and dismissed: A proposed change of a guide, in `docs/spec/users.md`.
 Tests: `go/internal/mcp/mcpproposals_test.go`, `test_no_tool_writes_the_wikis_guide_for_an_admins_assistant` in `tests/test_narrowed.py`.
 
 ### Folder guides

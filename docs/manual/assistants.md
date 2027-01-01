@@ -225,5 +225,6 @@ It answers from the docs instead of guessing.
 
 ## Tell assistants how your wiki is kept
 
-Write down where things go, which tags you use and what stays private on a page called `wiki-guide`, and every assistant follows it from its next session.
+Write down where things go, which tags you use and what stays private on a page called `wiki-guide`: it is for everyone who writes in the wiki, and every assistant follows it from its next session.
+An assistant can't change a shared guide itself: it proposes a change, and someone who may change the guide [confirms it in the browser](wiki-guide.md#when-an-assistant-changes-a-guide).
 See [The wiki guide](wiki-guide.md).
