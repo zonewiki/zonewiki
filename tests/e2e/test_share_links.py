@@ -191,6 +191,7 @@ def test_an_owner_revokes_a_link_under_manage(page, new_page, wiki, monkeypatch)
     page.route("**/revoke", lambda r: r.abort())
     revoke.click()
     expect(links.get_by_role("alert")).to_contain_text("Not known to be revoked")
+    expect(revoke).to_be_focused()   # to try again
     page.unroute("**/revoke")
     revoke.click()
     expect(revoke).to_have_count(0)
@@ -201,3 +202,39 @@ def test_an_owner_revokes_a_link_under_manage(page, new_page, wiki, monkeypatch)
     last.click()
     expect(links).to_have_count(0)
     assert stranger.request.get(f"/share/{other}").status == 404
+
+
+def test_a_late_revoke_leaves_the_focus_where_it_is(page, wiki, monkeypatch):
+    monkeypatch.setattr(settings, "ENV", {"ZONE_SHARE_LINKS": "on"})
+    for name in "abcd":
+        wiki.write(f"main/{name}", "# A page\n")
+        share_link(wiki.root, f"main/{name}", settings.TEST_USER)
+    page.goto("/spaces")
+    space = page.locator('[data-space="main"]')
+    space.get_by_text("Manage…").click()
+    rows = space.locator(".space-shares li")
+    held = []
+    page.on("dialog", lambda box: box.accept())
+    page.route("**/revoke", lambda r: held.append(r))
+
+    def press(row):
+        with page.expect_request("**/revoke"):
+            rows.nth(row).get_by_role("button").click()
+
+    # Answered while a title is typed.
+    press(0)
+    title = space.get_by_label("Title")
+    title.focus()
+    held.pop().continue_()
+    expect(rows).to_have_count(3)
+    expect(title).to_be_focused()
+    # Two at once: the first one answered goes to a Revoke that can be pressed.
+    press(0)
+    press(1)
+    held.pop().continue_()
+    expect(rows).to_have_count(2)
+    expect(rows.nth(1).get_by_role("button")).to_be_focused()
+    # The other one refused: the list keeps its row, and the focus stays.
+    held.pop().abort()
+    expect(space.get_by_role("alert")).to_contain_text("Not known to be revoked")
+    expect(rows.nth(1).get_by_role("button")).to_be_focused()

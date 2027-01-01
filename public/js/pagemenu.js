@@ -261,7 +261,8 @@ for (const dialog of document.querySelectorAll('dialog[data-params]')) {
 }
 
 // Asks, then revokes the share link of button, a Revoke of share_row; whether
-// it is known to be revoked. fail says why it isn't ('' clears it).
+// it is known to be revoked. fail says why it isn't ('' clears it), and the
+// button has the focus again, unless something else got it meanwhile.
 /** @param {HTMLButtonElement} button @param {(why: string) => void} fail */
 async function revokeShareLink(button, fail) {
   if (!confirm('Revoke this link? Whoever has it can no longer open it.')) return false;
@@ -276,11 +277,13 @@ async function revokeShareLink(button, fail) {
     fail(unknown);
   }
   button.disabled = false;
+  if (document.activeElement === document.body) button.focus();
   return false;
 }
 
 // A space's share links under its Manage… (templates/spaces.html): Revoke
-// takes the link off the list, and the list with its last one.
+// takes the link off the list, and the list with its last one. The focus
+// goes on to a Revoke that can be pressed, unless it is elsewhere by then.
 for (const links of document.querySelectorAll('.space-shares')) {
   const error = /** @type {HTMLElement | null} */ (links.querySelector('.share-link-error'));
   links.addEventListener('click', async e => {
@@ -288,9 +291,10 @@ for (const links of document.querySelectorAll('.space-shares')) {
     if (!button || !await revokeShareLink(button, why => { error.textContent = why; error.hidden = !why; })) return;
     const manage = links.closest('details');
     button.closest('li').remove();
-    const next = /** @type {HTMLElement | null} */ (links.querySelector('button[data-revoke]'));
+    if (!links.querySelector('li')) links.remove();
+    if (document.activeElement !== document.body) return;
+    const next = /** @type {HTMLElement | null} */ (links.querySelector('button[data-revoke]:not(:disabled)'));
     (next || manage.querySelector('summary')).focus();
-    if (!next) links.remove();
   });
 }
 
