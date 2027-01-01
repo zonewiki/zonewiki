@@ -2529,8 +2529,8 @@ p > .help-tip { margin-left: .35rem; }
 .groups-list > li > .group-manage + .group-manage[open] { grid-row: 3; }
 .groups-list > li > .group-manage:last-child[open] > summary { position: absolute; top: .6rem; right: 0; }
 .groups-list > li:has(> .group-manage:last-child[open])::after { content: ""; width: 5.9rem; height: var(--control-h); }
-.groups-list a { color: var(--accent); text-decoration: none; }
-.groups-list a:hover { text-decoration: underline; }
+.groups-list a:where(:not(.btn)) { color: var(--accent); text-decoration: none; }
+.groups-list a:where(:not(.btn)):hover { text-decoration: underline; }
 .groups-list .group-name { font-weight: 600; }
 .groups-list + p, h1 + .users-help { margin-top: .5rem; }
 .groups-list .group-who { color: var(--muted); font-size: var(--text-s); }
