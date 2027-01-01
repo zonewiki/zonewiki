@@ -353,11 +353,14 @@ func (sps *Spaces) MainSpaceLine() string {
 // after the naming either, but a user's folder (StrayPrivate). A wiki that
 // came to spaces/ before the upgrade wrote the spaces' files (a
 // development build's) is not mended: these lines name what it lacks.
+// Where nobody is in the main space, which is no fault, they say what
+// sign-up and ZONE_PUBLIC come to (nobodyInMainLines).
 func (sps *Spaces) SpacesStartLines() []string {
 	var lines []string
 	if line := sps.MainSpaceLine(); line != "" {
 		lines = append(lines, line)
 	}
+	lines = append(lines, sps.nobodyInMainLines()...)
 	stray, err := sps.StraySpaces()
 	if err != nil {
 		lines = append(lines, fmt.Sprintf("what lies in the spaces' folders that no one sees isn't known: %v", err))
@@ -380,6 +383,29 @@ func (sps *Spaces) SpacesStartLines() []string {
 			lines = append(lines, fmt.Sprintf("%s: its space's member list takes in no one, so no one sees it: an admin says who is in it on "+
 				"Spaces (zonewiki space members NAME +ENTRY)", p))
 		}
+	}
+	return lines
+}
+
+// nobodyInMainLines: the start's lines on what the server's settings open to
+// people who then see nothing, as nobody is in the main space: sign-up and a
+// public wiki. None of a wiki not named yet, where neither is on.
+func (sps *Spaces) nobodyInMainLines() []string {
+	s := sps.Settings()
+	if s.Users == nil || !s.NobodyInMain() {
+		return nil
+	}
+	const add = "An admin adds people to it on Spaces (or: zonewiki space members main +everyone:writes +admins:owns)"
+	var lines []string
+	if sps.SignupOn(s) {
+		sees := "nothing"
+		if s.SignupRole == people.RoleEditor {
+			sees = "only its own pages"
+		}
+		lines = append(lines, fmt.Sprintf("sign-up is on, but nobody is in the main space: a new account sees %s until a space takes it in. %s", sees, add))
+	}
+	if sps.Cfg.Public != "" {
+		lines = append(lines, fmt.Sprintf("ZONE_PUBLIC=%s shows visitors nothing but the sign-in page, as nobody is in the main space. %s", sps.Cfg.Public, add))
 	}
 	return lines
 }

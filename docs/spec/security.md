@@ -645,6 +645,7 @@ A named wiki can be shown to people who haven't signed in, **visitors** (`ZONE_P
 
 A wiki not named yet has no visitors, whatever the setting.
 A main space whose list doesn't have `everyone` (narrowed, off, its file missing or unreadable) shows a visitor nothing but the sign-in page: every route sends them there (`visitorGate`), the wiki's guide too.
+Where its list has nobody at all (`members =`), the start's log says so.
 A visitor never has more than `everyone`'s role there: under `everyone:reads` a visitor reads the main space, and on a wiki public to edit the editor's routes reach them (`visitorEdits`) and refuse each change as to anyone who reads a page and doesn't write it (`CanWrite`: 403, sign in to change it).
 Signed in, nothing changes: a user sees and does what their role allows.
 

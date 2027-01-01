@@ -971,6 +971,8 @@ The top row is every view's: `Admin › Users` (`breadcrumb`, not in the navigat
 A link just made stands above the list, a line to copy.
 Where its host is `localhost` or a loopback address (`thisComputerOnly`), an invite's or a reset's, a line under it says that it works on this computer only, with a link to the manual's page on opening Zonewiki to other devices.
 Where sign-up is on, a line says who can sign up, and as what.
+While nobody is in the main space (`NobodyInMain`, The main space's member list, below), Invite user's form and that line each say what a new user sees until a space takes them in, their own pages or, a viewer, nothing, with **Add the main space…**, a link to Spaces; the invite is made all the same.
+Only admins are told; a main space whose file is missing, empty or can't be read isn't that, and has no such note.
 Then the list, a row a user (`.users-list`, the rows of Spaces): their name and "(you)", their role, their groups.
 A row says besides only what is out of the ordinary: **Disabled**, **Waiting for approval** or **shared** as a badge ("Active" isn't said, as most users are),
 "address not confirmed yet" or "no address" (Mail addresses, below),
@@ -2118,6 +2120,7 @@ A user who is disabled or waits for approval is in it no more than in a made spa
 Its first list is written by the start that makes a wiki new with users (no `.zone/format` yet) or names one not named yet (`4 unnamed`), by the first user set in the browser (First run in `docs/spec/security.md`) and by `zonewiki user add` of the first user of a wiki not named yet (`WriteMainSpace`, which leaves a file that is there as it is, one that can't be read and one written meanwhile too, writes none where the file isn't there but `.zone/spaces.log` has a line of it or may, as the list is lost and may have been narrower, and stops with an error, nothing written, where the file, or for a missing one the log, can't be read; on a named wiki, which lost the file with its users, it writes none and says the line to write, as the lost list may have been narrower); a wiki that had users before the main space had a list has none until it is written.
 
 **Nobody in it.** A file that says `members =`, with nothing after it, is a list with no one in it: the main space is no one's until an admin adds somebody, and no start warns of it.
+Where sign-up is on or `ZONE_PUBLIC` is set, a start's log says what comes of it: a new account sees nothing (an editor only its own pages) until a space takes it in, a visitor nothing but the sign-in page, and how to add people (`nobodyInMainLines`); the Users tab says it of invites and sign-up (The Users tab, above).
 One function answers whether it is so, `Settings.NobodyInMain` (`go/internal/people/spacefile.go`); a file that is missing, empty or can't be read isn't that but a fault, and a list whose entries name no one who is there is its owners' word.
 It doesn't say that somebody chose it: an import that found the list lost and the last entry taken out leave the same.
 

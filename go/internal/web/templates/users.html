@@ -11,9 +11,12 @@
     groups there are, as pills (js/namepick.js). Remove asks first: in the
     dialog at the end (js/admin.js), or without JavaScript in its <details>.
     A link just made is a line to copy (js/copyline.js). What is explained
-    once is behind a "?" (partials/help_tip.html). */ -}}
+    once is behind a "?" (partials/help_tip.html). Where nobody is in the
+    main space, Invite user and the sign-up's line say what a new user sees
+    then (.NobodyInMain). */ -}}
 {{define "role_help"}}{{template "help_tip" (dict "ID" . "About" "Role" "Text" "An editor writes where their spaces let them, and has private pages, notes and tasks. A viewer only reads, and has no pages of their own. An admin is an editor who also manages the wiki.")}}{{end}}
 {{define "role_admin"}}<p class="users-help role-admin">An admin manages every user, group and space, and writes the wiki's guide.</p>{{end}}
+{{define "add_main_space"}}<a href="/spaces#main-space">Add the main space…</a>{{end}}
 {{define "user_states"}}{{$u := .U}}
       {{- /* Active isn't said, as most are. */}}
       {{- if $u.Pending}} <span class="user-status user-status-waiting">Waiting for approval</span>{{else if $u.Disabled}} <span class="user-status">Disabled</span>{{end}}
@@ -121,6 +124,7 @@
 <details class="settings-new"{{if .NewOpen}} open{{end}}>
   <summary class="btn btn-primary">Invite user</summary>
   {{- if .NewOpen}}<p class="users-error" role="alert">{{.Error}}</p>{{end}}
+  {{- if .NobodyInMain}}<p class="users-help" role="note">Nobody is in the main space. A user you invite sees only their own pages, and a viewer, who has none, sees nothing, until a space takes them in. {{template "add_main_space"}}</p>{{end}}
   <form method="post" action="/admin/users/invite" id="new" class="users-invite">
     <input type="text" name="name" value="{{.NewName}}" placeholder="User name" required pattern="[a-z0-9]+(-[a-z0-9]+)*" title="Lowercase letters, digits and hyphens" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="User name">
     <select name="role" aria-label="Role">
@@ -152,6 +156,9 @@
 {{- if .Signup}}
 <p class="users-help users-signup">Anyone{{with .SignupDomains}} with an address at {{range $i, $d := .}}{{if $i}}, {{end}}{{$d}}{{end}}{{end}} can sign up at <a href="/signup">/signup</a>, as {{.SignupRole}}{{if .SignupApproval}}; you approve each account{{end}}.
   {{- template "help_tip" (dict "ID" "help-signup" "About" "Sign-up" "Text" "The settings signup-role, signup-domains and signup-approval change who can. To turn sign-up off, take ZONE_SIGNUP out of the deployment's .env.")}}</p>
+{{- if .NobodyInMain}}
+<p class="users-help" role="note">Nobody is in the main space, so a new account sees {{if eq .SignupRole "viewer"}}nothing{{else}}only its own pages{{end}} until a space takes it in. {{template "add_main_space"}}</p>
+{{- end}}
 {{- end}}
 <datalist id="user-groups">{{range .Groups}}<option value="{{.}}">{{end}}</datalist>
 <ul class="groups-list users-list">

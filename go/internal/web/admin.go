@@ -133,7 +133,10 @@ type usersView struct {
 	SignupRole     string
 	SignupDomains  []string
 	SignupApproval bool
-	Mail           bool // the wiki sends mail: a user's address is set here
+	// NobodyInMain: nobody is in the main space, so who is invited or signs up
+	// sees no shared page: said at Invite user and at the sign-up's line.
+	NobodyInMain bool
+	Mail         bool // the wiki sends mail: a user's address is set here
 	// Invite user's form: open, with why, as an invite was refused; the
 	// name and role sent with it.
 	NewOpen          bool
@@ -279,7 +282,7 @@ func (v *usersView) openRow(r *http.Request) {
 func (sv *Server) usersData(r *http.Request) *usersView {
 	s, me := sv.wk.Store.Settings(), userOf(r)
 	v := &usersView{Me: me.Name, Mail: sv.wk.Store.Cfg.Mail.On(), Roles: people.Roles, NewRole: people.RoleEditor, Groups: access.KnownGroups(s), Tabs: adminTabs, Tab: "users", Sequences: sv.sequenceNotice(r),
-		Signup: sv.wk.Spaces.SignupOn(s), SignupRole: s.SignupRole, SignupDomains: s.SignupDomains, SignupApproval: s.SignupApproval,
+		Signup: sv.wk.Spaces.SignupOn(s), SignupRole: s.SignupRole, SignupDomains: s.SignupDomains, SignupApproval: s.SignupApproval, NobodyInMain: s.NobodyInMain(),
 		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), []access.Crumb{{Label: "Admin", Href: "/admin"}, {Label: "Users", Href: ""}}, "", false, "", "")}
 	v.Links, v.LinksUnreadable = sv.openLinks()
 	var err error

@@ -1327,6 +1327,9 @@ var peopleForAnyone = []string{
 	"SpaceKeys", "SpaceFileName", "SpaceFilesDir", "SpacesLogName", "SpacesLogMayName", "ListSpaceFiles", "SpaceFileEmpty", "SpaceTitleBad", "DefaultTitle",
 	"MainSpaceTitle", "EndedErased", "SpacesChange", "MsgSpaceEntryBad", "MsgSpaceEntryTwice", "MsgSpaceFileBroken",
 	"MsgSpaceFileEmpty", "MsgSpaceNoFile", "MsgGroupNameInvalid", "MsgGroupNameRule",
+	// Whether the main space's list has no one at all: the same answer for every
+	// asker, names nobody and lets nobody in. A door says so in words alone.
+	"Settings.NobodyInMain",
 	// Groups: who is in a group (not a place) is held by
 	// TestMembershipIsAskedInOnePlace where it says so. KeepsAdmin, IsAdmin and
 	// HasAdmin say the role admin, Groups the names of all groups, with no one in
