@@ -112,6 +112,9 @@ func TestAGuideThatCantBeReadIsNotItsMembersToCommit(t *testing.T) {
 	if cn.MayCommit(bob, "dev/AGENTS.md") || !cn.MayCommit(bob, "dev/b.md") {
 		t.Fatal("with dev whole: bob, no owner of dev, commits its guide, or not its page")
 	}
+	if cn.MayCommit(bob, "main/CLAUDE.md") || !cn.MayCommit(bob, "main/CLAUDE") { // a file of main's, no guide
+		t.Error("bob, no admin, commits the wiki's guide, or not the file main/CLAUDE")
+	}
 	brokenPartDamage(t, cn, "folder")
 	if cn.MayCommit(bob, "dev/AGENTS.md") {
 		t.Error("with dev shut bob may commit its guide")

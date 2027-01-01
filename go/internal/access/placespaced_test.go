@@ -47,7 +47,7 @@ func TestPlaceSpacedRelTable(t *testing.T) {
 	guide := place.Place{Kind: place.OfGuide}
 	for rel, want := range map[string]place.Place{
 		"main/x": place.Everyone(), "main/a/b.md": place.Everyone(), "main/index": place.Everyone(),
-		"main/wiki-guide": guide, "main/AGENTS": guide, "main/CLAUDE": guide, "main/AGENTS.md": place.Everyone(), // a page named AGENTS.md
+		"main/wiki-guide": guide, "main/AGENTS": guide, "main/CLAUDE": guide,
 		"main/notes/wiki-guide": place.Everyone(), "main/_tasks/tasks.json": place.Everyone(),
 		"dev/x": dev, "dev/_assets/a.png": dev, "dev/_tasks/files/t1/_assets/a.png": dev,
 		"~/alice/home/x": alice, "~/alice/home/journal/x": alice, // the book is not asked below home

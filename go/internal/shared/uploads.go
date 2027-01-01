@@ -349,7 +349,7 @@ func (sh *Shared) KeptRel(p place.Place, file string) string {
 // other file, a task's files among them (_tasks/files/<id>/_assets/).
 func (sh *Shared) UploadOf(rel string) (place.Place, string, bool) {
 	name := pagefiles.BaseName(rel)
-	p := sh.PlaceOf(rel)
+	p := sh.FilePlaceOf(rel)
 	if _, keeps := p.Uploads(); !keeps || !pagefiles.UploadNamed(name) || pagefiles.UploadRel(p, name) != rel {
 		return place.Place{}, "", false
 	}
