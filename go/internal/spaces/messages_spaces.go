@@ -27,15 +27,16 @@ type said = saidpkg.Said
 const (
 	msgWhoForGone message = "Your choice of who this wiki is for couldn't be kept, so you weren't added. " +
 		"If the form doesn't ask for it again, sending it may set the wiki up without that choice, and everyone who uses the wiki may then be in its main space."
-	msgWhoForNotWritten message = "Who this wiki is for couldn't be written down, so you weren't added. The server's log says why."
-	msgWhoForNotKept    message = "Who this wiki is for can't be chosen: %s."
-	msgWhoForNamed      message = "it has a user, or had one"
-	msgWhoForNoAdmin    message = "this change gives it no admin"
-	msgWhoForImported   message = "it was imported"
-	msgWhoForPublic     message = "ZONE_PUBLIC opens it to visitors"
-	msgWhoForHolds      message = "its main space isn't new: %s is in it, or was changed"
-	msgWhoForHasList    message = "%s is a list of its own"
-	msgWhoForUnseen     message = "whether it is new can't be told (%s)"
+	msgWhoForNotWritten message = "Who this wiki is for couldn't be written down, so you weren't added. The server's log says why. " +
+		"If the form doesn't ask for it again, sending it may set the wiki up without that choice, and everyone who uses the wiki may then be in its main space."
+	msgWhoForNotKept  message = "Who this wiki is for can't be chosen: %s."
+	msgWhoForNamed    message = "it has a user, or had one"
+	msgWhoForNoAdmin  message = "this change gives it no admin"
+	msgWhoForImported message = "it was imported"
+	msgWhoForPublic   message = "ZONE_PUBLIC opens it to visitors"
+	msgWhoForHolds    message = "its main space isn't new: %s is in it, or was changed"
+	msgWhoForHasList  message = "%s is a list of its own"
+	msgWhoForUnseen   message = "whether it is new can't be told (%s)"
 )
 
 // Writing a space's member list or title (SetSpaceMembers, SetSpaceTitle,

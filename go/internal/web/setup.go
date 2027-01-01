@@ -93,7 +93,11 @@ func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
 func (sv *Server) setupSent(w http.ResponseWriter, r *http.Request, v *setupView) (done bool) {
 	name := strings.ToLower(strings.TrimSpace(r.PostFormValue("username")))
 	password := r.PostFormValue("password")
-	v.Username, v.For = name, r.PostFormValue("for")
+	v.Username = name
+	answer, known := setupAnswer(r.PostFormValue("for"))
+	if known {
+		v.For = r.PostFormValue("for")
+	}
 	if v.Error = setupFormError(r, name, password); v.Error != "" {
 		return false
 	}
@@ -101,7 +105,6 @@ func (sv *Server) setupSent(w http.ResponseWriter, r *http.Request, v *setupView
 		v.Error = setupRefusalSaid(err.Error())
 		return false
 	}
-	answer, known := setupAnswer(v.For)
 	if answer == spaces.NotSaid {
 		why := sv.wk.Spaces.WhoForAsked()
 		if !known || why == nil {

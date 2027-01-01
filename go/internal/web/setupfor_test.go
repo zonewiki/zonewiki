@@ -112,6 +112,10 @@ func TestSetupKeepsTheAnswerOfAFormThatComesBack(t *testing.T) {
 	if !strings.Contains(body, `value="me" checked`) || strings.Contains(body, `value="others" checked`) || !strings.Contains(body, "The passwords differ.") {
 		t.Errorf("%s", body)
 	}
+	form.Set("for", "them") // not an answer the form has, so it isn't held
+	if body = setupSend(t, web(setupForWiki(t, map[string]string{"main/plans.md": "# Plans\n"})), form).Body.String(); strings.Contains(body, `name="for"`) {
+		t.Errorf("an answer the form doesn't know: %s", body)
+	}
 }
 
 // Where the wiki isn't new, or is open to visitors, the form asks nothing

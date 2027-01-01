@@ -302,7 +302,7 @@ func TestWhoForIsTheFirstUsersAlone(t *testing.T) {
 }
 
 // Where the list, or "Just me"'s line in the log, can't be written, no user
-// is added, and who isn't signed in is told no path.
+// is added, and who isn't signed in is told no path, and what sending again may do.
 func TestWhoForThatCantBeWrittenAddsNoOne(t *testing.T) {
 	t.Parallel()
 	const closed = "the lists' folder, closed to writes"
@@ -332,7 +332,7 @@ func TestWhoForThatCantBeWrittenAddsNoOne(t *testing.T) {
 			} else {
 				err = wk.NameWikiFor(by, JustMe, whoForUser(by))
 			}
-			if !AnswerNotKept(err) || by != "" && strings.Contains(err.Error(), ".zone") {
+			if !AnswerNotKept(err) || by != "" && (strings.Contains(err.Error(), ".zone") || !strings.Contains(err.Error(), "may set the wiki up without that choice")) {
 				t.Errorf("%s by %q: %v", at, by, err)
 			}
 			if now := whoForRead(wk, ".zone/config"); now != was {
