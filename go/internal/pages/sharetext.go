@@ -57,7 +57,7 @@ func (v shareView) of(content, slug string) sharedWords {
 func (v shareView) titleOf(content, slug string) string {
 	v.from, _ = place.FromPage(slug)
 	v.page = slug
-	_, body := mdtext.ParseFrontmatter(content)
+	_, body := strangersFrontmatter(content)
 	if head, ok := mdtext.ToTitle(body); ok && endsByItself(head) {
 		head = v.markdown(head)
 		if _, ok := mdtext.ToTitle(head); ok { // no address before the title took it along
@@ -84,7 +84,7 @@ func (v shareView) title(cleaned, slug string) string {
 // the one its text has without its comments: a "# " line in one is none.
 func (v shareView) shareText(content, slug string) sharedWords {
 	v.page = slug
-	meta, body := mdtext.ParseFrontmatter(content)
+	meta, body := strangersFrontmatter(content)
 	out := sharedWords{Tldr: v.plain(meta.Tldr), Text: v.markdown(body)}
 	out.Title = v.title(out.Text, slug)
 	for _, s := range meta.Sources {

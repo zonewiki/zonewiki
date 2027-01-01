@@ -220,15 +220,26 @@ var errUnjudged = errors.New("whether it is a page couldn't be told")
 // them as a word (tagWords): what isn't read as a list ("#x #noshare",
 // "[noshare" never closed, "noshare # why") is one tag to the app, but its
 // writer meant the word. "noshare policy" hides too, the safe side; a tag of
-// the setting with a blank in it is only found whole. A frontmatter after a byte
-// order mark or empty lines counts too: a file made elsewhere may start with
-// them, and is all text to every reader, but its writer meant the tag.
+// the setting with a blank in it is only found whole. Read as strangersFrontmatter.
 func noshareTagged(tags map[string]bool, text string) bool {
-	meta, _ := mdtext.ParseFrontmatter(strings.TrimLeft(text, "\ufeff \t\n"))
+	meta, _ := strangersFrontmatter(text)
 	named := func(t string) bool { return tags[people.NoshareTag(t)] }
 	return slices.ContainsFunc(meta.Tags, func(t string) bool {
 		return named(t) || slices.ContainsFunc(tagWords(t), named)
 	})
+}
+
+// strangersFrontmatter: mdtext.ParseFrontmatter for what strangers may read,
+// where one after a byte order mark or empty lines counts too: a file made
+// elsewhere may start with them, and is all text to its members, but its
+// writer meant the tags. Without one the text is as it was.
+func strangersFrontmatter(text string) (mdtext.Frontmatter, string) {
+	from := strings.TrimLeft(text, "\ufeff \t\n")
+	meta, body := mdtext.ParseFrontmatter(from)
+	if len(body) == len(from) {
+		return meta, text
+	}
+	return meta, body
 }
 
 // HidesItself: a page whose text is text is hidden from strangers by a

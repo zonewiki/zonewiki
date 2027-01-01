@@ -149,6 +149,18 @@ func TestShareTextTitleTldrSources(t *testing.T) {
 			t.Errorf("sources %q: %q", form, got.Sources)
 		}
 	}
+	// Frontmatter that noshare is read from is none of the text, whatever is
+	// before it; without one the text is as it was.
+	for _, before := range []string{"", "\ufeff", "\n\n", "\n \t\ufeff\n"} {
+		if got := v.shareText(before+"---\ntags: [acme]\ntldr: short\n---\n# Plan\n", "dev/plans/road-map"); got.Text != "# Plan\n" || got.Title != "Plan" || got.Tldr != "short" {
+			t.Errorf("frontmatter after %q: %+v", before, got)
+		}
+	}
+	for _, text := range []string{"\n    code\n\ntext", "\ufeff# Plan\n", "\n---\nnever: closed\n"} {
+		if got := v.shareText(text, "dev/plans/road-map").Text; got != text {
+			t.Errorf("%q without frontmatter: %q", text, got)
+		}
+	}
 	// A comment's heading is no title; a page without one has its own name.
 	if got := v.shareText("<!--\n# Acme\n-->\ntext", "dev/plans/road-map").Title; got != "Road Map" {
 		t.Errorf("title of a page without a heading: %q", got)
@@ -164,6 +176,8 @@ func TestShareTitleIsThePagesOwn(t *testing.T) {
 		"# Plan\n\n[[secret]]":                             "Plan",
 		"intro\n\n# Plan at /page/acme\n# Two\n":           "Plan at (another page)",
 		"---\ntags: [a]\n---\n\n# Plan\n":                  "Plan",
+		"\ufeff---\n# tags\n---\n# Plan\n":                 "Plan",
+		"\n \n---\n# tags\n---\n# Plan\n":                  "Plan",
 		"---\ntags: [a]\n---\n---\n# In\n---\n# Plan\n":    "Plan",
 		"---\n# Plan\n<!--x-->---\n# Two\n":                "Two",
 		"<!--\n# Acme\n-->\n# Plan\n":                      "Plan",
