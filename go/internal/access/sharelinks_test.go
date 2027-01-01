@@ -65,7 +65,8 @@ func shareMade(t *testing.T, ac *Access, user, target string, folder bool) (stri
 }
 
 // shareOpens: whether the link opens now, FindShare and OpenShares saying the
-// same of it, or OpenShares, with a set not swept, that it can't be told; a
+// same of it, or OpenShares, with a set not swept, that it can't be told, and
+// SharesToList too, which lists it whether it opens or not; a
 // failure to tell of FindShare's ends the test.
 func shareOpens(t *testing.T, ac *Access, token string) bool {
 	t.Helper()
@@ -73,11 +74,15 @@ func shareOpens(t *testing.T, ac *Access, token string) bool {
 	if err != nil && !errors.Is(err, ErrNoShare) {
 		t.Fatal(err)
 	}
+	is := func(l ShareLink) bool { return l.Hash == people.HashToken(token) }
+	if all, opens, listErr := ac.SharesToList(ac.Settings()); listErr != nil || slices.ContainsFunc(all, func(l ShareLink) bool { return is(l) && opens(l) != (err == nil) }) {
+		t.Errorf("the link listed to who may end it: %v; it opens: %v, and it is said not to, or the other way", listErr, err == nil)
+	}
 	open, listErr := ac.OpenShares(ac.Settings())
 	if errors.Is(listErr, errSharesUnswept) && len(ac.unsweptShares()) > 0 {
 		return err == nil
 	}
-	if listed := slices.ContainsFunc(open, func(l ShareLink) bool { return l.Hash == people.HashToken(token) }); listErr != nil || listed != (err == nil) {
+	if listed := slices.ContainsFunc(open, is); listErr != nil || listed != (err == nil) {
 		t.Errorf("the link is among the open ones: %v, %v; it opens: %v", listed, listErr, err == nil)
 	}
 	return err == nil
