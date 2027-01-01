@@ -22,7 +22,7 @@ The manual is for people who use Zonewiki (and, in `self-hosting.md` and `your-d
   | editor, Markdown, mentions, Tell… | `writing.md` |
   | history, Changes, undo, watching pages | `history.md` |
   | tasks, lists, assigning, news about tasks | `tasks.md` |
-  | users, spaces, groups, roles, moving a page to other readers, notifications | `teams.md` |
+  | users, spaces, groups, roles, moving a page to other readers, share links, notifications | `teams.md` |
   | who may change guides | `wiki-guide.md` |
   | commands and settings | `self-hosting.md` |
   | the data folder, backups, export | `your-data.md` |

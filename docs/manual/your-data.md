@@ -32,6 +32,7 @@ A folder inside `main/` named `private` is not private.
 - `spaces/`: who is in each space;
 - `secret_key`: the key that keeps people signed in;
 - `grants` and `links`: the assistants connected by signing in, and open invite and reset links;
+- `share-links`: the open [share links](teams.md#share-links), without their addresses;
 - `watch/` and `seen/`: what each user watches, has read and wants mailed;
 - `index/`: the search indexes, which Zonewiki can always build again.
 
@@ -115,6 +116,11 @@ If a push is refused after a power cut, fetch and merge, then push again.
 Put the whole folder back where `ZONE_DATA` points and start Zonewiki.
 The files must belong to the user Zonewiki runs as, and only that user should be able to read `.zone/config` and `.zone/secret_key`.
 Without `secret_key` everyone signs in again; without `grants` the assistants connected by signing in connect again.
+
+If your wiki has [share links](teams.md#share-links), delete `.zone/share-links` from the restored folder before you start Zonewiki.
+Otherwise links revoked since the backup open again until their day.
+Deleting the file ends every link, so people make the ones they still need again.
+Delete it too before you start an older Zonewiki on the folder ([Share links for strangers](self-hosting.md#share-links-for-strangers)).
 
 If you roll the folder back to a snapshot in place, without restarting the machine, have Zonewiki check the history:
 

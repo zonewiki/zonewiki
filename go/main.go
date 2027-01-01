@@ -64,6 +64,9 @@ Environment:
   ZONE_MODEL_DIR             where the semantic model's files are
   ZONE_PUBLIC                view: anyone reads the shared pages without signing in; edit: and edits
                              them (needs users; no tasks, notes or private pages for visitors)
+  ZONE_SHARE_LINKS           on: whoever writes in a space can show a page or a folder of it by a link,
+                             without an account, for 90 days at most; off (the default): a start ends
+                             every such link for good
   ZONE_SIGNUP                1: people may make an account at /signup (needs mail, users, base-url)
   ZONE_SMTP_HOST, _PORT      the mail server Zonewiki sends its mail through (port default 587)
   ZONE_SMTP_USER, _PASSWORD  signing in to it (only over TLS, or to this machine)

@@ -315,6 +315,7 @@ Remove users with `./run.sh user remove NAME` or on the Admin page, not in the f
 | `TZ` | Environment | The server's timezone, such as `Europe/Berlin` (default: the host's); a wiki with a `timezone` of its own uses that |
 | `ZONE_ALLOW_REMOTE` | Environment | `1`: other devices on the network reach Zonewiki |
 | `ZONE_PUBLIC` | Environment | `view` or `edit`: people read, or edit, without signing in |
+| `ZONE_SHARE_LINKS` | Environment | `on`: people who write in a space can show a page or folder of it to strangers by a link ([Share links for strangers](#share-links-for-strangers)) |
 | `ZONE_SIGNUP`, `ZONE_SMTP_*` | Environment | Sign-up and the mail server ([Mail](#mail)) |
 | `ZONE_PORT` | Environment | The host's port, in a container (default 5080) |
 | `ZONE_SEMANTIC_SEARCH` | Environment | `on`: search by meaning too ([Search by meaning](search.md#search-by-meaning)); about 0.4 GB more memory, the model in the image or downloaded once (0.32 GB) |
@@ -492,6 +493,32 @@ Write your imprint and privacy policy (a page of the wiki will do) and name them
 ./run.sh config set imprint /page/imprint
 ./run.sh config set privacy https://example.org/privacy
 ```
+
+## Share links for strangers
+
+With `ZONE_SHARE_LINKS=on` in the environment, whoever writes in a space can make an address that shows one of its pages or folders to people without an account, for 90 days at most.
+It is off by default, and holds for the whole wiki.
+What people can do with it: [Share links](teams.md#share-links).
+
+Before you turn it on:
+
+- Set `base-url`, so that the links start with the address others reach your wiki at.
+- Look at what your reverse proxy logs.
+  The address is all it takes to open a link, so whoever reads the log can open the links in it until they end.
+  Leave addresses that start with `/share/` out of the log, or keep it short.
+  Zonewiki's own log never has the address.
+
+> [!WARNING]
+> Starting Zonewiki with share links off ends every link for good.
+> Turning them on again brings none back.
+
+Two things Zonewiki can't see by itself:
+
+- **A user replaced by hand:** if you edit `.zone/config` while Zonewiki is stopped, and give the name of an old account to another person, the old account's share links stay open in the new one's name.
+  Revoke them, or start Zonewiki once with share links off and then on again.
+  `./run.sh user remove NAME` ends a user's links for you.
+- **An older Zonewiki:** a version from before share links ends none of them, and they may open again once you update.
+  Delete `.zone/share-links` before you go back to one; that ends every link.
 
 ## Updating Zonewiki
 

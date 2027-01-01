@@ -1,7 +1,7 @@
 # Teams
 
 Zonewiki works for one person, and just as well for a team sharing one wiki.
-This page explains how several people use one wiki: signing in, private pages, spaces, groups and roles.
+This page explains how several people use one wiki: signing in, private pages, spaces, groups, roles and share links.
 The second half is for admins: adding people, invite links, sign-up and a public wiki.
 
 ## Users
@@ -374,6 +374,89 @@ So do **Move to wiki** for a note and **Move folder…** on a folder's page list
 > The original files stay in the old space, and its people can still open them.
 
 The full rules: [Who may move a page to another space](../spec/users.md#who-may-move-a-page-to-another-space).
+
+## Share links
+
+A **share link** is an address that shows one page, or the pages of one folder, to anyone who has it, without an account.
+Each link ends by itself after 90 days at most.
+You have share links only if whoever runs your wiki turned them on ([Share links for strangers](self-hosting.md#share-links-for-strangers)).
+
+### Making a share link
+
+You can make one for any page or folder in a space you write in, the main space too.
+
+1. Choose **Share link…** in the page's ⋯ menu.
+   For a folder, click it in the breadcrumb and choose **Share link…** above its list of pages.
+2. Under **The link works for**, choose 7, 30 or 90 days.
+3. Click **Make the link**.
+4. Click **Copy** and send the address to whom it is for.
+
+The address is shown only this once, and Zonewiki can't show it again.
+If you lose it, revoke the link and make another.
+
+- **A page's link** shows that page alone.
+- **A folder's link** shows every page in the folder and its subfolders, also those added later.
+  It opens the folder's `index` page, if there is one, with a list of the other pages below it.
+- Strangers see a page as it is now: each change you save shows at once, also while you are still editing.
+- Private pages, guides and pages [not for sharing](navigation.md#pages-not-for-sharing) can't be shared, and neither can a whole space: share a folder in it.
+- A space has at most 50 open links, and you can make 10 in an hour.
+
+> [!WARNING]
+> Whoever gets hold of the address reads the page, not only the person you sent it to.
+> It stays in their browser's history and in the mail or chat you sent it with, and a company's or provider's proxy may keep it in its log.
+> Share only what may be passed on, for as short a time as will do.
+
+### What strangers see
+
+They see the title, the summary, the text and the sources, with the pictures and files the page shows, and nothing of the wiki around it.
+
+| On the page | What strangers see |
+|---|---|
+| A link to a page that the share link shows too | a link that opens it |
+| A link to any other page | "(another page)", whether that page exists or not |
+| A task or a task list | "(a task)" |
+| A picture or file the page shows | the file, exactly as it was uploaded |
+| Tags, history, comments, backlinks, who wrote it | nothing |
+| The names of the space and of the folders above | nothing; a shared folder's own subfolders are named |
+
+What you typed yourself stays: a colleague's name, an `@mention`, the words of a link, anything in code.
+So read the page once with a stranger's eyes before you send the link.
+
+> [!WARNING]
+> Zonewiki doesn't clean files: a photo may say where it was taken, and a PDF who wrote it.
+
+### When a share link ends
+
+A share link stops working
+
+- on the day it says;
+- when someone revokes it;
+- when the person who made it can no longer write in the space: they left it, only read there now, or their account was disabled or removed;
+- when the space is archived or closed;
+- when the page or folder is deleted, or moved to another space;
+- when a shared folder has no page left, or is moved into a folder that already has pages;
+- when whoever runs the wiki turns share links off.
+
+It stays ended, also when the page is restored, the space is unarchived or the person may write again: make a new one.
+A page or folder renamed within its space keeps its link.
+Anyone who opens an ended link sees "This link doesn't work", without the reason.
+
+### Seeing and revoking share links
+
+Above its title, a shared page tells everyone in the space, such as **Shared by link until 30 January, by anna**.
+**Share link…** lists the links that show the page or folder.
+**Revoke** beside one ends it at once; what someone has already read or saved stays with them.
+You can revoke the links you made, a space's owners all of its links, and an admin every link.
+
+On **Settings › Spaces**, **Manage…** lists all links of a space you own: what each shows, who made it and until when.
+It also lists links that open nothing just now, because their page is tagged `#noshare`.
+An admin who isn't in the space sees who made a link and when it ends, but not what it shows.
+The space's latest changes there say who made or revoked a link, but not for which page.
+
+When you move a page or file a note to where a share link shows it, Zonewiki asks first.
+When you import pages into a shared folder or restore one there, it says that strangers will read them.
+
+The full rules: [Share links](../spec/security.md#share-links).
 
 ## For admins
 

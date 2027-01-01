@@ -14,7 +14,9 @@ import (
 
 // The usage text names the commands that commands runs, all of them and
 // no other: a command added to one is added to the other. A name with
-// dashes (--version) is another spelling of the command without them.
+// dashes (--version) is another spelling of the command without them. Its
+// Environment names the switch of the share links, which nothing in the
+// browser tells of while it is off.
 func TestTheUsageNamesEveryCommand(t *testing.T) {
 	section := usage[strings.Index(usage, "\nCommands:\n")+len("\nCommands:\n"):]
 	section = section[:strings.Index(section, "\n\n")]
@@ -38,6 +40,9 @@ func TestTheUsageNamesEveryCommand(t *testing.T) {
 	}
 	if len(named) < 10 {
 		t.Errorf("found %d commands in the usage, want the section's every one", len(named))
+	}
+	if _, environment, _ := strings.Cut(usage, "\nEnvironment:\n"); !strings.Contains(environment, "\n  ZONE_SHARE_LINKS  ") {
+		t.Error("the usage's Environment doesn't name ZONE_SHARE_LINKS")
 	}
 }
 

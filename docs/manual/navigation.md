@@ -78,6 +78,7 @@ You see only folders and pages you may see.
 - **New page here** makes a new page in that folder, where you can write.
 - **Move folder…** moves the folder, with everything in it, to a space you write in.
   When that changes who sees the pages, Zonewiki tells you first ([Moving a page to more or fewer readers](teams.md#moving-a-page-to-more-or-fewer-readers)).
+- **Share link…** makes an address that shows the folder's pages to people without an account, where your wiki has [share links](teams.md#share-links) on.
 
 The full rules: [The folder view](../spec/navigation.md#the-folder-view).
 
@@ -307,6 +308,14 @@ In a page's tags you can write it with the `#` or without.
 A tag with the word in it, such as `noshare policy`, hides its page too; `noshare-policy` is another tag and doesn't.
 They're left out of search, Notes and every list, a link to one is plain text, and opening one shows only "Hidden page".
 Whoever runs your wiki can choose other tags or whole folders (see [Running Zonewiki yourself](self-hosting.md)).
+
+[Share links](teams.md#share-links) never show these pages either, whether Sharing mode is on or off.
+So tag a page `#noshare` to keep it out of a folder you share.
+
+> [!WARNING]
+> Taking the tag off a page in a shared folder opens the page to everyone who has the link, and nothing asks you first.
+> So does a change of the tags or folders that are not for sharing.
+> The line above the page's title then says that it is shared.
 
 Uploaded files are hidden only when a whole space is not for sharing, and a markdown file (`.md`) also when it is tagged `#noshare` itself.
 Opening one then shows only "Hidden file", and downloading it may fail; a page you show keeps its pictures.

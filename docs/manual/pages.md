@@ -36,6 +36,7 @@ At the top right of every page are an **Edit** button (or press `e`) and a **⋯
 | **Discuss…** | raises a point on the page for its other readers, without changing it (see [Discussing a page](#discussing-a-page)) |
 | **Tell…** | lets people who read the page know of it (see [Telling someone about a page](writing.md#telling-someone-about-a-page)) |
 | **Move to space…** or **Make shared…** | moves the page to another place you write in, to more readers or fewer (below) |
+| **Share link…** | makes an address that shows the page to people without an account, where your wiki has [share links](teams.md#share-links) on |
 | **Rename…** | gives the page a new name or folder (below) |
 | **Delete…** | deletes the page after asking (also `Ctrl+Delete`) |
 
@@ -197,6 +198,7 @@ When you no longer need it, close it with **Close…** under **Manage…** on **
 
 Where a page is kept says who sees it, so sharing a page means moving it, with **Move to space…** (or **Make shared…**) in the ⋯ menu.
 How it works, and what happens to links and files: [Moving a page to more or fewer readers](teams.md#moving-a-page-to-more-or-fewer-readers).
+To show a page to someone without an account for some days, make a [share link](teams.md#share-links).
 
 ## Deleting a page
 

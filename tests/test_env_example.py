@@ -14,8 +14,7 @@ REPO = Path(__file__).resolve().parent.parent
 # bench (ZONE_TEST_RACE, ZONE_CRASH_*, ZONE_BENCH_*): .env.example needn't list them.
 INTERNAL = {"ZONE_BUILD", "ZONE_HOST_DATA", "ZONE_COPY_REPO", "ZONE_MODEL_DIR", "ZONE_TEST_RACE", "ZONE_TESTS_TOGETHER", "ZONE_BENCH_SLACK",
             "ZONE_BENCH_SIZE", "ZONE_BENCH_TOGETHER_JSON", "ZONE_E2E_REPEAT", "ZONE_NO_TEST_LOCK", "ZONE_PROBE",
-            "ZONE_CRASH_DIR", "ZONE_CRASH_KEEP",
-            "ZONE_SHARE_LINKS"}  # until links can be made: then .env.example and the manual name it
+            "ZONE_CRASH_DIR", "ZONE_CRASH_KEEP"}
 
 def _example_keys() -> set[str]:
     text = (REPO / ".env.example").read_text(encoding="utf-8")

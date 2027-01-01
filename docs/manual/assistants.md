@@ -117,6 +117,10 @@ Every change it makes is a commit in your name, marked as an assistant's, and yo
 > An assistant reads whatever you point it at, a mail or a web page too, and such text can carry instructions meant for it.
 > Give writing access to assistants you trust, and look over what they changed now and then.
 
+An assistant makes no [share links](teams.md#share-links) and can't revoke one.
+It may write into a page that strangers read through one, and is then told "Strangers with a link read this page."
+Before it moves a page to where a share link shows it, it has to confirm the move.
+
 ## Give a connection less
 
 When you click **Allow**, you can give an assistant less than you have.
