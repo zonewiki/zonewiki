@@ -247,7 +247,8 @@ func TestAListsRenameOrMoveIsRefusedWhereADraftCantBeCommittedFirst(t *testing.T
 			brokenListLocked(t, "zeta/board", locked, func(cn *Tasks, ph shared.PagesHeld) error {
 				cn.TaskFiles.Lock()
 				defer cn.TaskFiles.Unlock()
-				return cn.MoveListTo(ph, access.AsUser("alice"), tasksyntax.ListInfo{Name: "board", Owner: taskmodel.SpaceOwner("zeta")}, taskmodel.SharedOwner(), "Move", "", nil, nil)
+				_, err := cn.MoveListTo(ph, access.AsUser("alice"), tasksyntax.ListInfo{Name: "board", Owner: taskmodel.SpaceOwner("zeta")}, taskmodel.SharedOwner(), "Move", "", nil, nil)
+				return err
 			})
 		})
 	}
@@ -262,7 +263,7 @@ func TestAListsMoveTellsNoOneOfAPageTheyDontSee(t *testing.T) {
 	cn.WithPagesLocked(func(ph shared.PagesHeld) {
 		cn.TaskFiles.Lock()
 		defer cn.TaskFiles.Unlock()
-		err = cn.MoveListTo(ph, access.AsUser("alice"), tasksyntax.ListInfo{Name: "board", Owner: taskmodel.SpaceOwner("zeta")}, taskmodel.SharedOwner(), "Move", "", nil, nil)
+		_, err = cn.MoveListTo(ph, access.AsUser("alice"), tasksyntax.ListInfo{Name: "board", Owner: taskmodel.SpaceOwner("zeta")}, taskmodel.SharedOwner(), "Move", "", nil, nil)
 	})
 	if err != nil {
 		t.Error(err)

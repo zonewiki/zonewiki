@@ -1673,7 +1673,9 @@ def test_an_imported_task_takes_up_no_other_spaces_files(client, wiki):
 def test_an_assistant_moves_a_task_and_a_list_with_the_yes_it_was_told(client, wiki):
     """update_task and rename_task_list to another space: the first try
     answers the question and the confirm to pass once the user said yes;
-    the second, with it, moves; a confirm of another move is none."""
+    the second, with it, moves; a confirm of another move is none. A list's
+    move and its rename say that the space's guide, which no assistant
+    changes, names it as it was."""
     sign_in(client, "carol")
     task = client.post("/api/tasks", json={"title": "Desk", "list": "team"}, headers=HOST).get_json()["id"]
     out = mcp(client, "carol", "update_task", id=task, list=REF)
@@ -1684,6 +1686,8 @@ def test_an_assistant_moves_a_task_and_a_list_with_the_yes_it_was_told(client, w
     assert "Desk" in mcp(client, "carol", "update_task", id=task, list=REF, confirm=yes)
     assert [t["list"] for t in client.get("/api/tasks", headers=HOST).get_json() if bare(t["id"]) == bare(task)] == [REF]
     # A list by its new name with its space.
+    guide, stays = "# Guide\n\n[[tasks: list=main/desks]]\n\n[[tasks: list=desks]]\n", "\nNote: where a guide names the list it stays as it was"
+    write_page(wiki, layout.space("hiring", "AGENTS"), guide)
     assert client.post("/tasks/new-list", data={"name": "desks"}, headers=HOST).status_code == 302
     out = mcp(client, "carol", "rename_task_list", list="desks", new_name="hiring/desks")
     assert "the list “desks”" in out and "moved out of the main space" in out, out
@@ -1692,11 +1696,12 @@ def test_an_assistant_moves_a_task_and_a_list_with_the_yes_it_was_told(client, w
     other = mcp(client, "carol", "rename_task_list", list="desks", new_name="hiring/desks", confirm=yes.split("#")[0] + "#0")
     assert "Moved the list" not in other
     out = mcp(client, "carol", "rename_task_list", list="desks", new_name="hiring/desks", confirm=yes)
-    assert out.startswith("Moved the list"), out
+    assert out.startswith("Moved the list") and stays in out, out
     assert "desks" in (wiki / layout.lists_file(layout.space("hiring"))).read_text()
     # A new name written with the list's own space is a rename there.
     out = mcp(client, "carol", "rename_task_list", list="hiring/desks", new_name="hiring/tables")
-    assert out.startswith("Renamed the list hiring/desks to hiring/tables"), out
+    assert out.startswith("Renamed the list hiring/desks to hiring/tables") and stays in out, out
+    assert (wiki / layout.space("hiring", "AGENTS.md")).read_text() == guide
     assert "tables" in (wiki / layout.lists_file(layout.space("hiring"))).read_text()
 
 

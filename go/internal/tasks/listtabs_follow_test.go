@@ -98,11 +98,9 @@ func TestAMoveKeepsAListsTabsAndFollowsOwnTabs(t *testing.T) {
 	listTabsFollowWrite(t, cn, bob, listTabsFollowOwn("board"))
 	bobWas := listTabsFollowText(t, cn, bob)
 	_, asked := cn.SetListPlaceOp(ph, alice, "board", "dev", "", "")
-	var ref string
-	var err error
-	ref, err = cn.SetListPlaceOp(ph, alice, "board", "dev", sharedtest.AskDigest(t, asked), "")
-	if err != nil || ref != "dev/board" {
-		t.Fatalf("the move: %q, %v", ref, err)
+	moved, err := cn.SetListPlaceOp(ph, alice, "board", "dev", sharedtest.AskDigest(t, asked), "")
+	if err != nil || moved.Ref != "dev/board" {
+		t.Fatalf("the move: %+v, %v", moved, err)
 	}
 	if reg := cn.TaskFiles.ReadLists(taskmodel.SpaceOwner("dev")); reg.Find("board") == nil || string(reg.Find("board").Extra["tabs"]) != listTabsFollowShared {
 		t.Errorf("dev's registry:\n%s", reg.Encode())

@@ -33,9 +33,9 @@ func carriedPages(t *testing.T) (*Pages, access.Asker) {
 	accesstest.WriteSpace(t, pg.Access, "ops", "members = alice:owns\n")
 	accesstest.WriteSpace(t, pg.Access, place.MainSpaceFile, "members = everyone, admins:owns\n")
 	for rel, text := range map[string]string{
-		"dev/a/AGENTS.md": carriedText, "dev/a/x.md": "# X\n\n[[/dev/a/y]]\n", "dev/a/y.md": "# Y\n", "dev/plain/z.md": "# Z\n",
+		"dev/a/AGENTS.md": carriedText, "dev/a/x.md": "# X\n\n[[/dev/a/y]]\n", "dev/a/y.md": "# Y\n", "dev/plain/z.md": "# Z\n", "dev/a2/s/CLAUDE.md": "# S\n",
 		"dev/full/p.md": "# P\n", "dev/files/pic.png": "png", "ops/x.md": "# X\n", "main/f/CLAUDE.md": "# F\n", "main/f/x.md": "# X\n",
-		"~/alice/home/own/AGENTS.md": "# Mine\n", "~/alice/home/own/x.md": "# X\n",
+		"~/alice/home/own/AGENTS.md": "# Mine\n\n[[/~/alice/home/own/x]]\n", "~/alice/home/own/x.md": "# X\n",
 	} {
 		accesstest.ByHand(t, pg.Access, rel, &text)
 	}
@@ -82,6 +82,12 @@ func TestAnAssistantMovesAFolderWithItsGuide(t *testing.T) {
 	if note, err := carry(t, pg, dana, "main/f", "main/g"); err != nil || note != "" {
 		t.Errorf("a main space's folder whose guide links nowhere: %q, %v", note, err)
 	}
+	if note, err := carry(t, pg, alice, "~/alice/home/own", "~/alice/home/new"); err != nil || note != "" {
+		t.Errorf("a folder of the user's own space: %q, %v", note, err)
+	}
+	if got := accesstest.PageIfThere(t, pg.Access, "~/alice/home/new/AGENTS"); got != "# Mine\n\n[[/~/alice/home/new/x]]\n" {
+		t.Errorf("the user's own guide, whose links follow, reads %q", got)
+	}
 }
 
 // Every other move of a shared guide by an assistant is refused whole, an
@@ -104,6 +110,7 @@ func TestAnAssistantMovesNoGuideElsewhere(t *testing.T) {
 		{alice, "dev/a", "~/alice/home/a", owner},            // shared to private
 		{alice, "dev/a", "dev/full", owner},                  // a page is there
 		{alice, "dev/a", "dev/files", owner},                 // another file is there
+		{alice, "dev/a2", "dev/full", owner},                 // a page is there, the guide deeper in the folder
 		{alice, "dev", "dev2", "is a space's own folder"},    // a whole space
 		{named("dana"), "main/f", "main", owner},             // it would be the wiki's own
 		{named("bob"), "dev/a", "dev/b", "Only an owner of"}, // not theirs
@@ -131,21 +138,32 @@ func TestAnAssistantMovesNoGuideElsewhere(t *testing.T) {
 
 // A guide that comes to a folder between the check of its move and the move
 // itself is asked of again with the pages that move: an assistant may move the
-// folder where pages are as long as it has none.
+// folder where pages are as long as it has none. So is a page that would be a
+// guide where it goes.
 func TestAGuideThatComesBeforeAFoldersMoveIsAskedOf(t *testing.T) {
 	t.Parallel()
 	pg, alice := carriedPages(t)
 	if _, err := pg.CheckFolderMove(alice, "dev/plain", "dev/full", ""); err != nil {
 		t.Fatalf("without a guide: %v", err)
 	}
+	dana := access.AsUser("dana") // the main space's owner
+	dana.ByToken = true
 	text := "# New\n"
-	accesstest.ByHand(t, pg.Access, "dev/plain/AGENTS.md", &text)
-	pg.WithPagesLocked(func(ph shared.PagesHeld) {
-		_, _, err := pg.moveFolder(ph, alice, "dev/plain", "dev/full", "Move", "", nil, pg.movedAcross(true, "dev/plain", "dev/full"))
-		if !refusedAs(err, refusal.RefusedReadOnly) {
-			t.Errorf("moved with the guide: %v", err)
+	for _, c := range []struct {
+		who            access.Asker
+		page, from, to string
+	}{{alice, "dev/plain/AGENTS", "dev/plain", "dev/full"}, {dana, "main/h/wiki-guide", "main/h", "main"}} {
+		accesstest.ByHand(t, pg.Access, c.page+".md", &text)
+		pg.WithPagesLocked(func(ph shared.PagesHeld) {
+			_, _, err := pg.moveFolder(ph, c.who, c.from, c.to, "Move", "", nil, pg.movedAcross(true, c.from, c.to))
+			if !refusedAs(err, refusal.RefusedReadOnly) {
+				t.Errorf("%s moved with the guide: %v", c.from, err)
+			}
+		})
+		if accesstest.PageIfThere(t, pg.Access, c.page) == "" {
+			t.Errorf("%s was moved", c.page)
 		}
-	})
+	}
 	if accesstest.PageIfThere(t, pg.Access, "dev/plain/z") == "" {
 		t.Error("a page was moved")
 	}

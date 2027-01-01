@@ -124,11 +124,9 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	accesstest.WriteFiles(t, cn.Access, "Pages", layouttest.Own("bob", "mine.md"), link)
 	before := pastContentChangesSay(cn, "bob")
 	_, asked := cn.SetListPlaceOp(ph, alice, "board", "dev", "", "")
-	var ref string
-	var err error
-	ref, err = cn.SetListPlaceOp(ph, alice, "board", "dev", sharedtest.AskDigest(t, asked), "")
-	if err != nil || ref != "dev/board" {
-		t.Fatalf("the move: %q, %v", ref, err)
+	moved, err := cn.SetListPlaceOp(ph, alice, "board", "dev", sharedtest.AskDigest(t, asked), "")
+	if err != nil || moved.Ref != "dev/board" {
+		t.Fatalf("the move: %+v, %v", moved, err)
 	}
 	for slug, want := range map[string]string{
 		"main/plans.md":                     embed,

@@ -109,15 +109,20 @@ func TestAListRenameAsksOfAGuideOnlyWhereItsTextChanges(t *testing.T) {
 	}
 }
 
-// An assistant that renamed a list is told that a guide names it as it was
-// only of a guide its user sees: of one in a space they aren't in, nothing.
+// An assistant that renamed a list, or moved it to another space, is told
+// that a guide names it as it was only of a guide its user sees: of one in a
+// space they aren't in, nothing.
 func TestAListRenameTellsOnlyOfGuidesItsAskerSees(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		guide string
 		token bool
+		to    string // the space it moves to; "": renamed
 		left  bool
-	}{{"hidden/AGENTS.md", true, false}, {"seen/AGENTS.md", true, true}, {"seen/AGENTS.md", false, false}} {
+	}{
+		{"hidden/AGENTS.md", true, "", false}, {"seen/AGENTS.md", true, "", true}, {"seen/AGENTS.md", false, "", false},
+		{"hidden/AGENTS.md", true, "seen", false}, {"seen/AGENTS.md", true, "seen", true}, {"seen/AGENTS.md", false, "seen", false},
+	} {
 		cn := listRenameGuidesWiki(t, "main/plans.md", "# P\n")
 		accesstest.WriteSpace(t, cn.Access, "hidden", "members = bob:owns\n")
 		accesstest.WriteSpace(t, cn.Access, "seen", "members = bob:owns, alice:writes\n")
@@ -125,15 +130,25 @@ func TestAListRenameTellsOnlyOfGuidesItsAskerSees(t *testing.T) {
 		accesstest.ByHand(t, cn.Access, c.guide, &text)
 		alice := access.AsUser("alice")
 		alice.ByToken = c.token
-		info, before := cn.TaskLists(alice)["board"], cn.GuideAsks.Load()
-		cn.TaskFiles.Lock()
-		plan, err := cn.PlanListRename(alice, info, "board-list")
-		cn.TaskFiles.Unlock()
-		if err != nil || cn.GuideAsks.Load() == before {
-			t.Fatalf("%s: the guide wasn't looked at: %v", c.guide, err)
+		ph := sharedtest.HoldPages(t, cn)
+		change := func(yes string) (*listRename, error) {
+			if c.to != "" {
+				return cn.SetListPlaceOp(ph, alice, "board", c.to, yes, "")
+			}
+			return cn.RenameListOp(ph, alice, "board", "board-list", "")
 		}
-		if plan.Done.GuideLeft != c.left {
-			t.Errorf("%s, with a token %v: told %v, want %v", c.guide, c.token, plan.Done.GuideLeft, c.left)
+		yes := ""
+		if c.to != "" {
+			_, asked := change("")
+			yes = sharedtest.AskDigest(t, asked)
+		}
+		before := cn.GuideAsks.Load()
+		done, err := change(yes)
+		if err != nil || cn.GuideAsks.Load() == before {
+			t.Fatalf("%s, to %q: the guide wasn't looked at: %v", c.guide, c.to, err)
+		}
+		if done.GuideLeft != c.left {
+			t.Errorf("%s, with a token %v, to %q: told %v, want %v", c.guide, c.token, c.to, done.GuideLeft, c.left)
 		}
 	}
 }

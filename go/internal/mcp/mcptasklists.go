@@ -54,11 +54,16 @@ func (tl *Tools) renameTaskListTool(ph shared.PagesHeld, args jsonobj.Obj, base 
 	if len(done.Pages) > 0 {
 		out += fmt.Sprintf(", %d %s (%s)", len(done.Pages), history.Plural(len(done.Pages), "page"), strings.Join(done.Pages, ", "))
 	}
-	left := ""
-	if done.GuideLeft {
-		left = "\nNote: where a guide names the list it stays as it was, as no assistant changes the guide: who writes it (an admin the wiki's, an owner a space's) changes it in the browser."
+	return out + ".\n" + base + tasksyntax.ListHref(done.Ref) + unversioned.note() + guideLeftNote(done.GuideLeft), nil
+}
+
+// guideLeftNote: that a shared guide still names the list as it was before
+// its rename or its move (left: GuideLeft); "" where none does.
+func guideLeftNote(left bool) string {
+	if !left {
+		return ""
 	}
-	return out + ".\n" + base + tasksyntax.ListHref(done.Ref) + unversioned.note() + left, nil
+	return "\nNote: where a guide names the list it stays as it was, as no assistant changes the guide: who writes it (an admin the wiki's, an owner a space's) changes it in the browser."
 }
 
 // moveTaskList: rename_task_list with a new_name that names a space
@@ -86,17 +91,17 @@ func (tl *Tools) moveTaskList(ph shared.PagesHeld, args jsonobj.Obj, ref string,
 	}
 	group, _ := owner.Group()
 	yes := shared.ConfirmedDigest(confirm, tasksyntax.ListRef(owner, to.Name))
-	var moved string
-	guides := func(pages []string) error { return tl.checkGuides(args, pages, user) }
+	move := tl.wk.Tasks.SetListPlaceOp
 	if ok && l.Private() {
-		moved, err = tl.wk.Tasks.ShareListOp(ph, user, ref, group, yes, suffix, guides)
-	} else {
-		moved, err = tl.wk.Tasks.SetListPlaceOp(ph, user, ref, group, yes, suffix, guides)
+		move = tl.wk.Tasks.ShareListOp
 	}
+	guides := func(pages []string) error { return tl.checkGuides(args, pages, user) }
+	moved, err := move(ph, user, ref, group, yes, suffix, guides)
 	if err != nil {
 		return "", moveHint(err)
 	}
-	return fmt.Sprintf("Moved the list %s to %s, with its tasks.\n", tasksyntax.CleanList(ref), moved) + base + tasksyntax.ListHref(moved) + unversionedOf(tl.wk.Tasks.GitIgnoredList(user, moved)).note(), nil
+	return fmt.Sprintf("Moved the list %s to %s, with its tasks.\n", tasksyntax.CleanList(ref), moved.Ref) + base + tasksyntax.ListHref(moved.Ref) +
+		unversionedOf(tl.wk.Tasks.GitIgnoredList(user, moved.Ref)).note() + guideLeftNote(moved.GuideLeft), nil
 }
 
 // createTaskListTool: a new task list in the space space names (main,

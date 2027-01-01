@@ -113,7 +113,7 @@ func TestRecordsFollowAMoveWhereAListsFolderCantBeListed(t *testing.T) {
 		}
 		relist := listsContentUnlisted(t, cn, taskmodel.UserOwner("bob"), mode)
 		cn.TaskFiles.Lock()
-		err := cn.MoveListTo(ph, access.AsUser("alice"), tasksyntax.ListInfo{Name: "chores", Owner: taskmodel.SharedOwner()}, taskmodel.UserOwner("alice"), "Move", "", nil, nil)
+		_, err := cn.MoveListTo(ph, access.AsUser("alice"), tasksyntax.ListInfo{Name: "chores", Owner: taskmodel.SharedOwner()}, taskmodel.UserOwner("alice"), "Move", "", nil, nil)
 		cn.TaskFiles.Unlock()
 		if err != nil {
 			t.Fatalf("%o: the move: %v", mode, err)

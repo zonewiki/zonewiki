@@ -28,13 +28,14 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-// listRename: what a rename did, as far as its user may see.
+// listRename: what a rename did, or a move to another place, as far as its
+// user may see.
 type listRename struct {
 	Ref   string   // the list's address now (ListRef)
-	Tasks int      // the tasks in it
+	Tasks int      // the tasks in it, of a rename (a move doesn't count them)
 	Pages []string // the pages whose embeds and links were re-pointed
 	// GuideLeft: a shared guide the asker sees names the list as it was, or
-	// couldn't be read, and the rename came by an assistant, which doesn't
+	// couldn't be read, and the change came by an assistant, which doesn't
 	// change it. Of one they don't see nothing is said.
 	GuideLeft bool
 }

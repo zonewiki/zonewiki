@@ -229,7 +229,7 @@ func TestAWriteThatTakesACommentAwayEndsTheUndosOfItsDeletes(t *testing.T) {
 	moved := func(from, to access.Owner) step {
 		return func(t *testing.T, cn *Tasks, _ *access.Task) {
 			cn.WithPagesLocked(func(ph shared.PagesHeld) {
-				if err := cn.MoveListTo(ph, alice, tasksyntax.ListInfo{Name: "beds", Owner: from}, to, "Move", "", nil, nil); err != nil {
+				if _, err := cn.MoveListTo(ph, alice, tasksyntax.ListInfo{Name: "beds", Owner: from}, to, "Move", "", nil, nil); err != nil {
 					t.Fatal(err)
 				}
 			})

@@ -47,7 +47,8 @@ func TestAListChangeTakenBackInPartKeepsItsFollowersWhereItStands(t *testing.T) 
 		"move": {dev, []string{shared.ListFollowKey(dev, "board")}, func(ph shared.PagesHeld, cn *Tasks) error {
 			cn.TaskFiles.Lock()
 			defer cn.TaskFiles.Unlock()
-			return cn.MoveListTo(ph, alice, tasksyntax.ListInfo{Name: "board", Owner: shares}, dev, "Move", "", nil, nil)
+			_, err := cn.MoveListTo(ph, alice, tasksyntax.ListInfo{Name: "board", Owner: shares}, dev, "Move", "", nil, nil)
+			return err
 		}},
 		"delete": {shares, nil, func(ph shared.PagesHeld, cn *Tasks) error {
 			_, err := cn.DeleteListOp(ph, alice, "board", "", false, "", "")

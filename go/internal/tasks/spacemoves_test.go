@@ -212,8 +212,8 @@ func TestAListMovedToAnotherSpaceIsAskedFirst(t *testing.T) {
 		t.Errorf("a yes from before a task came moved the list: %v", err)
 	}
 	_, err = cn.SetListPlaceOp(ph, access.AsUser("alice"), "garden/beds", "", "", "")
-	if ref, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "garden/beds", "", sharedtest.AskDigest(t, err), ""); err != nil || ref != "beds" {
-		t.Fatalf("moved: %q, %v", ref, err)
+	if moved, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "garden/beds", "", sharedtest.AskDigest(t, err), ""); err != nil || moved.Ref != "beds" {
+		t.Fatalf("moved: %+v, %v", moved, err)
 	}
 	if got := len(cn.TaskFiles.Open(access.AsUser("carol"))); got != 2 {
 		t.Errorf("carol sees %d tasks", got)

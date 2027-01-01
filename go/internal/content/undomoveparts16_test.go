@@ -76,8 +76,8 @@ func TestUndoRefusesAPartOfAListMoveAcrossStores(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, asked := cn.SetListPlaceOp(ph, alice, "board", "dev", "", "")
-	if ref, err := cn.SetListPlaceOp(ph, alice, "board", "dev", sharedtest.AskDigest(t, asked), ""); err != nil || ref != "dev/board" {
-		t.Fatalf("the list's move to dev: %q, %v", ref, err)
+	if moved, err := cn.SetListPlaceOp(ph, alice, "board", "dev", sharedtest.AskDigest(t, asked), ""); err != nil || moved.Ref != "dev/board" {
+		t.Fatalf("the list's move to dev: %+v, %v", moved, err)
 	}
 	undoMoveParts16Refused(t, ph, cn, "moved a list")
 }

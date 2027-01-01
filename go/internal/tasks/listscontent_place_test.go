@@ -293,8 +293,8 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 		t.Errorf("shared into dev beside its plans: %v", err)
 	}
 	_, asked := cn.ShareListOp(ph, alice, "private/plans", "", "", "")
-	if ref, err := cn.ShareListOp(ph, alice, "private/plans", "", sharedtest.AskDigest(t, asked), ""); err != nil || ref != "plans" {
-		t.Errorf("shared into the main space: %q, %v", ref, err)
+	if moved, err := cn.ShareListOp(ph, alice, "private/plans", "", sharedtest.AskDigest(t, asked), ""); err != nil || moved.Ref != "plans" {
+		t.Errorf("shared into the main space: %+v, %v", moved, err)
 	}
 }
 

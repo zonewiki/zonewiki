@@ -687,7 +687,7 @@ func (sv *Server) listForRoute(ph shared.PagesHeld, w http.ResponseWriter, r *ht
 		listRefused(w, r, err, ref, "for_to", forValue(r.PostFormValue("for")))
 		return
 	}
-	http.Redirect(w, r, tasksyntax.ListHref(moved), http.StatusFound)
+	http.Redirect(w, r, tasksyntax.ListHref(moved.Ref), http.StatusFound)
 }
 
 // shareListRoute: a private list's Make shared… dialog: for everyone, or for
@@ -697,12 +697,12 @@ func (sv *Server) shareListRoute(ph shared.PagesHeld, w http.ResponseWriter, r *
 	_, group := placeField(r.PostFormValue("for"))
 	// confirm: the yes to the question the dialog put of that place (who
 	// will see the list, who no longer will), its digest with it.
-	name, err := sv.wk.Tasks.ShareListOp(ph, userOf(r), ref, group, shared.ConfirmedDigest(r.PostFormValue("confirm"), placeName(group)), "")
+	moved, err := sv.wk.Tasks.ShareListOp(ph, userOf(r), ref, group, shared.ConfirmedDigest(r.PostFormValue("confirm"), placeName(group)), "")
 	if err != nil {
 		listRefused(w, r, err, ref, "share_for", forValue(r.PostFormValue("for")))
 		return
 	}
-	http.Redirect(w, r, tasksyntax.ListHref(name), http.StatusFound)
+	http.Redirect(w, r, tasksyntax.ListHref(moved.Ref), http.StatusFound)
 }
 
 // followListRoute: POST /tasks/follow-list: who asks follows the list

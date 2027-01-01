@@ -400,24 +400,24 @@ func (tk *Tasks) CheckShareList(user access.Asker, ref, group string) error {
 // it: everyone who uses the wiki then sees them, or the members of group
 // (cleanGroup: one user is in; "": everyone), once asked and said yes to
 // (yes: the digest of its question, listMoveAsked). Never the other way.
-// What names it follows where every reader sees it there (MoveListTo).
-func (tk *Tasks) ShareListOp(ph shared.PagesHeld, user access.Asker, ref, group, yes string, suffix commitwords.Subject, check ...func(pages []string) error) (string, error) {
+// What names it follows where every reader sees it there (MoveListTo, whose
+// answer it gives).
+func (tk *Tasks) ShareListOp(ph shared.PagesHeld, user access.Asker, ref, group, yes string, suffix commitwords.Subject, check ...func(pages []string) error) (*listRename, error) {
 	if err := tk.CheckHeld(ph, "ShareListOp"); err != nil {
-		return "", err
+		return nil, err
 	}
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
 	l, to, err := tk.listShareAsked(user, ref, group, yes)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	msg := commitwords.ListShared.Say(l.Name)
 	if g, ok := to.Group(); ok {
 		msg = commitwords.ListSharedWith.Say(l.Name, g)
 	}
 	// Shared now, and theirs to manage.
-	err = tk.MoveListTo(ph, user, l, to, msg, suffix, func(e *taskfiles.List) { e.SetOwners([]string{user.Name}) }, check)
-	return tasksyntax.ListRef(to, l.Name), err
+	return tk.MoveListTo(ph, user, l, to, msg, suffix, func(e *taskfiles.List) { e.SetOwners([]string{user.Name}) }, check)
 }
 
 // MoveListTo moves the list l with its tasks to the place to, once asked
@@ -440,40 +440,41 @@ func (tk *Tasks) ShareListOp(ph shared.PagesHeld, user access.Asker, ref, group,
 // a sequence stopped (shared.ErrTasksMadeInPart) nothing follows it, no
 // follower, pin or link: the list is in both places then
 // (ErrListMoveInPart). check (a door's own) is asked as a
-// rename asks it (RenameListOp).
-func (tk *Tasks) MoveListTo(ph shared.PagesHeld, user access.Asker, l tasksyntax.ListInfo, to access.Owner, message, suffix commitwords.Subject, made func(*taskfiles.List), check []func(pages []string) error) error {
+// rename asks it (RenameListOp). Returns what it did as a rename does,
+// nil where the list didn't move.
+func (tk *Tasks) MoveListTo(ph shared.PagesHeld, user access.Asker, l tasksyntax.ListInfo, to access.Owner, message, suffix commitwords.Subject, made func(*taskfiles.List), check []func(pages []string) error) (*listRename, error) {
 	if err := tk.CheckHeld(ph, "MoveListTo"); err != nil {
-		return err
+		return nil, err
 	}
 	plan, err := tk.newMovePlan(user, l, to)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	plan.check = check
 	if plan.regs[l.Owner].Find(l.Name) == nil || plan.regs[to].Find(l.Name) != nil {
-		return ErrListsChanged
+		return nil, ErrListsChanged
 	}
 	if err := plan.scanTasks(tk); err != nil {
-		return err
+		return nil, err
 	}
 	if err := plan.scanPages(tk, user); err != nil {
-		return err
+		return nil, err
 	}
 	regs, err := tk.listPlanAsked(plan)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	active, closed, err := tk.TaskFiles.ReadForWriteLocked(user)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	moved, err := plan.entryMoved(tk, user, made)
 	if err != nil {
-		return listsLanded(err)
+		return nil, listsLanded(err)
 	}
 	own, theirs, err := tk.renameApart(user, plan, append(regs, moved...))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	both := func(beside []taskfiles.File) (taskfiles.TaskLanding, error) {
 		plan.movedInMemory(tk, user, beside, slices.Concat(active, closed))
@@ -482,16 +483,16 @@ func (tk *Tasks) MoveListTo(ph shared.PagesHeld, user access.Asker, l tasksyntax
 	err = tk.landListPlace(ph, user, plan, own, theirs, message, suffix, both)
 	if errors.Is(err, shared.ErrTasksMadeInPart) {
 		// The list in both places: what names it stays with the original.
-		return taskfiles.ListInBoth(ErrListMoveInPart, msgListMoveInPart.With(), err)
+		return nil, taskfiles.ListInBoth(ErrListMoveInPart, msgListMoveInPart.With(), err)
 	}
 	if err = listsLanded(tk.IgnoredSaid(user, err)); err != nil && !pagefiles.WrittenAnyway(err) {
-		return err
+		return nil, err
 	}
 	if tk.listStands(l.Owner, l.Name, err) {
-		return err // the registries of theirs dropped at Unlock
+		return plan.Done, err // the registries of theirs dropped at Unlock
 	}
 	tk.listFollowsMoved(l.Owner, l.Name, to, l.Name) // followed there by who sees it there
-	return errors.Join(err, tk.LandApart(ph, user, commitwords.MovedListPointed.Say(), theirs, plan.follows(tk)))
+	return plan.Done, errors.Join(err, tk.LandApart(ph, user, commitwords.MovedListPointed.Say(), theirs, plan.follows(tk)))
 }
 
 // entryMoved: the moving list's entry taken from its place's registry
@@ -557,19 +558,18 @@ func (tk *Tasks) newMovePlan(user access.Asker, l tasksyntax.ListInfo, to access
 // (AskError.Digest; a question changed since asks again); tasks given to
 // someone who no longer sees them keep their names and count as no one's
 // (AssigneeGone). What names it follows where every reader sees it there
-// (MoveListTo). Returns the
-// list's address there (ListRef).
-func (tk *Tasks) SetListPlaceOp(ph shared.PagesHeld, user access.Asker, ref, group, yes string, suffix commitwords.Subject, check ...func(pages []string) error) (string, error) {
+// (MoveListTo, whose answer it gives).
+func (tk *Tasks) SetListPlaceOp(ph shared.PagesHeld, user access.Asker, ref, group, yes string, suffix commitwords.Subject, check ...func(pages []string) error) (*listRename, error) {
 	if err := tk.CheckHeld(ph, "SetListPlaceOp"); err != nil {
-		return "", err
+		return nil, err
 	}
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
 	l, to, err := tk.listPlaceAsked(user, ref, group, yes)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	return tasksyntax.ListRef(to, l.Name), tk.MoveListTo(ph, user, l, to, commitwords.ListMovedTo.Say(l.Name, tasksyntax.PlaceWords(to).String()), suffix, nil, check)
+	return tk.MoveListTo(ph, user, l, to, commitwords.ListMovedTo.Say(l.Name, tasksyntax.PlaceWords(to).String()), suffix, nil, check)
 }
 
 // CheckListPlace: why SetListPlaceOp of the same list and group would be
