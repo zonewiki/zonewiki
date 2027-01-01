@@ -107,15 +107,19 @@ func (sps *Spaces) ReadyForFirstUser(read string) (lost bool, links int, err err
 // in none of the users the settings text names, a file that can't be read
 // too; there: it has a file, err: whether it has, or what it says, can't be
 // told (mainUnread). For what zonewiki user add says once it
-// saved the first user of a wiki that lost its users' file: the save took
-// out the entry of an earlier user of that name.
-func (sps *Spaces) MainSpaceNoOnes(text string) (noOnes, there bool, err error) {
+// saved a wiki's first user: the save took out the entry of an earlier user
+// of that name. lost: the wiki lost its users' file; on one not named yet a
+// list that waits (mainWaits) isn't no one's.
+func (sps *Spaces) MainSpaceNoOnes(text string, lost bool) (noOnes, there bool, err error) {
 	s := sps.WithSpaceFiles(SettingsOf(text))
 	list, _ := s.MembersIn(place.Everyone())
 	for name := range s.Users {
 		if list.UserIn(s, name) {
 			return false, true, nil
 		}
+	}
+	if !lost && sps.mainWaits(s) {
+		return false, true, nil
 	}
 	there, err = sps.SpaceFileThere(place.MainSpaceFile)
 	if why := mainUnread(s); err == nil && why != "" {
@@ -124,9 +128,21 @@ func (sps *Spaces) MainSpaceNoOnes(text string) (noOnes, there bool, err error) 
 	return true, there, err
 }
 
+// mainWaits: the main space's file, as s has it, needs nobody's hand on a
+// wiki not named yet, though it lets no user in so far: a list prepared by
+// hand for users still to come, or an empty file the naming gives the first
+// list (SpaceFileCutOff). What can't be told doesn't wait.
+func (sps *Spaces) mainWaits(s *people.Settings) bool {
+	if k := s.Spaces().MainKept(); k != nil && k.Broken == "" && len(k.Entries) > 0 {
+		return true
+	}
+	cutOff, err := sps.SpaceFileCutOff(place.MainSpaceFile)
+	return err == nil && cutOff
+}
+
 // NobodyInMainNow: people's NobodyInMain by the main space's file as it is
 // now and the settings text, for a command, which has no settings in effect
-// after its save: what zonewiki user add says then is how an admin opens it.
+// after its save. A door of a running wiki asks Settings.NobodyInMain.
 func (sps *Spaces) NobodyInMainNow(text string) bool {
 	return sps.WithSpaceFiles(SettingsOf(text)).NobodyInMain()
 }

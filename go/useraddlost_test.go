@@ -255,12 +255,14 @@ func TestUserAddAfterLostSettingsSaysTheLinksEnded(t *testing.T) {
 }
 
 // userAddLostNoOnes: user add says that the main space is no one's by its
-// list as the save leaves it: one that named the lost user alone loses
-// the entry to the new one's name; one that takes the new user in is fine.
+// list as the save leaves it, where that names only who is gone; that
+// nobody is in it, and how an admin adds it, where the list says so: one that
+// named the lost user alone loses the entry to the new one's name. One that
+// takes the new user in is fine.
 func userAddLostNoOnes(t *testing.T) {
 	t.Helper()
 	main := people.SpaceFileName(place.MainSpaceFile)
-	for list, noOnes := range map[string]bool{"alice:owns": true, "bob:owns": true, "": true, "admins:owns": false, "everyone:reads": false} {
+	for list, want := range map[string]string{"alice:owns": "nobody", "": "nobody", "bob:owns": "no one's", "admins:owns": "", "everyone:reads": ""} {
 		dir := userAddLostWiki(t)
 		if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(main)), []byte("members = "+list+"\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -269,8 +271,9 @@ func userAddLostNoOnes(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("%q: %d %s", list, code, errs)
 		}
-		if said := strings.Contains(out, main+" lets no user in: the main space is no one's"); said != noOnes {
-			t.Errorf("%q: said no one's: %v, want %v: %q", list, said, noOnes, out)
+		noOnes, nobody := strings.Contains(out, main+" lets no user in: the main space is no one's"), strings.Contains(out, justMeSays)
+		if noOnes != (want == "no one's") || nobody != (want == "nobody") {
+			t.Errorf("%q: said no one's: %v, nobody: %v, want %q: %q", list, noOnes, nobody, want, out)
 		}
 	}
 }
@@ -285,7 +288,7 @@ func TestUserAddAfterLostSettingsSaysTheMainSpaceIsNoOnes(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	(&userCommand{f: settingsfile.Empty(), stdout: &out}).sayMainNoOnes(wk)
+	(&userCommand{f: settingsfile.Empty(), stdout: &out}).sayMainNoOnes(wk, false)
 	if said := out.String(); !strings.Contains(said, people.SpaceFileName(place.MainSpaceFile)+" can't be read (") || strings.Contains(said, " lets no user in: ") {
 		t.Errorf("a file that can't be read: %q", said)
 	}

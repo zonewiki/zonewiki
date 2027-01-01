@@ -454,25 +454,29 @@ func (c *userCommand) addRefused(wk *wiki.Wiki, firstUser bool) error {
 // sayFirstUser: what user add says after a wiki's first user: on one that
 // lost its users' file (lost) that the links from before ended, where there
 // were any (links); and where the main space lets no user in, how it is
-// opened, never done here. Nobody in it by its list (NobodyInMainNow: --just-me
-// wrote it, now or in an add stopped before its user) is no fault, and an
-// admin adds it in the browser; else sayMainNoOnes.
+// opened, never done here. Nobody in it by its list (NobodyInMainNow), as
+// --just-me writes it, is no fault, and an admin adds it in the browser; else
+// sayMainNoOnes.
 func (c *userCommand) sayFirstUser(wk *wiki.Wiki, lost bool, links int) {
 	if links > 0 {
 		fmt.Fprintf(c.stdout, "The wiki had lost its users: this ended every invite and reset link from before (%d). Make new ones for who still needs one.\n", links)
 	}
-	if !lost && wk.Spaces.NobodyInMainNow(c.f.Text()) {
+	switch {
+	case !wk.Spaces.NobodyInMainNow(c.f.Text()):
+		c.sayMainNoOnes(wk, lost)
+	case c.roleFlag && c.role != people.RoleAdmin:
+		fmt.Fprintln(c.stdout, "No one is in the main space. To share pages later, an admin adds it: Spaces, Add the main space…")
+	default:
 		fmt.Fprintln(c.stdout, "No one is in the main space. To share pages later: Spaces, Add the main space…")
-		return
 	}
-	c.sayMainNoOnes(wk)
 }
 
 // sayMainNoOnes: where the main space lets no user in, as its list was
 // lost, named only who is gone or can't be read (MainSpaceNoOnes, asked
 // after the save): that it is no one's until the host writes who is in it.
-func (c *userCommand) sayMainNoOnes(wk *wiki.Wiki) {
-	noOnes, there, err := wk.Spaces.MainSpaceNoOnes(c.f.Text())
+// lost: as sayFirstUser's.
+func (c *userCommand) sayMainNoOnes(wk *wiki.Wiki, lost bool) {
+	noOnes, there, err := wk.Spaces.MainSpaceNoOnes(c.f.Text(), lost)
 	if !noOnes {
 		return
 	}

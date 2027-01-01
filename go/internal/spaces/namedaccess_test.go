@@ -283,7 +283,7 @@ func TestNamedAccessMainSpaceNoOnes(t *testing.T) {
 		if file != "(none)" {
 			spacesWriteSpace(t, wk, "main", file)
 		}
-		if noOnes, there, err := wk.MainSpaceNoOnes(naming4Alice("")); noOnes != want[0] || there != want[1] || err != nil {
+		if noOnes, there, err := wk.MainSpaceNoOnes(naming4Alice(""), true); noOnes != want[0] || there != want[1] || err != nil {
 			t.Errorf("%q: no one's %v, there %v, %v; want %v", file, noOnes, there, err, want)
 		}
 	}
@@ -300,7 +300,7 @@ func TestNamedAccessMainSpaceNoOnes(t *testing.T) {
 		if err := lay(wk); err != nil {
 			t.Fatal(err)
 		}
-		if noOnes, _, err := wk.MainSpaceNoOnes(naming4Alice("")); !noOnes || err == nil {
+		if noOnes, _, err := wk.MainSpaceNoOnes(naming4Alice(""), true); !noOnes || err == nil {
 			t.Errorf("%s: no one's %v, %v; want an error", what, noOnes, err)
 		}
 	}

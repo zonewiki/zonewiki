@@ -373,7 +373,7 @@ An import (`zonewiki import`) takes the archive's file as it is, an old `no-logi
 #### The first user and the last
 
 On a named wiki that lost its users' file, the first `user add` first ends every user's connection and every invite and reset link, the host's own (`user invite`, `user reset`) too (`ReadyForFirstUser`): one from before would open for a user added now under the same name. It says how many links ended, if any did, and an open invite of the name added doesn't refuse it. Where `.zone/config` changed since the command read it (put back while the password was asked), nothing ends and no user is added. (The naming, at a start or a reload, ends admins' links alone and keeps the host's.)
-Where the main space then lets no user in, its list lost too or naming only who is gone (`MainSpaceNoOnes`, asked after the save, which takes the old entry of the new user's name out), it says so and the line to write; where the file can't be read (a link and a garbled one too) or looked at, it says that, not whether it is there, and to write the line only once that is mended and the list is found to be gone.
+Where the main space then lets no user in, its list lost too or naming only who is gone, but not `members =` (nobody is in it, and an admin adds it: Who a new wiki is for, below) (`MainSpaceNoOnes`, asked after the save, which takes the old entry of the new user's name out), it says so and the line to write; where the file can't be read (a link and a garbled one too) or looked at, it says that, not whether it is there, and to write the line only once that is mended and the list is found to be gone.
 A folder that lost `.zone/format` with a wiki in it is refused as a start refuses it, on the SQLite store too (`NotNamedYet`), and nothing is written.
 Where that fails (a file that can't be read) it adds no one and says what to mend.
 The last user never goes: a named wiki keeps one, as it is named and its users' spaces are theirs, so `user remove` refuses the last ("add another first"); the reload and the start refuse a file that names no user on a named wiki too (`loginTakenAway`, `StartKind`).
@@ -2124,7 +2124,9 @@ It doesn't say that somebody chose it: an import that found the list lost and th
 The first-run page asks it (`/setup`, The form in `docs/spec/security.md`), and `zonewiki user add NAME --just-me` gives the first answer.
 The command refuses `--just-me` before it asks for the password, with the reason: for a second user, with a role other than admin, or where the answer can't be kept (`JustMeRefused`); the save asks again.
 It then says "No one is in the main space. To share pages later: Spaces, Add the main space…".
-A plain `user add` of the first user says the same where a `--just-me` or a "Just me" stopped before its user left the list with nobody in it, which it keeps; where the list is lost it says the line to write, as on a wiki that lost its users (`sayFirstUser`).
+A plain `user add` of the first user keeps a list with nobody in it (a `--just-me` or a "Just me" stopped before its user, or a wiki that lost its users' file) and says the same (`sayFirstUser`); of a first user who is no admin it says that an admin adds it.
+Where the list is lost it says the line to write.
+On a wiki not named yet it says nothing of a list prepared by hand that doesn't take the first user in, nor of an empty file the naming gives the first list (`mainWaits`).
 It may be asked, and is kept, only where it opens and hides nothing (`WhoForAsked`; `JustMeRefused`, which doesn't ask the last, as a command may not have the server's environment):
 
 - the wiki isn't named and wasn't imported (`.zone/imported`);

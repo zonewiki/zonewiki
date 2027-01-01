@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
@@ -22,7 +23,7 @@ const (
 func justMeUser(dir string, args ...string) (int, string, string) {
 	getenv := func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] }
 	var out, errs bytes.Buffer
-	code := userMain(wiki.NewWiki(), args, getenv, strings.NewReader("password\npassword\n"), &out, &errs)
+	code := userMain(wiki.NewWiki(), slices.Clone(args), getenv, strings.NewReader("password\npassword\n"), &out, &errs)
 	return code, out.String(), errs.String()
 }
 
@@ -107,37 +108,84 @@ func TestUserAddJustMeRefused(t *testing.T) {
 	}
 }
 
-// A plain user add after a --just-me stopped before its user, or where the
-// main space's list is gone and the spaces' log names it, leaves the main
-// space closed and says so, and how to open it; on a new wiki it says
-// nothing of it.
+// What a plain user add of the first user says of the main space, and how it
+// leaves the list: closed where a --just-me stopped before its user, or the
+// list is gone and the spaces' log names it, and how to open it, for who is no
+// admin by one; nothing on a new wiki, of an empty list the next start
+// writes, or of one prepared by hand, which waits for its users.
 func TestUserAddSaysNobodyIsInTheMainSpace(t *testing.T) {
+	userAddLostSkip(t)
+	const gone = "(none)"
 	main := people.SpaceFileName(place.MainSpaceFile)
-	for name, c := range map[string]struct{ lost, list, says string }{
-		"stopped": {"", justMeList, justMeSays},
-		"lost":    {main, "(none)", main + " isn't there: the main space is no one's, and no one sees it. Write who is in it into that file, as a new wiki has it (members = everyone:writes, admins:owns)"},
+	byHand := []string{"add", "anna", "--role", "editor"}
+	for name, c := range map[string]struct {
+		stopped    bool   // after a --just-me stopped before its user
+		list       string // then put there, gone for none
+		args       []string
+		left, says string // "" for nothing said of the main space
+	}{
+		"stopped":                     {true, justMeList, []string{"add", "anna"}, justMeList, justMeSays},
+		"stopped, for an editor":      {true, justMeList, byHand, justMeList, "No one is in the main space. To share pages later, an admin adds it: Spaces, Add the main space…\n"},
+		"lost":                        {true, gone, []string{"add", "anna"}, gone, main + " isn't there: the main space is no one's, and no one sees it. Write who is in it into that file, as a new wiki has it (members = everyone:writes, admins:owns)"},
+		"emptied after a stop":        {true, "", []string{"add", "anna"}, "", main + " lets no user in: the main space is no one's"},
+		"new":                         {false, gone, []string{"add", "anna"}, "members = everyone:writes, admins:owns\n", ""},
+		"a write cut off":             {false, "", []string{"add", "anna"}, "", ""},
+		"prepared for another":        {false, "members = bob:owns\n", []string{"add", "anna"}, "members = bob:owns\n", ""},
+		"prepared, and for no editor": {false, "members = admins:owns\n", byHand, "members = admins:owns\n", ""},
 	} {
-		dir := t.TempDir()
-		if code, _, errs := justMeUser(dir, "add", "alice", "--just-me"); code != 0 {
-			t.Fatalf("%s: %s", name, errs)
-		}
-		for _, rel := range []string{people.ConfigName(), c.lost} { // as a stop before the user leaves it, its list gone too
-			if rel == "" {
-				continue
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			userAddLostStarted(t, dir, "").Settle()
+			if c.stopped {
+				if code, _, errs := justMeUser(dir, "add", "alice", "--just-me"); code != 0 {
+					t.Fatal(errs)
+				}
+				if err := os.Remove(filepath.Join(dir, people.ConfigName())); err != nil {
+					t.Fatal(err)
+				}
 			}
-			if err := os.Remove(filepath.Join(dir, filepath.FromSlash(rel))); err != nil {
-				t.Fatal(err)
+			if c.list != gone {
+				justMePut(t, dir, main, c.list)
+			} else if c.stopped {
+				if err := os.Remove(filepath.Join(dir, filepath.FromSlash(main))); err != nil {
+					t.Fatal(err)
+				}
 			}
-		}
-		code, out, errs := justMeUser(dir, "add", "anna")
-		if code != 0 || !strings.Contains(out, "\n"+c.says) {
-			t.Errorf("%s: %d %q %q", name, code, out, errs)
-		}
-		if got := userAddLostText(t, dir, main); got != c.list {
-			t.Errorf("%s: the main space's list %q", name, got)
-		}
+			code, out, errs := justMeUser(dir, c.args...)
+			if code != 0 || !strings.Contains(out, "\n"+c.says) || c.says == "" && strings.Contains(out, "main space") {
+				t.Errorf("%d %q %q", code, out, errs)
+			}
+			if got := userAddLostText(t, dir, main); got != c.left {
+				t.Errorf("the main space's list %q", got)
+			}
+			if c.list == "" { // what was said holds at the next start
+				userAddLostStarted(t, dir, userAddLostText(t, dir, people.ConfigName())).Settle()
+				if got := userAddLostText(t, dir, main); (got == "") != c.stopped {
+					t.Errorf("after the next start: %q", got)
+				}
+			}
+		})
 	}
-	if code, out, errs := justMeUser(t.TempDir(), "add", "anna"); code != 0 || strings.Contains(out, "main space") {
-		t.Errorf("a new wiki: %d %q %q", code, out, errs)
+}
+
+// --just-me writes no list before the save's lock: where a page came while
+// the password was asked, the save refuses the answer, and neither a user nor
+// a list, the first one for everyone neither, is left.
+func TestUserAddJustMeRefusedAtTheSaveWritesNothing(t *testing.T) {
+	userAddLostSkip(t)
+	dir := t.TempDir()
+	userAddLostStarted(t, dir, "").Settle()
+	config := userAddLostText(t, dir, people.ConfigName())
+	in := &userAddLostPrompt{text: strings.NewReader("password\npassword\n"), then: func() { justMePut(t, dir, "main/plans.md", "# Plans\n") }}
+	getenv := func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] }
+	var out, errs bytes.Buffer
+	code := userMain(wiki.NewWiki(), []string{"add", "alice", "--just-me"}, getenv, in, &out, &errs)
+	if code != 1 || out.String() != "" || !strings.Contains(errs.String(), "main/plans.md is in it") {
+		t.Errorf("%d %q %q", code, out.String(), errs.String())
+	}
+	for rel, was := range map[string]string{people.ConfigName(): config, people.SpaceFileName(place.MainSpaceFile): "(none)"} {
+		if got := userAddLostText(t, dir, rel); got != was {
+			t.Errorf("%s written: %q", rel, got)
+		}
 	}
 }
