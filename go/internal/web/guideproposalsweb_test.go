@@ -32,7 +32,8 @@ func (w *unlockedWriter) WriteHeader(status int) {
 }
 
 // A refused Confirm or Dismiss of a guide's change draws every change that
-// waits again, which may take seconds: with the page lock let go.
+// waits again, which may take seconds: with the page lock let go. One whose
+// form can't be read is refused before anything is asked of it.
 func TestARefusedGuideProposalIsAnsweredWithoutTheLock(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"main/wiki-guide": "# Guide\n"})
@@ -47,6 +48,12 @@ func TestARefusedGuideProposalIsAnsweredWithoutTheLock(t *testing.T) {
 		mux.ServeHTTP(w, r)
 		if w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), "no longer waits") || w.held {
 			t.Errorf("%s: %d, the lock held: %v, %.200s", act, w.Code, w.held, w.Body)
+		}
+		r = withUser(httptest.NewRequest("POST", "/guide-proposals/"+act, strings.NewReader("id=%zz")), "dana")
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		broken := httptest.NewRecorder()
+		if mux.ServeHTTP(broken, r); broken.Code != http.StatusBadRequest {
+			t.Errorf("%s with a form that can't be read: %d, %.200s", act, broken.Code, broken.Body)
 		}
 	}
 }

@@ -14,7 +14,7 @@ const (
 	msgRemovalNotNoted      message = "%s couldn't be noted as removed in %s/removed-users, so isn't removed: %s"
 	msgRemovalGrantsLeft    message = "%s isn't removed, as their assistants' connections (%s/grants) can't be read or ended: %s"
 	msgRemovalLinkLeft      message = "%s isn't removed, as their open invite or reset link (%s/links) can't be read or ended: %s"
-	msgRemovalProposalsLeft message = "%s isn't removed, as the changes of guides their assistants proposed (%s/guide-proposals) can't be deleted: %s"
+	msgRemovalProposalsLeft message = "%s isn't removed, as the changes of guides their assistants proposed (%s/guide-proposals) can't all be deleted: %s"
 	msgRemovalSharesLeft    message = "%s isn't removed, as the share links they made (%s/share-links) can't be read or ended: %s"
 	// What has ended where the removal then fails, after why it did, and
 	// what may have.

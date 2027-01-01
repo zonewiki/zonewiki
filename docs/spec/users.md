@@ -386,9 +386,9 @@ whether it removes,
 demotes or disables the last ("that leaves the wiki without an admin. Make another user admin first": `KeepsAdmin`, in `SaveConfig`, so every command keeps to it).
 Whether it had one is asked of the file, or of the settings in effect where the file has an error (`settingsBefore`); where neither can tell, the change is refused.
 A change that would leave a wiki that had users without any is refused too (`settingsMade`), as no reload takes such a file.
-`user remove` and the Users tab's Remove ask it, and whether the file has an error left elsewhere, first (`RemoveUserInFile`), so a removal refused for either ends nothing of the user's: their open link, their share links and their assistants' connections stay, and their name isn't noted as a removed user's.
-What only the save asks still ends the link, the share links and the connections first, and the answer says so: the file changed, can't be locked or written, or is written but can't be read again, or, where the file had an error that goes with the user's section, a user or group new in it whose name none may have, or whose entries can't be taken out of the spaces' lists.
-One that goes on ends the link, the share links and the connections before the file is written, so that none outlives the user, and one that can't end them is refused (`BeginRemoval`): where the write then fails (the file changed meanwhile: "Run it again"), they are ended, which the answer says ("already ended: their open link"; an admin can make them a reset link), and the name stays noted as a removed user's, which means nothing while the user is still there.
+`user remove` and the Users tab's Remove ask it, and whether the file has an error left elsewhere, first (`RemoveUserInFile`), so a removal refused for either ends nothing of the user's: their open link, their share links, their assistants' connections and the changes of guides those proposed stay, and their name isn't noted as a removed user's.
+What only the save asks still ends the link, the share links, the connections and the proposed changes first, and the answer says so: the file changed, can't be locked or written, or is written but can't be read again, or, where the file had an error that goes with the user's section, a user or group new in it whose name none may have, or whose entries can't be taken out of the spaces' lists.
+One that goes on ends the link, the share links, the connections and the proposed changes before the file is written, so that none outlives the user, and one that can't end them is refused (`BeginRemoval`): where the write then fails (the file changed meanwhile: "Run it again"), they are ended, which the answer says ("already ended: their open link"; an admin can make them a reset link), and the name stays noted as a removed user's, which means nothing while the user is still there.
 An edit by hand isn't checked: it stays the way out.
 
 #### Checking the file
@@ -733,6 +733,7 @@ The commit is the confirming admin's own, with no Assistant trailer: "Update mai
 A proposal that can't be read (broken, cut off) is an error, never none: it is listed by its user and page, can only be dismissed, and its user's assistant can't propose for that page until it is.
 A folder that can't be listed is an error too.
 A removed user's proposals go as they are removed (`DropUserProposals`, in `BeginRemoval`), and again with their home as that is deleted for good; those of one taken out of the settings file by hand can't be confirmed (`ProposerKeepsGuide` asks for an account).
+One left that way, or written by a running Zonewiki in the moment `zonewiki user remove` takes its user out, waits again once a user of that name who may confirm such a guide is added.
 A page over 256 KB by now (`guideProposalMost`) isn't compared with its proposal: that is said, and it can only be dismissed.
 
 **A proposal goes by its page's name, and follows no move.**
