@@ -51,7 +51,7 @@ func TestWikiAddressesAreHidden(t *testing.T) {
 		// As a browser reads a host: full-width letters and the like, and what it drops.
 		{"ｗｉｋｉ.example/page/acme https://ＷＩＫＩ．ｅｘａｍｐｌｅ/page/acme %EF%BD%97iki.example%2Fpage%2Facme 𝐰iki.example/page/acme", x + " " + x + " " + x + " " + x},
 		{"wi\u00adki.example/page/acme https://wi\u200bki.example/page/acme wi%C2%ADki.example%2Fpage%2Facme wi%25C2%25ADki.example/page/acme", x + " " + x + " " + x + " " + x},
-		{"https://\u2060wiki.example https://wiki\ufe0f.example\u00ad:5080/page/acme https://anna@\u00adwiki.example/a wiki.example\u00ad/page/acme", x + " " + x + " " + x + " " + x},
+		{"https://\u2060wiki.example https://wiki\ufe0f.example/page/acme https://wi\u034fki.example/page/acme https://anna@\u00adwiki.example/a wiki.example\u00ad/page/acme", x + " " + x + " " + x + " " + x + " " + x},
 		{"http://bo\u00adx.local/page/acme wiki.example。/page/acme", x + " " + x},
 		{"see\u200bwiki.example/page/acme, https://wiki.example\u200band https://wiki.example。中 https://wiki.example%E3%80%82so and/%77iki.example/page/acme", "see\u200b" + x + ", " + x + " " + x + " " + x + " and/" + x},
 		// On a host the settings needn't list.
