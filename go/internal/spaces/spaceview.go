@@ -372,9 +372,14 @@ type SpaceChange struct {
 	Share                   string // "made" or "revoked": a share link into the space; "" neither
 }
 
-// spaceChangesShown: how many of a space's changes Manage… lists, the
-// newest.
-const spaceChangesShown = 20
+// How many of a space's changes Manage… lists, the newest: spaceChangesShown
+// of its member list and title, and besides shareChangesShown of its share
+// links, made and revoked by who only writes in it, so that they push no
+// change of the list out.
+const (
+	spaceChangesShown = 20
+	shareChangesShown = 20
+)
 
 // spacesLogLineMax: the longest line of the spaces log SpacesChanges
 // reads; a longer one is passed over.
@@ -388,8 +393,8 @@ func (sps *Spaces) SpaceChanges(user access.Asker, name string) []SpaceChange {
 }
 
 // SpacesChanges: by name, for each of the spaces names, the latest changes
-// to its member list and title (spaceChangesShown), newest first, the log
-// read once for all of them; for user, who is in it or manages it
+// to its member list and title, and its share links made and revoked
+// (spaceChangesShown, shareChangesShown), newest first, the log read once for all of them; for user, who is in it or manages it
 // (ManagesSpace): so an admin who lets themselves in, and out again, is
 // seen to by its members. No key (nil) for a space anyone else asks of,
 // nor for an ended space, which is no one's, and a line of such a space is
@@ -444,10 +449,7 @@ func (sps *Spaces) spacesChanges(user access.Asker, names []string) (out map[str
 		if !shown || l.Ended || restoredAlone(l) {
 			return true
 		}
-		if len(got) == spaceChangesShown {
-			got = got[1:]
-		}
-		out[l.Space] = append(got, spaceChangeOf(l))
+		out[l.Space] = withSpaceChange(got, spaceChangeOf(l))
 		return true
 	})
 	if skipped > 0 {
@@ -463,6 +465,26 @@ func (sps *Spaces) spacesChanges(user access.Asker, names []string) (out map[str
 		slices.Reverse(got)
 	}
 	return out, err != nil
+}
+
+// withSpaceChange: got, a space's changes, oldest first, and c after them;
+// the oldest of c's kind, a share link's or any other, goes where that has as
+// many as are shown.
+func withSpaceChange(got []SpaceChange, c SpaceChange) []SpaceChange {
+	most, oldest, n := spaceChangesShown, 0, 0
+	if c.Share != "" {
+		most = shareChangesShown
+	}
+	for i := len(got) - 1; i >= 0; i-- {
+		if (got[i].Share != "") == (c.Share != "") {
+			oldest = i
+			n++
+		}
+	}
+	if n == most {
+		got = slices.Delete(got, oldest, oldest+1)
+	}
+	return append(got, c)
 }
 
 // restoredAlone: l says its space restored and no change of its list or

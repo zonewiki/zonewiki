@@ -99,6 +99,38 @@ func TestSpacesChangesAnswersAsEachSpaceAlone(t *testing.T) {
 			}
 		}
 	}
+	// Share links made and revoked push no change of the list out, nor it them:
+	// each kind has its own newest, all in the order of the log.
+	before := wk.SpaceChanges(access.AsUser("alice"), "garden")
+	log.Reset()
+	for range shareChangesShown {
+		line("garden", "bob", `,"share":"made"`)
+		line("garden", "bob", `,"share":"revoked"`)
+	}
+	line("garden", "alice", `,"added":["last"]`)
+	line("garden", "bob", `,"share":"made"`)
+	f, err := os.OpenFile(wk.StatePath(people.SpacesLogName), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(log.String()); errors.Join(err, f.Close()) != nil {
+		t.Fatal(err)
+	}
+	after := wk.SpaceChanges(access.AsUser("alice"), "garden")
+	var shares, others []SpaceChange
+	for _, c := range after {
+		if c.Share != "" {
+			shares = append(shares, c)
+		} else {
+			others = append(others, c)
+		}
+	}
+	if len(others) != spaceChangesShown || !reflect.DeepEqual(others[1:], before[:spaceChangesShown-1]) {
+		t.Errorf("beside share links, the changes of the list: %+v, want the last one and %+v", others, before)
+	}
+	if len(shares) != shareChangesShown || after[0].Share != "made" || !slices.Equal(after[1].Added, []string{"last"}) || after[2].Share != "revoked" {
+		t.Errorf("%d share links' lines, the newest %+v; want %d, in the log's order with the list's", len(shares), after[:3], shareChangesShown)
+	}
 }
 
 // A line of the log too long to read (over spacesLogLineMax, which
