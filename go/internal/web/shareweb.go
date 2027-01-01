@@ -149,9 +149,9 @@ func (sv *Server) byShare(draw shareDraw) http.HandlerFunc {
 
 // shareMade: byShare's answer, or why there is none: access.ErrNoShare for
 // every "no", any other error where no slot came free, too many wait for one
-// or it couldn't be told
-// (then logged, but for a caller who has gone). The slot is given back
-// before a byte is sent, so a slow reader holds none, of a big file either.
+// or it couldn't be told (then logged, but for a caller who has gone). The
+// slot is given back before a byte is sent, so a slow reader holds none, of a
+// big file either.
 func (sv *Server) shareMade(r *http.Request, draw shareDraw) (shareAnswer, error) {
 	token, turns, turn := r.PathValue("token"), sv.shareSlots, shareWait
 	asked := shareAsked{Base: sharePath + token, Rest: r.PathValue("rest"), File: r.PathValue("name")}

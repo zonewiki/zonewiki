@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -381,15 +382,20 @@ func TestSharesWaitInABoundedLine(t *testing.T) {
 					t.Errorf("file %q, link %s: %d, Retry-After %q, after %v, want 503 after %v", c.file, token, w.Code, w.Header().Get("Retry-After"), took, after)
 				}
 			}
-			for range c.each {
-				go ask("one")
+			var answered atomic.Int32
+			line := func(token string, n int) { // n more of token's wait, none refused
+				t.Helper()
+				for range n {
+					go func() { ask(token); answered.Add(1) }()
+				}
+				synctest.Wait()
+				if early := answered.Load(); early != 0 {
+					t.Errorf("file %q: %d of the %d of link %s, or before them, didn't wait", c.file, early, n, token)
+				}
 			}
-			synctest.Wait()
+			line("one", c.each)
 			refused("one", 0)
-			for range c.all - c.each {
-				go ask("two")
-			}
-			synctest.Wait()
+			line("two", c.all-c.each)
 			refused("three", 0)
 			time.Sleep(c.waits) // all of them gave up
 			synctest.Wait()
