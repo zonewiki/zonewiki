@@ -498,6 +498,7 @@ Write your imprint and privacy policy (a page of the wiki will do) and name them
 
 With `ZONE_SHARE_LINKS=on` in the environment, whoever writes in a space can make an address that shows one of its pages or folders to people without an account, for 90 days at most.
 It is off by default, and holds for the whole wiki.
+While it is on, Zonewiki's log says at each start how many links are open.
 What people can do with it: [Share links](teams.md#share-links).
 
 Before you turn it on:

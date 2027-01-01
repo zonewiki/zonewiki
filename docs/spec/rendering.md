@@ -1139,7 +1139,7 @@ They share code by `import`, not through `window`:
 | `js/followsharing.js` | Sharing mode turned on in another tab: this one shows the bar and reloads, once a reload can lose nothing (The other tabs in `navigation.md`) |
 | `js/unsaved.js` | What a page would lose: `asksToLeave` (the browser would ask before leaving), `mayLose` (a reload could lose anything typed or on its way), `askBefore` (a module says what only it knows) |
 | `js/tasklist.js` | The editor's Task list button (`taskListDialog`): the list settings dialog (`js/tasksettings.js`) writing or changing a `[[tasks: …]]` in the text |
-| `js/pagemenu.js` | The page's ⋯ menu and its dialogs (rename, move to wiki, append, delete) |
+| `js/pagemenu.js` | The page's ⋯ menu and its dialogs (rename, move to wiki, append, share link, delete), and Revoke under a space's Manage… |
 | `js/discuss.js` | Discuss…: a task that links to the page or a section, with the selection as a quote; a page's linked tasks in their dialog on the page, and its Linked tasks kept current |
 | `js/navedit.js` | The sidebar's edit mode, of spaces and of lists: ticks, dragging and the arrows, Done and Esc; the queue its changes go through, and drawing their answers |
 | `js/listsrow.js` | The task lists around the page: the Tasks page's row (More: closing, its filter), the sidebar's lists and their edit mode's writes; lists new to this browser, and dragging the pills into another order; draws them again when a list is pinned or made on the page (`zone:list-made`) |

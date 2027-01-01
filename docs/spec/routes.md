@@ -239,9 +239,10 @@ What they show, to whom and until when: Share links in `docs/spec/security.md`.
 The first three answer one and the same 404 for every link, page and file they don't show, and 503 where it can't be told (What a share link answers in `docs/spec/security.md`).
 
 The two POSTs want a session, as every write, and `<space>` is the space the page or the link is in.
-Making one refuses with words, no link made: 400 for other days, a guide, a page not for sharing, a whole space or a folder with no page to show; 403 for who only reads there; 409 with 50 open links in the space; 429 after 10 made in an hour.
+Where no link is made, the answer says why: 403, in the words of any refused write, for who sees the page or folder and doesn't write there; 400 for other days, a guide, a page not for sharing, a whole space or a folder with no page to show; 409 with 50 open links in the space; 429 after 10 made in an hour.
+A link whose page or folder can't be shared any more by the time of the answer is revoked again: 409, or 500 where it isn't known to be revoked.
 For a page or space the asker isn't told of, one that isn't there, or a `<space>` that isn't the page's, it is 404, and in sharing mode too.
-Revoking is 404 for who may not and for no such link alike.
+Revoking is 404 for who may not and for no such link alike, and 500 where it isn't known to be done.
 
 ### Signing in and accounts
 

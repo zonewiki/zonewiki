@@ -445,12 +445,12 @@ Anyone who opens an ended link sees "This link doesn't work", without the reason
 
 Above its title, a shared page tells everyone in the space, such as **Shared by link until 30 January, by anna**.
 **Share link…** lists the links that show the page or folder.
-**Revoke** beside one ends it at once; what someone has already read or saved stays with them.
+**Revoke** beside one asks first, then ends it at once; what someone has already read or saved stays with them.
 You can revoke the links you made, a space's owners all of its links, and an admin every link.
 
 On **Settings › Spaces**, **Manage…** lists all links of a space you own: what each shows, who made it and until when.
-It also lists links that open nothing just now, because their page is tagged `#noshare`.
-An admin who isn't in the space sees who made a link and when it ends, but not what it shows.
+It also lists links that open nothing just now and says why, such as a page tagged `#noshare`.
+An admin sees the list of every space; in one they aren't in, it says who made a link and when it ends, but not what it shows.
 The space's latest changes there say who made or revoked a link, but not for which page.
 
 When you move a page or file a note to where a share link shows it, Zonewiki asks first.

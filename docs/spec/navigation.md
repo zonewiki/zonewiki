@@ -899,7 +899,7 @@ Hidden around the page (`html.sharing` in `style.css`):
 Task lists are named as ever, whosever space they are in: in the list switcher on `/tasks`, on cards, By list, in a page's box and in a `[[task:ID]]` chip (The list switcher in `docs/spec/tasks.md`).
 
 Users and spaces are named as ever too, a name being no content: in the sidebar and its menus, in search's Where, on `/spaces`, the private ones included, in the people to assign a task to and By person, in the editors' `@` completion, in whose edits a page has not saved yet and who is editing it, and in what an upload is refused with.
-The ⋯ menu alone has no **Move to space…** then, whose question may name pages (`shareOffer` in `go/internal/web/views.go`; **Make shared…** stays).
+The ⋯ menu alone has no **Move to space…** then, whose question may name pages (`shareOffer` in `go/internal/web/views.go`; **Make shared…** stays), and no **Share link…**, nor has the folder view (Who may do what with a share link in `docs/spec/security.md`).
 A refusal of the tasks' API, of Undo in Changes, of Restore in Deleted Pages, of a commit in Uncommitted Changes and of an upload reads the same with sharing mode on and off: it names the user, the space, the task list or the tag it is about, since names are no content.
 So does the answer to a move that stopped with what it moves in both places, which names both, also a page not for sharing's (A move that stopped or was cut off in `docs/spec/spaces.md`).
 So does the refusal of a change across spaces for a file git ignores: it names the file, also a page not for sharing's, as this mode protects content and names show.
