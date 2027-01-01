@@ -107,7 +107,7 @@ def test_names_stand_in_a_column_left_of_the_dates(rows, wiki, url):
 
 KINDS = {      # one row for each thing that widens a row's right end, and plain ones
     "Water the seedlings": {"assignee": "anna", "due_date": day(400), "recurrence": {"type": "weekly"}},
-    "Paint the fence": {"assignee": "ben", "start_date": day(40), "due_date": day(400)},
+    "Paint the fence": {"assignee": "ben", "start_date": day(400), "due_date": day(800), "recurrence": {"type": "weekly"}},      # the widest on any day: both say their year
     "Clean the gutters": {"assignee": "ben", "start_date": day(-40), "due_date": day(0), "tags": ["house"]},
     "Call the school": {"assignee": "anna", "due_date": day(-2)},
     "Sort the photos": {"assignee": "ben"},

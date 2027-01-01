@@ -1655,6 +1655,7 @@ def test_past_start_date_reads_since(page, wiki):
     # The plan date is a start date, so a past one reads "since Sep 21" —
     # not "planned 5d ago", and not styled as stale/overdue.
     today_tabs(page)   # All tasks with a Today, opening on it
+    short = lambda d: f"{d.strftime('%b')} {d.day}" + ("" if d.year == date.today().year else f", {d.year}")
     start = date.today() - timedelta(days=5)
     long_ago = date(date.today().year - 1, 3, 4)
     page.request.post("/api/tasks", data={"title": "Started", "start_date": start.isoformat()})
@@ -1663,13 +1664,12 @@ def test_past_start_date_reads_since(page, wiki):
     open_tab(page, "focus")
     chip = card(page, "Started").locator(".task-start-info")
     has_icon(chip, "start", "Start")
-    expect(chip).to_have_text(f"since {start.strftime('%b')} {start.day}")
+    expect(chip).to_have_text(f"since {short(start)}")
     expect(card(page, "Started last year").locator(".task-start-info")).to_have_text(
         f"since Mar 4, {long_ago.year}")
     # Every date of a card is written that way, never ISO: a later start, a
     # deadline, and the day a closed task was done.
     later, due = date.today() + timedelta(days=40), date.today() + timedelta(days=45)
-    short = lambda d: f"{d.strftime('%b')} {d.day}" + ("" if d.year == date.today().year else f", {d.year}")
     page.request.post("/api/tasks", data={"title": "Later", "start_date": later.isoformat(), "due_date": due.isoformat()})
     page.request.post("/api/tasks", data={"title": "Done one"})
     page.request.put(f"/api/tasks/{task_by_title(page, 'Done one')['id']}", data={"completed": True})
@@ -6767,7 +6767,7 @@ def test_external_links_in_tasks_open_a_new_tab(page, wiki):
 
 def _line_tasks(page):
     page.request.post("/api/tasks", data={"title": "Renew passport", "tags": "personal,admin,travel",
-                                          "due_date": "2026-11-15", "description": "Photos first.\nBring the old one."})
+                                          "due_date": f"{date.today().year}-11-15", "description": "Photos first.\nBring the old one."})
     page.request.post("/api/tasks", data={"title": "Plain"})
 
 
@@ -6810,7 +6810,7 @@ def test_one_line_per_task(page, wiki):
 def test_phone_cards_show_every_tag_never_clip_dates(new_page, wiki):
     phone = new_page(**TOUCH_PHONE)
     _line_tasks(phone)
-    phone.request.post("/api/tasks", data={"title": "Pack for the trip", "due_date": "2026-11-15",
+    phone.request.post("/api/tasks", data={"title": "Pack for the trip", "due_date": f"{date.today().year}-11-15",
                                           "tags": "admin,travel,family,urgent,paperwork,portugal"})
     phone.goto("/tasks?view=open&group=none")
     tid = task_by_title(phone, "Renew passport")["id"]
@@ -6914,7 +6914,7 @@ DETAILS = re.compile(r"\btask-details\b")
 
 
 def _expand_setup(page):
-    page.request.post("/api/tasks", data={"title": LONG, "tags": "admin", "due_date": "2026-11-15",
+    page.request.post("/api/tasks", data={"title": LONG, "tags": "admin", "due_date": f"{date.today().year}-11-15",
                                           "description": "At the shop.\n- [ ] old passport"})
     page.request.post("/api/tasks", data={"title": "Short with notes", "description": "Some notes."})
     page.request.post("/api/tasks", data={"title": "Plain"})
@@ -7342,7 +7342,7 @@ def test_expanded_task_keeps_its_line(page, wiki):
     # Expanding keeps the first line as it is (signs and dates don't move);
     # the title wraps instead of being cut off, the notes open below.
     page.request.post("/api/tasks", data={"title": "Renew the passport before the trip to Lisbon in spring next year, with new photos from the shop on Main Street and the form",
-                                          "tags": "admin", "due_date": "2026-11-15", "description": "At the shop."})
+                                          "tags": "admin", "due_date": f"{date.today().year}-11-15", "description": "At the shop."})
     page.set_viewport_size({"width": 800, "height": 800})
     page.goto("/tasks?view=open&group=none")
     item = page.locator(".task-item").first
