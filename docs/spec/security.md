@@ -13,6 +13,7 @@ Each rule has tests in `tests/test_routes.py` or `tests/test_mcp.py`, and `go/in
 | A stolen or forgotten session cookie | Sessions expire, signing out ends a session everywhere | The session cookie, Signing out |
 | A user sees another's private pages | One permission model that every door asks | The permission model |
 | A stranger on a public wiki | Visitors reach a short list of routes, never tasks or notes | Public wikis |
+| A stranger with a share link, or its address in the wrong hands | Off until turned on; one function decides what it shows; it ends by itself and can be revoked | Share links |
 | A leaked MCP token, a rogue OAuth client | Tokens per user, kept as hashes; OAuth with PKCE and the password again | MCP and OAuth |
 | A website in the browser reaches Zonewiki | The Host check (DNS rebinding), the Origin check (cross-site writes) | Host and Origin |
 | A page or an assistant's text runs a script, posts a form, sends text away, or has the reader's browser open an address | The page policy (CSP), forms and ids defused, parts of a page from few routes | The page policy |
@@ -30,7 +31,7 @@ A new feature is checked against them, and a protection that breaks one is a bug
   Every door (the browser, MCP, the files, mail links) refuses until a rule lets the request in.
   A new door adds no way around a rule that holds at another.
 - **Least privilege.**
-  A token, an invite or reset link, or a user can do what it was given and no more.
+  A token, an invite, reset or share link, or a user can do what it was given and no more.
   A leaked one is limited, expires or can be revoked: tokens are per user, a link's token is used up or times out, and a user's token goes with the user.
 - **Input is untrusted.**
   It is checked on arrival and escaped on output.
@@ -140,6 +141,7 @@ The routes:
 | `/logout` (POST) | Signs out (Signing out, below) |
 | `/welcome/<token>` | An invite or reset link's page; no login, its token is the key (Invite and reset links in `docs/spec/users.md`) |
 | `/signup` | Sign-up, when it is on; no login (Sign-up in `docs/spec/users.md`; its mail link only on `base-url`, never on the request's Host) |
+| `/share/<token>` and below it (GET) | What a share link shows, where share links are on; no login, its token is the key (Share links, below) |
 
 **Users** (`[user …]` sections in `.zone/config`, `docs/spec/users.md`): each signs in with a name and a password, kept only as a PBKDF2 hash.
 The session cookie names the user.
@@ -749,6 +751,164 @@ What `edit` takes on: a page then holds whatever a stranger wrote, so an assista
 A visitor writes no guide (the wiki's is an admin's, a space's its owners', and `everyone` never owns a space: Guides are their owners' to write, above), and a page's scripts never run (`pageCSP`).
 Nothing throttles saves (each Done is a commit): put a rate limit in the reverse proxy in front of a wiki strangers can write.
 
+## Share links
+
+A share link is an address, `/share/<token>`, that shows one page, or the pages of one folder, to whoever has it, without an account, until a day at most 90 days on.
+Making one, what strangers see and when it ends, for its users: Share links in `docs/manual/teams.md`; the routes: Share links in `docs/spec/routes.md`.
+It opens a page of any made space, and of the main one, past its member list, so it is off until it is turned on, and one function decides what it shows.
+
+### Where share links are turned on
+
+`ZONE_SHARE_LINKS` in the deployment's environment: `on` (`yes`, `1`, `true`); unset, `off`, `no`, `0` and `false` are off, and any other word stops the start and every command that loads the wiki (`shareLinksOf` in `go/internal/store/config.go`).
+It is no setting of the wiki's, for the reason `ZONE_PUBLIC` is none: it opens the login gate.
+It asks nothing of `ZONE_PUBLIC`, and a public wiki gets no share links by being public.
+
+**Off**, the routes aren't there: `/share/…` answers as any unknown address, signed in or not, no page says a word of share links, and nothing looks them up.
+A start with them off ends every link for good: it takes `.zone/share-links` away before anything listens and logs how many there were; where it can't, the start stops and names the file (`startShares` in `go/internal/wiki/startup.go`).
+So does a start, or a reload, that names the wiki, whatever the switch says.
+A `zonewiki` command run without the variable ends nothing by that, as a server beside it may have them on.
+
+### Who may do what with a share link
+
+| Action | Who may |
+|---|---|
+| Make one to a page or folder | who writes there, signed in; 7, 30 or 90 days; 50 open links a space, 10 made in an hour a user, those revoked since counted too |
+| See which links show a page, in the line above its title and in **Share link…** | who has an account and is in the space by its list, who only reads there too; not a visitor, nor an admin outside (`ToldOfShares` in `go/internal/access/sharelinks.go`) |
+| See all links of a space, under **Manage…** on Spaces | its owners; an admin outside it is told who made each and until when, without the name of what it shows and without anything that tells it |
+| Revoke one | its maker while in the space, the space's owners, an admin |
+| Any of it through an assistant | nobody: no tool makes, lists or ends a link, as a text the assistant read could ask it to carry something out |
+
+Who isn't told of a link gets the 404 of none.
+In sharing mode **Share link…** isn't offered, and its making is a 404, as others watch the screen.
+No link leads to a private page, a user's own folders, a guide, a page not for sharing, a space's whole folder, or a folder in which a link could show no page.
+
+**The address is shown once**, in the answer to the request that made the link, which nothing keeps (`no-store`).
+It begins with `base-url`, or without one with the host the request came to.
+Its token has 256 bits; `.zone/share-links` holds its hash alone, and the link's ID, by which it is listed, revoked and logged, opens nothing.
+So wrong tokens aren't throttled: there is nothing to guess, and a count would lock an office out of a live link for a few dead ones.
+
+### One place decides what a share link shows
+
+`Pages.OpenShare` (`go/internal/pages/openshare.go`) takes the token and the name asked for, and gives the text to show, fit for strangers, its files and the folder's list, or nothing.
+No function answers "may be seen" and leaves the reading to a caller.
+The request itself is asked as nobody (`access.Nobody`), who is in no place, a main space open to `everyone` neither: so what a share's route might ask by mistake answers nothing, and no session, cookie or token beside the link's own changes what it shows.
+
+It shows a page only if all of this holds, asked at each request under one set of the settings:
+
+1. The link is in the file, its end isn't past, and it isn't moving (When a share link ends, below).
+   A link made later than now opens nothing, as the clock was set back, nor does any more than 90 days after it was made, whatever the file says.
+2. Its maker has an account that isn't disabled, and writes what it shows (`makerWrites` in `go/internal/access/sharelinks.go`).
+3. The page is the one shared, or below the shared folder, in the link's own space, and no guide.
+4. It is for sharing: no `noshare` tag or folder (Sharing mode in `docs/spec/navigation.md`), which is asked again of the very text that is shown.
+   A tag put on a page stops its link, or takes it out of the folder's, and taken off it opens the page again, unasked.
+5. The name asked for is spelled as the folder's listing has it: `..`, other capitals, `.md` or a second spelling find nothing.
+
+Before a byte is sent the link, the page shown and each page the answer names are asked again (`Holds`), so one revoked or hidden while the page was drawn is the 404.
+
+`TestShareLinksHaveOneDoor` (`go/guards/share_guard_test.go`) holds the routes to `go/internal/web/shareweb.go` and its `byShare`, and that file to the few things it may ask of the wiki.
+
+### What strangers read by a share link
+
+The page as it is now, a draft's saves too: title, tldr, contents, text and sources, and the links to the wiki's imprint and privacy policy.
+None of its tags, history, comments, backlinks, tasks, nor who wrote it.
+
+| In the page | What strangers get |
+|---|---|
+| A wikilink, or an address of the wiki, to a page the link shows | a link below the share's own address |
+| One to any other page | "(another page)", the same whether the page is missing or hidden; the words an author gave the link stay, but not where they are only the page's or file's name |
+| An embed of a task or a list, of every kind | "(a task)" |
+| A picture or file the link doesn't show | neutral words ("(an image)") |
+| An image on another host | a link, as for members, `external-content` or not |
+| HTML comments, a task line's dates and who ticked it | nothing |
+| `@anna`, names in the text, code | as typed |
+| A folder's start | its `index` where the link shows it, and the other pages by title, each with its subfolder; "Shared folder" above the list where there is no index; never a name above the shared folder, nor how many pages are left out |
+
+Two gates see to it, as they tell code from words each in its own way: the text is cleaned before it is drawn (`shareText` in `go/internal/pages/sharetext.go`), and the finished HTML is read as a browser does and written anew from a list of what may be in it (`Strangers` in `go/internal/render/strangers.go`).
+The wiki's own addresses are known by the request's host, `base-url` and `hosts`.
+
+**Files** are given as they were uploaded: a photo's place and a PDF's author go out with them, and the dialog says so.
+One is given only where the page, as strangers see it, links or loads it, and only of the link's own space (`go/internal/pages/sharefiles.go`): a file named in a comment or in code alone, a task's, another space's and a `.md` file with a `noshare` tag are not.
+An HTML file is sealed without its scripts in its frame, and a download when it is opened by itself.
+
+### What a share link answers
+
+| Answer | When |
+|---|---|
+| 200 (206, 304, 416 for a file) | the page, the folder's start, the file |
+| 404 "This link doesn't work" | byte for byte the same for a link that is wrong, past its end, revoked or ended, and for a page or file that is hidden, missing or not the link's |
+| 503 "This link can't be opened just now", with `Retry-After` | it can't be told (A look at a share link that failed, below), or no turn came free |
+
+Pages take turns, four at once and two of one link, and wait 5 seconds for one; files have as many turns of their own and wait 30 (`go/internal/web/shareweb.go`).
+So whoever has a link can't have the server draw pages without end, nor one link keep the others waiting.
+
+Every answer of these routes, a 404 and a file too, says:
+
+| Header | Value |
+|---|---|
+| `Content-Security-Policy` | the page policy's (below), but never a host of `external-content`, no form (`form-action 'none'`) and no `<base>` (`shareCSP`); an HTML or SVG file's has its own seal (HTML files, below) |
+| `Referrer-Policy` | `no-referrer`: a site linked from the page isn't told the address |
+| `X-Robots-Tag` | `noindex, nofollow, noarchive` |
+| `Cache-Control` | `no-store` |
+
+A file has no `Last-Modified`, which would tell when it was put there.
+No cookie is set or read.
+
+### When a share link ends
+
+| What happens | The link |
+|---|---|
+| Its day comes | opens nothing from then on |
+| It is revoked | ends at once |
+| Its maker leaves the space, only reads there, becomes a viewer, is disabled or removed; the space is archived, closed or deleted for good | ends as the change takes effect; the right given back doesn't bring it back |
+| The page or folder is renamed within its space | follows |
+| The page or folder is deleted, or moved to another space; the page's making is undone | ends; restored, the page has no link |
+| The shared folder moves into one that holds a page, or can't be listed | ends, as strangers would read those pages too |
+| A shared folder is left without a page | ends, or a page put there later would be open |
+| A page is moved out of a shared folder | the folder's link stays, and shows it no more |
+| The wiki is started with share links off, or named | every link ends |
+
+**A right lost** is asked at each request, and ends the link in the file besides: every set of settings put in effect is swept (`sweepShares` in `go/internal/access/sharelinks.go`), by a command that changes the settings or a space's list too, and at the start, before anything is served.
+A sweep that couldn't be written is held against every link until a later one is, so a failed one lets no link back.
+A space's file that can't be read or is away for a moment ends nothing: the links open nothing until it is back.
+
+**A page or folder that goes or moves** has its links marked as moving in the file before anything else is written, and gets them back, under the new name, once it is done (`go/internal/shared/sharelanding.go`).
+A marked link opens nothing, so a stop in between leaves a dead link, never one that shows another page.
+Where the file can't be read or written, the deletion or move is refused, nothing changed.
+
+Not seen, as nothing looked:
+
+- **A right taken away and given back by hand**, in `.zone/config` or a space's file, with no request or start in between: the link stays.
+- **A user replaced by hand** while Zonewiki is down, another person under the same name: the old one's links stay open on the new one's right.
+  Revoke them, or start once with share links off; `zonewiki user remove` ends them.
+- **A page renamed or deleted by hand** on disk: its link answers 404, and would show a page made later under that name. Revoke it first.
+- **An older Zonewiki** started on the folder knows no share links and ends none: delete `.zone/share-links` before.
+
+### A look at a share link that failed
+
+What can't be told is never "no links" to members, nor a page to strangers.
+
+| What fails | Strangers get | Members are told |
+|---|---|---|
+| `.zone/share-links` is damaged or can't be read | 503, whatever the token | that it can't be told whether strangers read the page; no link can be made; deleting and moving pages is refused |
+| The file isn't there | 404 | nothing: there are no links |
+| The shared folder can't be read | 503 | |
+| One page's text or tags can't be read | 404 for it, and no line in the folder's list | no link can be made to it |
+| A revoking can't be written | | that it failed, never that it is done |
+
+The server's log says why.
+Taking `.zone/share-links` away ends every link and mends a damaged one.
+
+### What a share link leaves behind
+
+- **In the wiki:** a line of `.zone/spaces.log` for each link made and revoked, with who and when, without what it shows; the space's members read it under **Manage…** (Making and managing a space in `docs/spec/users.md`).
+- **In Zonewiki's log:** a link's ID, and the name of a page or file that couldn't be looked at; never its address.
+- **Elsewhere, out of Zonewiki's hands:** the address is in the log of a reverse proxy, in a browser's history and in the mail it was sent with, and it is all it takes to open the link until its end.
+
+An assistant may write into a page that strangers read, as its user may, and its answer then says so (Pages strangers read in `docs/spec/mcp.md`); a move to where a link shows the page asks first, a person too (Who may move a page to another space in `docs/spec/users.md`).
+
+Tests: `tests/test_share_links.py` puts a live token to every other route, in the path, the query, a cookie and as a bearer token;
+`go/internal/web/shareweb_test.go` (the answers), `go/internal/pages/openshare_test.go` (what a link reaches), `go/internal/access/sharelinks_test.go` (the file, its makers' rights), `go/internal/shared/sharelanding_test.go` (moves and deletions, on both stores).
+
 ## MCP and OAuth
 
 ### The MCP token
@@ -923,6 +1083,8 @@ Every response carries these headers:
 | `Referrer-Policy` | `same-origin` | Another site told the page's address |
 | `X-DNS-Prefetch-Control` | `off` | The browser looking up the host names a page links to before they are followed (Chromium may on plain `http://`): a name can carry what the page's writer wants sent |
 | `Cache-Control` (HTML; a link's preview card) | `no-store` | A page kept by the browser |
+
+A share link's answers have a stricter policy of their own (What a share link answers, above).
 
 Don't add a source to the policy.
 Tests: `TestProduction` in `tests/test_routes.py`; the browser tests fail on any CSP violation of Zonewiki's own pages (`docs/spec/testing.md`).
@@ -1162,6 +1324,7 @@ The routes that give one:
 - `/public/…`: the browser code, its styles, fonts and icons, the home-screen app's manifest;
 - uploads at each of their addresses: `/uploads/…`, and the older `/_assets/…`, `/spaces/…/_assets/…` and `/_tasks/files/<id>/_assets/…`;
 - `/help/screenshots/<file>`: the pictures in the manual.
+- `/share/<token>/file/<name>`: a file that a shared page shows (Share links, above); the shared page itself is none.
 
 A new route is refused until it is listed there, and one that is listed must change nothing.
 The refusal (403 "Not something a page can load as a part of it") comes before the login and before anything is looked up, so it is the same for a place that is there, one that isn't, and an address of no route.

@@ -18,6 +18,7 @@ The rest of this file is how they are kept.
    Not its tags, not its links, not its name, and nothing written on the page.
    Folders inside a space only organise: a space is never inside a space, each is a folder and a repository of its own (How spaces are kept, below), and no folder inside a space has readers of its own.
    No page has a list of its own, nothing is inherited, and nothing is denied to one person in a space that the others have.
+   One thing goes past the list, where whoever runs the wiki turned it on: a share link, which shows one page or folder to strangers for some days (Share links in `docs/spec/security.md`); it makes no one a member.
 3. **A space has a member list: people, groups, `everyone` and `admins`, each with a role.**
    Reads, writes or owns.
    A group is a named set of people and nothing else: it has no folder (Groups in `docs/spec/users.md`).
@@ -51,7 +52,7 @@ A member list is made of **entries**; a space's **members** are the people its e
 | Role | May |
 |------|-----|
 | reads | see everything in the space: pages, uploads, lists and tasks, history, Changes, Deleted Pages, its member list, search, an assistant's reads |
-| writes | also change it: pages, uploads, tasks, comments, assignments, the manual order, lists; commit, undo and restore; move a page or a task in or out (Moving a page to another space) |
+| writes | also change it: pages, uploads, tasks, comments, assignments, the manual order, lists; commit, undo and restore; move a page or a task in or out (Moving a page to another space); show a page or folder of it by a share link, where those are on |
 | owns | also say who is in it and as what, change its title, archive it, end it, write its guide, manage its lists |
 
 Any entry can have any role, but `everyone`, which never owns.
@@ -176,6 +177,8 @@ Someone named in the list leaves by **Leave…**, a reader too, unless theirs is
 | Change its pages, uploads, tasks, lists | members who write or own, not who reads | everywhere |
 | Change its member list or title; archive or end it | its owners; an admin | Manage… on Spaces |
 | Write its guide; manage its lists | its owners | the guide's page; a list's ⋯ menu |
+| Make a share link to a page or folder of it, where share links are on | members who write or own | **Share link…** in the page's ⋯ menu and in the folder view |
+| See its share links and revoke them | its owners; an admin, outside it without what each shows; who made one revokes it from its page or folder | Manage… on Spaces |
 | Leave it | who is named in its list, a reader too, but its last owner and a viewer | Leave… on Spaces |
 | See that it exists | its members; admins; every user, where it is listed | Spaces |
 
@@ -208,6 +211,7 @@ The details are under A listed space in `docs/spec/users.md`.
 everyone its list takes in reads it alone, its owners too, so nobody changes its pages, uploads, lists, tasks or guide, and nothing moves in or out;
 its pages stay readable, searchable and linked to for its members, and a page of it says under its title that it is archived.
 Its owners still change its member list and title, close it (**Close…**, as any space), and bring it back with **Unarchive**, which gives every role back as it was.
+Its share links end as it is archived, as nobody writes there, and unarchiving it brings none back.
 It leaves the **Spaces** line for **Archived** on **Spaces**.
 When a page elsewhere moves, links to it on the archived space's pages still follow.
 Its tasks stay whose they were: whom they can be given to goes by the roles its list gives, archived or not.
@@ -220,6 +224,7 @@ The details are under A space archived in `docs/spec/users.md`.
 A space done with for now is closed, and reopened when it is wanted again: **Close…** under **Manage…** and **Reopen…** under **Closed** on **Spaces** (A space closed in `docs/spec/users.md`, with the questions).
 Close keeps everything in the space as it is, its pages, uploads, lists, tasks and history, and opens it to nobody, its members, its owners and an admin neither.
 To keep a space readable for its members, archive it instead (A space archived, above); Close's question says so.
+Its share links end, and reopening it brings none back.
 Its owners and an admin see its title and name under Closed and reopen it, and are told that it is closed where they ask a change of it (its title, its members, listing it); to anyone else, its members too, it is a space that isn't there, as a name no space has (`spaceToManage`, `TestAnEndedSpaceIsNotFoundForWhoWasntInIt`, `TestCloseKeepsEverythingAndReopenGivesItBack`).
 Its files are served to no one: a file in its uploads is answered, in the browser and to an assistant's `read_file`, as a file that isn't there, a page's list of files leaves it out, and a page's move takes no copy of it (`UploadPath` asks `TasksClosed`, as for a space whose file can't be read).
 Its name leaves every connection's limit and stays taken (A space's name, below).
@@ -697,6 +702,7 @@ A home is listed by its folder in `~` and by `.zone/repos`, or by its title's fi
 | the stage `clean`, the bytes, the intent removed | the page lock |
 
 - **A stop anywhere** leaves the space whole and closed, or gone, never half, and **Reopen…** and **Delete for good…** refused from the intent on with what the first answer said, "The shed is being deleted for good, which can't be undone, but a step failed: the server log says which. Zonewiki goes on with it at its next start.", to who is told of the space (`TestADeletionThatWaitsIsToldAgainOnEveryStore`); the next start runs every step again from the first, whatever the stage, as SQLite may lose its transaction in a power cut and keep the stage (`TestADeletionStoppedAnywhereIsFinishedAtTheStartOnEveryStore`; Zonewiki killed at every step, on each store: `TestADeletionKilledIsFinishedAtTheStartGit`, `…SQLite`).
+- **Its share links** ended as it was closed. A deletion reads every space's file again, so share links elsewhere whose makers lost their right by it end too, once its locks are let go (`TestADeletionEndsTheShareLinksOnEveryStore`).
 - **At no step is a made space's name free**: until the stage `gone` the intent keeps it taken, from then on the tombstone. A tombstone that can't be written stops before that stage.
 - **A failure after the space is gone** is told as that: the space is deleted, and the next start goes on with the rest. A place that still keeps something of it leaves the deletion at the stage `gone`, and stops no other deletion (`TestADeletionWhoseOtherPlacesFailGoesOnOnEveryStore`).
 - **Afterwards nothing of its texts is left** below the wiki's folder but what is named as staying (`TestADeletedSpaceLeavesNothingGit`, `…SQLite`), and a new private space of its name shows its reader nothing of it in Deleted Pages, the pages' last changes, Changes and search, on the running server and after a start (`TestTheNextSpaceOfAKeyShowsNothingOfTheOldGit`, `…SQLite`).
@@ -705,6 +711,8 @@ A home is listed by its folder in `~` and by `.zone/repos`, or by its title's fi
 - **The name:** a made space's stays taken; a private one is free again for its user (`TestDeleteSpaceForGoodOnEveryStore`).
 
 ### What a move does to links
+
+A share link to the page or folder follows a rename within its space and ends with a move out of it (When a share link ends in `docs/spec/security.md`).
 
 A move or rename re-points the links to the page on every page and in every task whose readers all see where the page is now, and on no others.
 A rename inside the main space is followed in every personal space and in each space whose members all see the main space; a move into a space, in that space and in its members' personal spaces.

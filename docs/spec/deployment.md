@@ -180,6 +180,7 @@ Zonewiki itself reads no `.env` file, only its environment: `run.sh` and compose
 | `TZ` | The timezone |
 | `ZONE_SEMANTIC_SEARCH` | Semantic search at build time |
 | `ZONE_PUBLIC` | `view` or `edit`: the wiki is shown, or open to edits, without signing in |
+| `ZONE_SHARE_LINKS` | `on`: whoever writes in a space can show a page or folder of it by a link, without an account; off (the default), a start ends every such link |
 | `ZONE_SIGNUP`, `ZONE_SMTP_*`, `ZONE_MAIL_FROM` | Sign-up and the mail server (Mail, below) |
 | `ZONE_MAIL_SPOOL` | `1`: no mail server; each mail is a file in the wiki, which the host sends (The mail folder, below) |
 | `ZONE_BIND`, `ZONE_UID`/`ZONE_GID` | For compose without `run.sh`; with it, they win over what it works out (run.sh, above) |
@@ -188,6 +189,7 @@ Zonewiki itself reads no `.env` file, only its environment: `run.sh` and compose
 | `ZONE_STORE` | Only in a build with the tag `sqlitestore`: `sqlite` keeps the wiki in a SQLite database, `git` (the default) as files in git (The SQLite store, below). A build without the tag ignores it |
 
 `ZONE_PUBLIC` is described in Public wikis in `docs/spec/security.md`.
+`ZONE_SHARE_LINKS` is in Share links there.
 With rootless podman, keep-id (`compose.podman.yaml`) runs Zonewiki as the host user, so files written to the mounted wiki directory are the host user's.
 
 ### .zone/config
@@ -981,7 +983,7 @@ Zonewiki's own state, in no repository (the root is none, and no space's folder 
 - `links` — the open invite, reset and sign-up links, their tokens as hashes (`docs/spec/users.md`)
 - `removed-users` — the names of the users removed, which no one takes by signing up (Sign-up in `docs/spec/users.md`)
 - `grants` — the assistants' OAuth connections, their tokens as hashes (`docs/spec/mcp.md`)
-- `share-links` — the links that show a page or a folder's pages to whoever has the address, each token as its hash, with what it shows, who made it and until when (at most 90 days) (`go/internal/access/sharelinks.go`); nothing makes or opens one yet, so no wiki has the file. One that can't be read, or is damaged, is an error, never "no links", and then no page or folder is deleted or moved: the link to what goes is closed in it first (`go/internal/shared/sharelanding.go`). Taking the file away ends every link and mends that
+- `share-links` — the links that show a page or a folder's pages to whoever has the address, each token as its hash, with what it shows, who made it and until when (at most 90 days) (`go/internal/access/sharelinks.go`; Share links in `docs/spec/security.md`); there from the first link made on, and gone after a start with share links off. One that can't be read, or is damaged, is an error, never "no links", and then no page or folder is deleted or moved: the link to what goes is closed in it first (`go/internal/shared/sharelanding.go`). Taking the file away ends every link and mends that
 - `spaces/<name>` — a made space's member list and title, one file a space, whose folder is `<name>/` in the wiki (0600; A space's member list in `docs/spec/users.md`); `spaces/.<name>.lock`, the empty file a write of it locks
 - `spaces/main` — the main space's member list and title, `main/` (The main space's member list in `docs/spec/users.md`): written when a wiki is made with users, by its first user's `/setup` or `zonewiki user add`, when the first users come with a change of the settings, and at the start that names a wiki of format 0/1; without it the main space is no one's, and a start says so
 - `spaces.log` — a line for each change Zonewiki makes to a space's file: when, by whom, which space, the entries added, taken out and changed, the title it was given; and for a change of the settings, who came into a space and left it by way of a group its list names or of `admins` (one JSON object a line, 0600); a line that can't be written there is in the server's log (a command's: in its error output), whole
@@ -1475,6 +1477,7 @@ or, in the minutes after a start, the prune's packs half replaced (Pruning what 
   Lost, `seen/` shows each user the tasks' news again, `watch/` leaves nobody watching a page and nobody with a mail turned on, `digest.json` has the next morning's mail tell of the last day, `drafts/` loses only a text left in a conflict, `unsaved-files.json` the files pasted in a dialog not saved yet to their uploader (no one opens them), and `queries.jsonl` is a log.
 - **Restoring**: put the folder back where `ZONE_DATA` points and start Zonewiki;
   the files must belong to the user Zonewiki runs as, and `.zone/config` and `secret_key` should stay readable by it alone (0600: Zonewiki warns in its log when others may read the settings file).
+  Delete `.zone/share-links` first where the wiki has share links, or those revoked since the backup open again until their end; and before an older Zonewiki is started on the folder, which knows no share links and ends none.
 
 ## Moving a wiki
 

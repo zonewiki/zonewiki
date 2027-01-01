@@ -62,8 +62,9 @@ web. Each imports of Zonewiki only what is below it
   route's file is named after its page or area, `<area>web.go`; request
   checks and the session in security.go; a view per kind of embed in
   embedviews.go, [[tasks:]]'s in tasksembed.go and the
-  /api/tasks routes in tasksapi.go; the render's door (Server.markdown) in
-  render.go.
+  /api/tasks routes in tasksapi.go; what strangers get by a share link in
+  shareweb.go, making one in sharemakeweb.go; the render's door
+  (Server.markdown) in render.go.
 - **internal/mcp**: the assistants' tools under the web, which names them
   as mcp.X and makes them for a call (For): the MCP protocol and the type
   Tools (mcp.go), the table of all tools (ToolTable in mcptools.go) and
@@ -83,7 +84,7 @@ web. Each imports of Zonewiki only what is below it
 - **internal/pages**: pages, notes, history: Pages (pagesstruct.go, New,
   pg), in Content: pages.go, pageops*.go (the doors' writes),
   repointlinks.go, merge.go, folders.go, moveuploads.go, quicknotes.go,
-  openshare.go (what a share link reaches), lastchange.go,
+  openshare.go (what a share link reaches), sharemake.go, lastchange.go,
   deletedpages.go, versions.go; texts: messages*.go.
 - **internal/tasks**: tasks and lists: Tasks (tasksstruct.go, New, tk),
   in Content: tasks.go (writes), taskfields.go, taskbatch.go, taskundo.go,

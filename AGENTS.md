@@ -30,7 +30,7 @@ Read your area's file before changing it (its headings say what else it covers):
 | `docs/spec/search.md` | Full-text search: syntax, results, who searches what; indexing, ranking, semantic search, measuring retrieval |
 | `docs/spec/mcp.md` | The MCP server: connecting, the tools, what every write does, guides, `zone_help` |
 | `docs/spec/tasks.md` | Tasks: syntax, dates, views, history, comments, mail, lists and who sees them, a task's files; storage |
-| `docs/spec/security.md` | Principles, sessions, the settings file, the permission model, public wikis, OAuth, the checks, CSP, limits, supply chain (pins, vendored libraries) |
+| `docs/spec/security.md` | Principles, sessions, the settings file, the permission model, public wikis, share links, OAuth, the checks, CSP, limits, supply chain (pins, vendored libraries) |
 | `docs/spec/users.md` | `.zone/config` and its commands, roles, groups, invites, sign-in, private and group pages, commit authors |
 | `docs/spec/spaces.md` | Kinds of space, members, private spaces, moving a page, what follows a space |
 | `docs/spec/deployment.md` | Containerfile, compose, `run.sh`, `.env`, CI, mail, network, the data directory and its format, backups, export and import, packing, size |

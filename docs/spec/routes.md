@@ -6,11 +6,11 @@ Every route the server answers, by area (pages, notes, search, history, uploads,
 
 ## Routes
 
-Every route wants a session, but those that need none (`authExempt`): `/login`, `/logout`, `/setup`, `/signup`, `/password/forgot`, `/welcome/<token>`, `/public/…`, `/api/health`, `/mcp` (its own token), `/git/…` (a token alone, never a session: A space's clone in `docs/spec/security.md`) and an MCP client's OAuth calls.
+Every route wants a session, but those that need none (`authExempt`): `/login`, `/logout`, `/setup`, `/signup`, `/password/forgot`, `/welcome/<token>`, `/share/<token>` where share links are on (Share links, below), `/public/…`, `/api/health`, `/mcp` (its own token), `/git/…` (a token alone, never a session: A space's clone in `docs/spec/security.md`) and an MCP client's OAuth calls.
 In a public wiki (`ZONE_PUBLIC`; Public wikis in `docs/spec/security.md`) a visitor reaches the ones listed there without one: pages, the page list, search, history, uploads, and with `edit` the editor and a new page.
 With `require-email = yes` a user signed in without a confirmed mail address reaches only `/notifications`, `/email` and what is under it, `/password`, signing out, OAuth's pages and `POST /api/report`, until they confirm one (Requiring a mail address in `docs/spec/users.md`).
 
-A request for a part of a page (`Sec-Fetch-Dest`: an image, a style, a frame …) is answered 403 by every route but `/public/…`, the uploads' and `/help/screenshots/…` (A part of a page comes from few routes in `docs/spec/security.md`).
+A request for a part of a page (`Sec-Fetch-Dest`: an image, a style, a frame …) is answered 403 by every route but `/public/…`, the uploads', a share link's files and `/help/screenshots/…` (A part of a page comes from few routes in `docs/spec/security.md`).
 
 ### Addresses in format 4
 
@@ -222,6 +222,26 @@ After a change the page says what was done (`?done=…&group=…`: the group's p
 To anyone else such a link says nothing, not even that there is such a group (`groupsDone`).
 
 `POST /spaces/<space>/end` (Close…) and `POST /spaces/<space>/restore` (Reopen…) take `confirmed`, the yes to their question (A space closed in `docs/spec/users.md`). `POST /spaces/<space>/archive` takes `archived=yes`, or `no` to unarchive it (A space archived in `docs/spec/users.md`).
+
+### Share links
+
+There only while `ZONE_SHARE_LINKS` is on; off, each is an address of no route.
+What they show, to whom and until when: Share links in `docs/spec/security.md`.
+
+| Method | Path                  | Description                                     |
+|--------|-----------------------|-------------------------------------------------|
+| GET    | `/share/<token>`      | What the link shows, no login needed: its page, or a folder's start, the folder's `index` with the list of its other pages |
+| GET    | `/share/<token>/page/<name>` | A page of a shared folder, named from the folder on (`days/one`); a page's own link has none |
+| GET    | `/share/<token>/file/<name>` | A file that a shared page shows, as it was uploaded; `?on=<name>`: the folder's page that shows it |
+| POST   | `/spaces/<space>/links` | Make a link to `target`, a page's slug, or with `folder=1` a folder's, for `days` (7, 30 or 90); answers with a piece of HTML for the dialog, which alone ever has the address |
+| POST   | `/spaces/<space>/links/<id>/revoke` | End the link of that ID: `{"ok": true}` once it is written |
+
+The first three answer one and the same 404 for every link, page and file they don't show, and 503 where it can't be told (What a share link answers in `docs/spec/security.md`).
+
+The two POSTs want a session, as every write, and `<space>` is the space the page or the link is in.
+Making one refuses with words, no link made: 400 for other days, a guide, a page not for sharing, a whole space or a folder with no page to show; 403 for who only reads there; 409 with 50 open links in the space; 429 after 10 made in an hour.
+For a page or space the asker isn't told of, one that isn't there, or a `<space>` that isn't the page's, it is 404, and in sharing mode too.
+Revoking is 404 for who may not and for no such link alike.
 
 ### Signing in and accounts
 
