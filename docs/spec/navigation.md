@@ -735,6 +735,7 @@ The row and the mail lead to the page, at the name: the browser scrolls there an
 |---|---|
 | Who can be named | a user who reads the page, a viewer too; not one who is disabled or waiting for approval, and never yourself |
 | On a private page, in a group's folder | only who sees it is told: nobody but you on your private page, a group's members on its pages. A name of someone who doesn't see the page is text, and says nothing to them or of them |
+| On the wiki's guide | who is outside the main space, and doesn't read the guide's past (The wiki's guide's past outside the main space in `docs/spec/users.md`), is told that they were mentioned, never by whom, on Updates, by mail and by their assistant. **Tell…** names who told them: that is what they meant |
 | What is a name | `@` and a user's name, at the start of a word; not in code, not the `@` of a mail address (as in a task: Mentions in `docs/spec/tasks.md`) |
 | When it is told | when the page is committed with the name in it: the editor's **Done**, a section's edit, an assistant's write (told as its user's writing). Typing alone tells nobody: an auto-save isn't committed |
 | Once | a name the page had before tells nobody again, however the page changes; taken out and written again, it does |
@@ -752,9 +753,9 @@ How: `go/internal/news/mentions.go`.
 Every commit of pages goes through `Land` (a `store.Landing`), which reads `HEAD` before it commits and hands it to the hook `Committed` as the commit's parent; the hook (`committed`) asks who the changed pages named in that parent, nobody when there was none (`mentionsBefore`: all of them together, so a page that moves names nobody anew; a page whose text there couldn't be read, the history failing rather than having none, makes the whole commit tell nobody (a moved page is both its names, and the commit doesn't say which two), said in Zonewiki's log, so that no one is told of a mention twice), and who they name now (`tellMentions`); a name that is new, of a user who sees the page (`CanSee`, asked as that user), is noted in their own file, `.zone/watch/<user>.json` (`mentions`, by the page's slug: when, by whom, the commit), beside what they watch: no commit, nothing in the page.
 A commit that tells reads one thing more before it, `HEAD` (`git rev-parse`); after it, only a page whose text has an `@` is compared.
 A `Landing` with `Quiet` set is the commit that tells nobody (an import's, `PagesWrite.quiet`).
-`MentionsFor` is what every door shows: the mentions of pages that are there and that the user sees.
+`MentionsFor` is what every door shows: the mentions of pages that are there and that the user sees, each with its writer only for who reads the page's past (`mentionBy`, which the mail asks too).
 `MentionableOn` says who a text on a page can name, as its asker may know them: who sees the page (`SeersAmong`) and can be told; the chips (`MentionChips`) and the editor's list (`GET /api/mentionable`) ask it.
-Tests: `tests/test_page_mentions.py`, `TestTheMorningsMailHasTheMentions` in `go/internal/news/digest_test.go`, `test_updates_has_the_pages_that_mention_you` in `tests/e2e/test_task_assignee.py`.
+Tests: `tests/test_page_mentions.py`, `TestTheMorningsMailHasTheMentions` in `go/internal/news/digest_test.go`, `TestAMentionOnTheGuideNamesItsWriterToWhoReadsItsPast` in `go/internal/news/guidenews_test.go`, `test_updates_has_the_pages_that_mention_you` in `tests/e2e/test_task_assignee.py`.
 
 ## Telling someone about a page
 

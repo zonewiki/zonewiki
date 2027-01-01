@@ -214,6 +214,14 @@ func TestAnAdminOutsideMainTakesTheGuideBackAlone(t *testing.T) {
 	}) {
 		t.Errorf("the news of the guide to dana: %+v", rows)
 	}
+	// A mention on it names who wrote it to who reads its past alone.
+	text = "# Guide\n\nAsk @alice and @dana.\n"
+	wikitest.LandTexts(t, wk, "bob", "Update main/wiki-guide", map[string]*string{"main/wiki-guide.md": &text})
+	for user, said := range map[string]string{"dana": "<strong>bob</strong> mentioned you", "alice": "You were mentioned"} {
+		if body := do(user, "GET", "/updates", nil).Body.String(); !strings.Contains(body, said) || user == "alice" && strings.Contains(body, "<strong>bob</strong>") {
+			t.Errorf("Updates of %s doesn't say %q, or names bob", user, said)
+		}
+	}
 }
 
 // Where the main space's history can't be read, the lists of the past are

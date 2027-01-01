@@ -148,23 +148,42 @@ func (nw *News) tellMentions(by, sha string, pages map[string]string, before []s
 				return true
 			})
 			if nw.Mails(s, name, "mentioned") {
-				nw.pageMentionMail(s, name, by, slug)
+				nw.pageMentionMail(s, name, nw.mentionBy(access.AsUser(name), slug, by), slug)
 			}
 		}
 	}
 }
 
-// pageMentionMail: the mail about a mention on a page, sent in the
-// background (a write doesn't wait for a mail server); a failure is logged.
+// mentionBy: by, who wrote a mention on the page slug, as user, whom it
+// names, is told it: "" where they don't read the page's past (FindsPast:
+// the wiki's guide, to who is outside the main space), which says who
+// changed it.
+func (nw *News) mentionBy(user access.Asker, slug, by string) string {
+	if !nw.FindsPast(nw.PlaceOf(slug), user) {
+		return ""
+	}
+	return by
+}
+
+// mentionedYou: what a mention written by by says; "" names no one.
+func mentionedYou(by string) string {
+	if by == "" {
+		return "You were mentioned"
+	}
+	return by + " mentioned you"
+}
+
+// pageMentionMail: the mail about a mention on a page, by by (mentionBy),
+// sent in the background (a write doesn't wait for a mail server); a failure is logged.
 func (nw *News) pageMentionMail(s *people.Settings, name, by, slug string) {
 	title := mdtext.SlugDisplayName(slug)
 	var b strings.Builder
-	b.WriteString(by + " mentioned you on " + store.AppName + ", on this page:\n\n  " + store.OneLine(title) + "\n")
+	b.WriteString(mentionedYou(by) + " on " + store.AppName + ", on this page:\n\n  " + store.OneLine(title) + "\n")
 	if s.BaseURL != "" {
 		b.WriteString("  " + s.BaseURL + mentionHref(slug, name) + "\n")
 	}
 	b.WriteString(MailFooter(s, "when someone mentions you"))
-	to, subject, body := s.Users[name].Email, by+" mentioned you: "+store.OneLine(title), b.String()
+	to, subject, body := s.Users[name].Email, mentionedYou(by)+": "+store.OneLine(title), b.String()
 	go func() {
 		if err := nw.SendMail(nw.Cfg.Mail, to, subject, body); err != nil {
 			oplog.Logf("mail to %s about a mention on %s: %v", name, slug, err)
@@ -180,6 +199,7 @@ func mentionHref(slug, name string) string {
 }
 
 // ShownMention: a mention as Updates and the morning's mail show it.
+// By: who wrote it, "" to who doesn't read the page's past (mentionBy).
 // Open to the doors as a type they show.
 //
 //zone:door
@@ -276,6 +296,8 @@ func (nw *News) MentionsFor(user access.Asker) []ShownMention {
 		href := mentionHref(slug, user.Name)
 		if m.Told { // the page, not a place in it
 			href = mdtext.PathURL("page", slug)
+		} else {
+			m.By = nw.mentionBy(user, slug, m.By) // who told them meant to be known
 		}
 		out = append(out, ShownMention{nw: nw, Slug: slug, Title: mdtext.SlugDisplayName(slug), By: m.By,
 			Href: href, At: time.Unix(m.At, 0), Told: m.Told, Note: m.Note})

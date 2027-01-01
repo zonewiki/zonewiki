@@ -502,7 +502,7 @@ func (d digest) mail(s *people.Settings) (subject, body string) {
 					b.WriteString("  “" + m.Note + "”\n")
 				}
 			} else {
-				b.WriteString("\n  " + store.OneLine(m.Title) + "\n  " + m.By + " mentioned you\n")
+				b.WriteString("\n  " + store.OneLine(m.Title) + "\n  " + mentionedYou(m.By) + "\n")
 			}
 			link(m.Href)
 		}

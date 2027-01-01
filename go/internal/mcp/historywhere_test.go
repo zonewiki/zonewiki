@@ -47,6 +47,14 @@ func TestTheWikisHistorySaysWhatItWasNarrowedTo(t *testing.T) {
 			t.Errorf("%+v: the mention: %q", c.of, mentions)
 		}
 	}
+	// On the wiki's guide, to a connection without the main space, which
+	// doesn't read its past: not by whom.
+	guide := "# Guide\n\n@bob keeps it.\n"
+	wikitest.LandTexts(t, wk, "alice", "Update main/wiki-guide", map[string]*string{"main/wiki-guide.md": &guide})
+	bob.OnlySpaces, bob.Spaces = true, []string{"zeta"}
+	if said := toolsFor(wk).mentionsSaid(bob, ""); len(said) != 1 || !strings.Contains(said[0], ": main/wiki-guide (2") || strings.Contains(said[0], "alice") {
+		t.Errorf("the mention on the guide: %q", said)
+	}
 }
 
 // A page that can't be looked at once its versions were read is refused, not

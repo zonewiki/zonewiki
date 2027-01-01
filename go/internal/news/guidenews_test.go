@@ -395,3 +395,40 @@ func TestTheMorningsMailHasTheGuide(t *testing.T) {
 		}
 	}
 }
+
+// A mention on the wiki's guide tells who it names outside the main space,
+// whose past they don't see (FindsPast), of the page and never who wrote
+// it: on Updates, in the morning's mail and in the mail of its own. Who told
+// them of it with Tell… is named, as they meant to be.
+func TestAMentionOnTheGuideNamesItsWriterToWhoReadsItsPast(t *testing.T) {
+	wk := guideNewsWiki(t)
+	smtp := newsStartSMTP(t)
+	newsSet(t, &wk.Cfg.Mail, smtp.config("none"))
+	guide := "# Guide\n"
+	for i, c := range []struct{ name, by, said string }{
+		{"alice", "carol", "carol mentioned you"}, {"ann", "carol", "carol mentioned you"}, {"oscar", "", "You were mentioned"},
+	} {
+		wk.Settings().Users[c.name].Email = c.name + "@example.com"
+		newsMailOn(t, wk, c.name, "mentioned")
+		guide += "\nAsk @" + c.name + ".\n"
+		newsCommitText(t, wk, "carol", "main/wiki-guide.md", guide, "Update main/wiki-guide")
+		if m := wk.MentionsShown(access.AsUser(c.name)); len(m) != 1 || m[0].By != c.by || m[0].Said == "" {
+			t.Errorf("Updates to %s: %+v", c.name, m)
+		}
+		_, morning := wk.digestFor(c.name, time.Unix(2, 0), wk.Now()).mail(wk.Settings())
+		tellWhoTo(t, smtp, i+1)
+		_, own := smtp.mailsSent()
+		for what, text := range map[string]string{"the morning's mail": morning, "the mail": own} {
+			if !strings.Contains(text, c.said) || c.by == "" && strings.Contains(text, "carol") {
+				t.Errorf("%s to %s:\n%s", what, c.name, text)
+			}
+		}
+	}
+	newsMailOn(t, wk, "oscar", "")
+	if _, _, err := wk.TellPage(access.AsUser("carol"), "main/wiki-guide", []string{"oscar"}, nil, "Look"); err != nil {
+		t.Fatal(err)
+	}
+	if m := wk.MentionsShown(access.AsUser("oscar")); len(m) != 1 || !m[0].Told || m[0].By != "carol" {
+		t.Errorf("told by carol: %+v", m)
+	}
+}

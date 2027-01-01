@@ -718,7 +718,11 @@ func (tl *Tools) mentionsSaid(user asker.Asker, under string) []string {
 	}
 	var named []string
 	for _, m := range mentions {
-		named = append(named, m.Slug+" (by "+m.By+", "+m.At.In(tl.wk.Store.Zone()).Format("2006-01-02 15:04")+")")
+		by := ""
+		if m.By != "" {
+			by = "by " + m.By + ", "
+		}
+		named = append(named, m.Slug+" ("+by+m.At.In(tl.wk.Store.Zone()).Format("2006-01-02 15:04")+")")
 	}
 	return []string{"Pages that mention the user (@" + user.Name + "), not opened by them since: " + strings.Join(named, ", ")}
 }
