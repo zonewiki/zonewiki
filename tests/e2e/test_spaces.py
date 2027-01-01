@@ -769,3 +769,36 @@ def test_the_browser_refuses_a_bad_name_before_it_is_sent(page, wiki, monkeypatc
     renamed.get_by_role("button", name="Rename").click()
     expect(page.locator(".groups-list .group-name")).to_have_text(["cooks"])
     assert not [text for text in logged if "regular expression" in text], logged
+
+
+@pytest.mark.parametrize("width", [1280, 390])
+def test_an_admin_adds_the_main_space(page, wiki, monkeypatch, width):
+    """Nobody in the main space: its line stands above the spaces, and the
+    form says what the first list chosen does. Only people I choose asks,
+    with the pages it opens, and the yes leaves the admin with its
+    Manage…, to add the others."""
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
+    monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
+    wiki.write("main/plans", "# Plans\n")
+    page.set_viewport_size({"width": width, "height": 800})
+    sign_in(page, "alice")
+    (wiki.root / layout.member_list("main")).write_text("members = \n")
+    time.sleep(1.1)   # a look at the spaces' files is at most once a second
+    page.goto("/spaces#main-space")
+    line = page.locator("#main-space")
+    expect(line).to_contain_text("nobody is in it, so it isn't shown")
+    line.locator("summary").click()
+    everyone, chosen = line.locator(".space-add-everyone"), line.locator(".space-add-chosen")
+    expect(line.get_by_label("Everyone who uses this wiki")).to_be_checked()
+    expect(everyone).to_be_visible()
+    expect(chosen).to_be_hidden()
+    assert page_fits(page)
+    line.get_by_label("Only people I choose").check()
+    expect(everyone).to_be_hidden()
+    expect(chosen).to_be_visible()
+    line.get_by_role("button", name="Add it…").click()
+    expect(page.locator(".space-ask")).to_contain_text(re.compile(r"^\s*alice will see Wiki: its \d+ pages?, lists and history"))
+    assert page_fits(page)
+    page.get_by_role("button", name="Yes, do it").click()
+    expect(page.locator("#main-space")).to_have_count(0)
+    members_are(page, "main", "alice:owns")

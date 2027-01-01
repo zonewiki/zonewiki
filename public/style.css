@@ -2546,6 +2546,13 @@ p > .help-tip { margin-left: .35rem; }
 .groups-new + .users-help { margin-top: .6rem; }
 .groups-page :is(.users-done, .users-error) { margin: .75rem 0; font-size: var(--text-m); }
 .groups-none { color: var(--muted); }
+/* Add the main space…, above the spaces while nobody is in it: its form
+   says what the first list chosen does. */
+.space-add-main { margin: 1rem 0; padding: .75rem 1rem; border: 1px solid var(--border); border-radius: var(--radius-l); }
+.space-add-main > p { margin: 0 0 .6rem; }
+.space-add-main .group-form label { flex: none; font-size: inherit; color: inherit; }
+.space-add-main:has(input[value^="everyone:"]:checked) .space-add-chosen,
+.space-add-main:not(:has(input[value^="everyone:"]:checked)) .space-add-everyone { display: none; }
 @container settings not (min-width: 36rem) {
   /* The name, who is in it under it, the buttons at the right of the two;
      what one opens goes under them, as wide as the row. */

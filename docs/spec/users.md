@@ -2107,6 +2107,7 @@ Who is in the main space, everything in `main/`, is the file `.zone/spaces/main`
 Its list is `everyone:writes, admins:owns` when the wiki is made with users, and its owners' to change from then on: on Spaces, where it is listed first, by its owners and admins, and with `zonewiki space members main …`; a change that takes anyone out of it, `everyone` among them, asks first, with who loses it (more than eight by their number) and how many pages go dark for them ("alice, bob will no longer see Wiki: its 40 pages, lists and history"). It can't be ended, and its last owner doesn't leave it.
 Its title is Wiki where the file sets none.
 **A main space whose file is missing or can't be read is no one's, never everyone's**: no user, admin or visitor sees or writes a page of it then, and their own and their made spaces stay theirs.
+The server's log says it at the start, and at once when a wiki is named in the browser over a lost list (`MainSpaceLine`), where the page says nothing.
 
 | Entry | Takes in, in the main space |
 |-------|----------|
@@ -2119,6 +2120,14 @@ Its first list is written by the start that makes a wiki new with users (no `.zo
 **Nobody in it.** A file that says `members =`, with nothing after it, is a list with no one in it: the main space is no one's until an admin adds somebody, and no start warns of it.
 One function answers whether it is so, `Settings.NobodyInMain` (`go/internal/people/spacefile.go`); a file that is missing, empty or can't be read isn't that but a fault, and a list whose entries name no one who is there is its owners' word.
 It doesn't say that somebody chose it: an import that found the list lost and the last entry taken out leave the same.
+
+**Add the main space…** While nobody is in it, Spaces has a line for it above the spaces (`#main-space`), in place of its row, for who manages it, which then only an admin does, through a connection only one that reaches it (`MainToAdd` in `go/internal/spaces/spaceview.go`); nobody else is told of it, and their form is answered as for a space that isn't there.
+Its form has two first lists: **Everyone who uses this wiki** (`everyone:writes, admins:owns`), chosen at first, and **Only people I choose**, which starts with the admin alone (`anna:owns`), who then adds the others under **Manage…**.
+It is the change of a member list as any other (`SpaceMembersOp`: its lock, its line in `.zone/spaces.log`, its question), sent from a list with no one in it: of two admins at once the second is told that the list was changed since they opened the form, and nothing is written over.
+The question also says how many pages that opens, as a hand or an import may have put some there: "alice, bob will see Wiki: its 12 pages, lists and history, also what was written before."
+Where they can't be counted it says so, never 0, and a yes to that is none once they can be.
+On a public wiki it adds, for a list with `everyone`, that anyone sees the pages without signing in, as the people it names are users alone.
+Nobody takes the main space away again: its list keeps an owner.
 
 **Who a new wiki is for** (`go/internal/spaces/whofor.go`) is an answer the operation that adds the first user can be handed (`NameWikiFor` for the browser, `SaveConfigFor` for a command): `JustMe` writes `members =`, `MeAndOthers` the first list.
 The first-run page asks it (`/setup`, The form in `docs/spec/security.md`), and `zonewiki user add NAME --just-me` gives the first answer.

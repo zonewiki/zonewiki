@@ -93,6 +93,15 @@ func (sps *Spaces) EverySpace(rq *shared.Req) []SpaceShown {
 	return sps.ofOneSet(rq, func(rq *shared.Req) []SpaceShown { return sps.adminsSpaces(rq, false) })
 }
 
+// MainToAdd: Spaces offers user to add the main space: nobody is in it
+// (NobodyInMain) and they manage it, which then only an admin does, through
+// a connection only one that reaches it (ManagesSpace). Adding it is a
+// change of its member list as any other (SpaceMembersOp), which asks for
+// itself who may.
+func (sps *Spaces) MainToAdd(user access.Asker) bool {
+	return sps.Settings().NobodyInMain() && sps.ManagesSpace(user, place.MainSpaceFile)
+}
+
 // EndedSpaces: the closed spaces, as Closed on the Spaces page shows them
 // to rq's user: those they own (EndedPlaces), to an admin every one their
 // connection reaches (adminsSpaces), A–Z by name.
@@ -304,6 +313,26 @@ func (sps *Spaces) FoldersNoSpace() ([]string, error) {
 	return out, err
 }
 
+// MainSpaceLine: the warning of a named wiki whose main space has no file
+// or one that can't be read, "" where it has one or the wiki isn't named:
+// the start's (SpacesStartLines), and that of a naming while the server
+// runs, which writes no first list over a lost one (WriteMainSpace).
+func (sps *Spaces) MainSpaceLine() string {
+	if sps.Settings().Users == nil {
+		return ""
+	}
+	file := people.SpaceFileName(place.MainSpaceFile)
+	if why := mainUnread(sps.Settings()); why != "" {
+		return fmt.Sprintf("%s can't be read (%s): the main space, everything outside the spaces' folders, is no one's until it can", file, why)
+	}
+	if _, ok := sps.MainSpace(); !ok {
+		return fmt.Sprintf("%s isn't there: the main space, everything outside the spaces' folders, is no one's, and no one "+
+			"sees it. Write it as a new wiki gets it (members = %s), or with the entries it should have", file,
+			strings.Join(access.EntryWords(people.MainFirstList()), ", "))
+	}
+	return ""
+}
+
 // SpacesStartLines: the start's warnings of what lies in spaces/ that no
 // one sees: the folders there with no space's file (no list is guessed
 // for them from a name: an admin says who is in each), what else lies
@@ -319,14 +348,8 @@ func (sps *Spaces) FoldersNoSpace() ([]string, error) {
 // development build's) is not mended: these lines name what it lacks.
 func (sps *Spaces) SpacesStartLines() []string {
 	var lines []string
-	named := sps.Settings().Users != nil
-	if why := mainUnread(sps.Settings()); named && why != "" {
-		lines = append(lines, fmt.Sprintf("%s can't be read (%s): the main space, everything outside the spaces' folders, is no one's until it can",
-			people.SpaceFileName(place.MainSpaceFile), why))
-	} else if _, ok := sps.MainSpace(); named && !ok {
-		lines = append(lines, fmt.Sprintf("%s isn't there: the main space, everything outside the spaces' folders, is no one's, and no one "+
-			"sees it. Write it as a new wiki gets it (members = %s), or with the entries it should have", people.SpaceFileName(place.MainSpaceFile),
-			strings.Join(access.EntryWords(people.MainFirstList()), ", ")))
+	if line := sps.MainSpaceLine(); line != "" {
+		lines = append(lines, line)
 	}
 	stray, err := sps.StraySpaces()
 	if err != nil {

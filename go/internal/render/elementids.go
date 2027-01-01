@@ -50,7 +50,7 @@ link-card list-settings-list list-settings-own list-settings-who list-unassigned
 modal-content-matches modal-filter modal-page-list modal-part modal-preview
 modal-sort modal-unlinked modal-where new new-list-create new-list-for
 new-list-leave new-list-name new-note-cancel new-note-form
-new-note-title notes-filter notes-filter-count of-groups others closed-spaces listed-spaces archived-spaces private-spaces
+new-note-title notes-filter notes-filter-count of-groups others closed-spaces listed-spaces archived-spaces private-spaces main-space
 page-append-cancel page-append-dialog page-delete-cancel
 page-delete-dialog page-for page-menu page-name page-privacy-cancel page-tell-cancel page-tell-dialog
 page-privacy-dialog page-promote-cancel page-promote-dialog page-rail

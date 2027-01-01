@@ -5,9 +5,9 @@
 // makes a space, manages one they own (its list, its title, Archive,
 // Close), marks it listed, leaves one their name is in, and finds under
 // Closed the closed spaces they own, to reopen one or delete it for good;
-// an admin besides sees and manages every
-// space there is, and is told of those without an owner, the folders in
-// spaces/ that are no space and the entries that name no one, and is led
+// an admin besides sees and manages every space there is, adds the main
+// space while nobody is in it (MainToAdd), and is told of those without an
+// owner, the folders in spaces/ that are no space and the entries that name no one, and is led
 // into the pages of none. Each form is a route that asks an operation of
 // the spaces package and says what it did, why it refused, or what it
 // asks first.
@@ -26,6 +26,7 @@ import (
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -64,6 +65,8 @@ type spacesView struct {
 	Listed         []spaces.ListedSpace // the listed spaces the user isn't in (ListedSpaces)
 	Listing        bool                 // the wiki lists spaces: Manage… offers Listed (ListingOn)
 	Admin          bool
+	AddMain        bool         // nobody is in the main space, and the user adds it (MainToAdd)
+	MainFirst      string       // the list it gets for everyone (people.MainFirstList)
 	MayMake        bool         // the form that makes a space
 	MayMakePrivate bool         // the form's Only me (MayMakePrivateSpace)
 	Private        []privateRow // the user's private spaces, Only you
@@ -236,6 +239,10 @@ func (sv *Server) spacesShown(rq *shared.Req, r *http.Request, done, refused str
 			if !slices.ContainsFunc(mine, func(m spaces.SpaceShown) bool { return m.Name == sp.Name }) {
 				others = append(others, sp)
 			}
+		}
+		if v.AddMain = sv.wk.Spaces.MainToAdd(user); v.AddMain { // its line stands for its row
+			v.MainFirst = spaces.SpaceEntriesText(people.MainFirstList())
+			others = slices.DeleteFunc(others, func(sp spaces.SpaceShown) bool { return sp.Main })
 		}
 		v.NoSpace = sv.adminsFolders(user, "the Spaces page", sv.wk.Spaces.FoldersNoSpace)
 	}

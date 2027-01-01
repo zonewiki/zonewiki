@@ -582,3 +582,19 @@ def test_the_first_user_set_in_the_browser_is_in_it(no_users, client, wiki_dir, 
     assert resp.status_code == 303
     assert (wiki_dir / layout.member_list("main")).read_text() == "members = everyone:writes, admins:owns\n"
     assert until(lambda: client.get("/page/main/plans", headers=HOST).status_code == 200)
+
+
+def test_a_naming_over_a_lost_list_is_logged(no_users, client, wiki_dir, monkeypatch):
+    """A wiki named at /setup whose main space's list is lost (the log of the
+    lists names it) gets no first list: the running server's log says so at
+    the naming, once, not only its next start; the browser says nothing."""
+    client.get("/", headers=HOST)   # the wiki runs, without users
+    (wiki_dir / ".zone" / "spaces.log").write_text('{"at":"2027-01-01T08:00:00Z","by":"alice","space":"main"}\n')
+    before = client.live.log.read_text(errors="replace")
+    resp = client.post("/setup", data={"username": "alice", "password": "correct horse", "again": "correct horse"},
+                       headers=HOST)
+    assert (resp.status_code, resp.headers["location"]) == (303, "/")
+    after = client.live.log.read_text(errors="replace").removeprefix(before)
+    assert after.count("spaces/main isn't there: the main space") == 1
+    assert "members = everyone:writes, admins:owns" in after
+    assert not (wiki_dir / layout.member_list("main")).exists()

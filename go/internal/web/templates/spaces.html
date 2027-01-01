@@ -19,6 +19,9 @@
     .Names, js/rolepick.js; docs/spec/users.md, Making and managing a space,
     A space closed). A space's name links to its pages only for who is in
     it, and stands beside a title that another one here has too (.Twins).
+    While nobody is in the main space, who may add it (an admin) has a line
+    for it above them all, with the form that does (.AddMain), in place of
+    its row.
     Where some of the user's spaces may be missing, as their files couldn't
     be read, a line says so (.Untold), naming
     none, and "You are in no space." isn't said.
@@ -202,6 +205,24 @@
   {{- end}}
   <button type="submit" class="btn btn-danger">{{if .Typed}}Delete for good{{else}}Yes, do it{{end}}</button> <a href="/spaces" class="btn">Cancel</a>
 </form>
+{{- end}}
+{{- if .AddMain}}
+<div class="space-add-main" id="main-space">
+  <p><strong>Main space:</strong> nobody is in it, so it isn't shown. Add it to share pages with the people who use this wiki.</p>
+  <details class="group-manage">
+    <summary class="btn">Add the main space…</summary>
+    <form method="post" action="/spaces/main/members" class="group-form">
+      <input type="hidden" name="was" value="">
+      <fieldset class="spaces-for" aria-label="Who is in it first?">
+        <label><input type="radio" name="members" value="{{.MainFirst}}" checked> Everyone who uses this wiki</label>
+        <label><input type="radio" name="members" value="{{.User}}:owns"> Only people I choose</label>
+      </fieldset>
+      <p class="users-help space-add-everyone">They read and change what is in it, also those who join later. A viewer only reads. Admins own it.</p>
+      <p class="users-help space-add-chosen">It starts with you alone, as its owner. Under Manage… you then add the others.</p>
+      <button type="submit" class="btn btn-primary">Add it…</button>
+    </form>
+  </details>
+</div>
 {{- end}}
 <p class="users-help">Whoever is in a space sees everything in it.</p>
 {{- if .Untold}}

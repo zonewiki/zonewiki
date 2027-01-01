@@ -209,6 +209,15 @@ func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 	}
 }
 
+// warnMainSpace: the start's warning of a main space that is no one's
+// (MainSpaceLine), in the log as the wiki is named while it runs, not only
+// at its next start.
+func (sv *Server) warnMainSpace() {
+	if line := sv.wk.Spaces.MainSpaceLine(); line != "" {
+		oplog.Logf("%s", line)
+	}
+}
+
 // ListenOn: the listener at addr.
 func (sv *Server) ListenOn(addr string) net.Listener {
 	// Localhost by default (ListenAddr); in the container every interface

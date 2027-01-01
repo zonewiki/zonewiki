@@ -89,6 +89,13 @@ const (
 	msgMainTakesFrom  message = "%s will no longer see %s: its %s, lists and history."
 	msgMainTakesShows message = "%s will no longer see %s and its %s, and %s will see it, its history too."
 
+	// The main space's while nobody is in it, which say how many pages it
+	// opens (pagesSaid), or that this can't be told, and on a public wiki
+	// that everyone there is whoever isn't signed in too (mainOpenedSaid).
+	msgMainOpens          message = "%s will see %s: its %s, lists and history, also what was written before."
+	msgMainOpensUncounted message = "%s will see %s: its pages, lists and history, also what was written before. How many pages it has can't be told just now."
+	msgMainOpensPublic    message = "%s This wiki is public: anyone sees its pages without signing in."
+
 	// Who reads it but no longer changes it, and who changes it now who
 	// only read it: said after who sees it and who no longer does.
 	msgSpaceNoLongerWrites message = "%s will read %s but no longer change it."

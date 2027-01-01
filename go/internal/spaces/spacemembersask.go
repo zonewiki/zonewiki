@@ -17,7 +17,8 @@ import (
 // membersAsk: what changing the space sp's list (as sp has it) to the
 // entries would do to who sees it and who changes it, as a question:
 // whom it takes the space from and whom it shows it to (readers among
-// them), for the main space how many pages go dark for who loses it;
+// them), for the main space how many pages go dark for who loses it, or
+// open to who gains it while nobody is in it;
 // then who still reads it but no longer changes it,
 // and who changes it now who only read it (RoleChanges). nil when it does
 // none of these (a role changed between writes and owns, an entry that
@@ -39,7 +40,7 @@ func (sps *Spaces) membersAsk(sp people.Space, entries []people.SpaceEntry) (*sa
 	}
 	lowered, raised := sps.RoleChanges(was, after)
 	var parts sentences
-	if sight, ok := sps.sightSaid(sp, lose, gain); ok {
+	if sight, ok := sps.sightSaid(sp, entries, lose, gain); ok {
 		parts = append(parts, sight)
 	}
 	if len(lowered) > 0 {
@@ -63,12 +64,14 @@ func (sps *Spaces) membersAsk(sp people.Space, entries []people.SpaceEntry) (*sa
 		"\nlowered " + strings.Join(lowered, ",") + "\nraised " + strings.Join(raised, ",")
 }
 
-// sightSaid: whom a change of the space sp's list takes it from (lose) and
-// whom it shows it to (gain), as the question's first sentence; ok false
+// sightSaid: whom a change of the space sp's list to the entries takes it
+// from (lose) and whom it shows it to (gain), as the question's first sentence; ok false
 // when neither.
-func (sps *Spaces) sightSaid(sp people.Space, lose, gain []string) (sight said, ok bool) {
+func (sps *Spaces) sightSaid(sp people.Space, entries []people.SpaceEntry, lose, gain []string) (sight said, ok bool) {
 	main := sp.Name == place.MainSpaceFile
 	switch {
+	case len(gain) > 0 && main && sp.NobodyIn():
+		return sps.mainOpenedSaid(sp, entries, gain), true
 	case len(lose) > 0 && main && len(gain) > 0:
 		return msgMainTakesShows.With(peopleSaid(lose), sp.Title, sps.spacePages(nil).said(place.MainSpaceFile), peopleSaid(gain)), true
 	case len(lose) > 0 && main:
@@ -81,6 +84,23 @@ func (sps *Spaces) sightSaid(sp people.Space, lose, gain []string) (sight said, 
 		return msgSpaceShowsTo.With(peopleSaid(gain), sp.Title), true
 	}
 	return sight, false
+}
+
+// mainOpenedSaid: what the entries open to gain in the main space sp, which
+// nobody is in: how many pages, which nobody saw until now and a hand or an
+// import may have put there, or that they couldn't be counted, never 0 for
+// that; and, where the entries take in everyone on a public wiki, that
+// they open to its visitors too, who are in no list of people.
+func (sps *Spaces) mainOpenedSaid(sp people.Space, entries []people.SpaceEntry, gain []string) said {
+	pages := sps.spacePages(nil)
+	opened := msgMainOpens.With(peopleSaid(gain), sp.Title, pages.said(place.MainSpaceFile))
+	if pages.unread(place.MainSpaceFile) {
+		opened = msgMainOpensUncounted.With(peopleSaid(gain), sp.Title)
+	}
+	if sps.Cfg.Public != "" && slices.ContainsFunc(entries, func(e people.SpaceEntry) bool { return e.Who == place.EveryoneEntry }) {
+		return msgMainOpensPublic.With(opened)
+	}
+	return opened
 }
 
 // sentences: a question's sentences, said one after another.

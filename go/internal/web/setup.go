@@ -213,6 +213,7 @@ func (sv *Server) setLogin(w http.ResponseWriter, r *http.Request, v *setupView,
 		return false
 	}
 	oplog.Logf("the wiki was named in the browser (/setup): %s, from %s", name, sv.clientKey(r))
+	sv.warnMainSpace()
 	sv.setSessionHash(w, r, name, hash)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 	return true
