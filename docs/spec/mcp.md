@@ -84,6 +84,10 @@ Whoever asks with it is its user as a read-only connection is (`mcpAuthorized` m
 It writes nothing, so no commit names it (Which assistant).
 Less to see than its user (Connections given less to see) is a connection's alone: a token has no places to choose.
 
+#### The guide's line on the page
+
+Where the wiki has a guide, a line under the page's first says that assistants connected to this wiki follow it and that it is for everyone who writes here too, with its link, when it last changed and by whom: the name only for who reads the guide's past (The wiki's guide's past outside the main space in `docs/spec/users.md`), no date where its last change isn't known (no git, not committed yet, a history that can't be read), and no line in sharing mode (`WikiGuideFor` in `go/internal/news/guidenews.go`).
+
 #### Connections
 
 With OAuth, the page says how an assistant signs in (the address to paste; the line for Claude Code, `claude mcp add --transport http zone <url>`), and lists the assistants its user allowed: the name each gave, the host its answer went to, what it may do (Read and change, or Only read) and, when that is less than its user, what it sees ("Sees only: …"), since when, the day it was last used with **its changes** under it (Changes by the user through that connection, `?user=<name>&via=<client>`: Filtering Changes in `docs/spec/rendering.md`), newest first.

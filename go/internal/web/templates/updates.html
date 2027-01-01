@@ -3,12 +3,14 @@
     kinds that have something. Asks to join: a row for who asked to join a
     space the user owns, within a day (spaceask.go). Mentions on pages: a row a page that names
     the user since they last opened it (mentions.go), with what the text
-    says there. Pages you watch: a row a watched page others changed since
+    says there. Guides: a row a space whose guides others changed since they
+    last looked (guidenews.go), its pages folded in it, and the wiki's guide.
+    Pages you watch: a row a watched page others changed since
     they last looked (watch.go), with who and how often, and what all of it
     did. Tasks: the task app in its Updates mode, as a page embeds it (the
     cards, what happened on each). A row or a card is read by opening it,
     or by its Mark read, which Mark unread takes back; Mark all read is the
-    page's, beside its heading, for all three, and becomes Undo. With
+    page's, beside its heading, for all of them, and becomes Undo. With
     nothing new the page says so in a line; it explains nothing else (the
     sections say what they hold). js/updates.js keeps all of it
     (the counts, which sections show, the button) and asks for the rows
@@ -32,13 +34,34 @@
 {{end}}
 
 {{- /* The page's own rows: the asks to join a space the user owns, the
-    mentions and the watched pages, a section each, hidden while it has no
-    row; above them the line that some of what they watch couldn't be
-    read. A row: the page (the whole row leads
+    mentions, the guides and the watched pages, a section each, hidden while
+    it has no row; above them the lines of what couldn't be read. A row: the page (the whole row leads
     there), its folder, what happened, when, Mark read, and under it what
-    was written. */ -}}
+    was written. A guide's page has data-guide, what Mark read sends of it
+    (guidesNamed): the change shown, and its name; its row, every page's. */ -}}
+{{define "guide_when"}}<time class="updates-row-when" datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}" title="{{.At.Format "Jan 2, 2006 15:04"}}">{{.Ago}}</time>{{end}}
+{{define "guide_by"}}changed{{with .By}} by <strong>{{.}}</strong>{{end}}{{if gt .Changes 1}} · {{.Changes}} changes{{end}}{{end}}
+{{define "guide_diff"}}{{if .DiffHref}}<a class="updates-row-diff" href="{{.DiffHref}}"{{if gt .Changes 1}} title="Everything that changed since you last looked"{{end}}>What changed</a>{{end}}{{end}}
+{{define "guide_row"}}
+{{- $first := index .Pages 0}}
+{{- if and (not .Space) (eq (len .Pages) 1)}}
+<li class="updates-row updates-guide-row" data-kind="guide" data-slug="" data-guide="{{$first.Sha}}@{{$first.Slug}}"><a class="updates-row-page" href="{{$first.Href}}">The wiki's guide</a> <span class="updates-row-what">was {{template "guide_by" $first}}</span> {{template "guide_when" $first}} <span class="updates-row-actions">{{template "guide_diff" $first}} <button type="button" class="updates-row-read" title="Mark as read, without opening the page">Mark read</button></span></li>
+{{- else}}
+<li class="updates-row updates-guide-row" data-kind="guide" data-slug="{{.Space}}"><details class="updates-guides-of"><summary>{{.Said}}</summary>
+<ul>
+{{- range .Listed}}
+<li data-guide="{{.Sha}}@{{.Slug}}"><a href="{{.Href}}">{{.Title}}</a> <span class="updates-row-folder" title="The page's name">{{.Slug}}</span> <span class="updates-row-what">{{template "guide_by" .}}</span> {{template "guide_when" .}} {{template "guide_diff" .}}</li>
+{{- end}}
+{{- with .Left}}
+<li class="updates-guides-left">And {{len .}} more{{range .}}<span hidden data-guide="{{.Sha}}@{{.Slug}}"></span>{{end}}</li>
+{{- end}}
+</ul></details> {{template "guide_when" $first}} <span class="updates-row-actions"><button type="button" class="updates-row-read" title="Mark as read, without opening the pages">Mark read</button></span></li>
+{{- end}}
+{{- end}}
 {{define "updates_rows"}}
-<p class="updates-section-line updates-unread"{{if not .WatchUnread}} hidden{{end}}>{{.WatchUnread}}</p>
+<div class="updates-unread"{{if not .UnreadLines}} hidden{{end}}>
+{{- range .UnreadLines}}<p class="updates-section-line">{{.}}</p>{{end -}}
+</div>
 <section class="updates-section updates-asks" data-kind="ask" aria-labelledby="updates-asks-h"{{if not .Asks}} hidden{{end}}>
 <h2 id="updates-asks-h">Asks to join <span class="updates-count"{{if not .Asks}} hidden{{end}}>{{len .Asks}}</span></h2>
 <ul class="updates-list">
@@ -55,6 +78,12 @@
 <li class="updates-row updates-mention" data-kind="mention" data-slug="{{.Slug}}"><a class="updates-row-page" href="{{.Href}}">{{.Title}}</a>{{with .Folder}} <span class="updates-row-folder" title="The folder it is in">{{.}}</span>{{end}} <span class="updates-row-what">{{if .By}}<strong>{{.By}}</strong> {{if .Told}}wants you to see this{{else}}mentioned you{{end}}{{else}}You were mentioned{{end}}</span> <time class="updates-row-when" datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}" title="{{.At.Format "Jan 2, 2006 15:04"}}">{{.Ago}}</time> <span class="updates-row-actions"><button type="button" class="updates-row-read" title="Mark as read, without opening the page">Mark read</button></span>
 {{- with .Said}}<p class="updates-row-said">{{.}}</p>{{end}}</li>
 {{- end}}
+</ul>
+</section>
+<section class="updates-section updates-guides" data-kind="guide" aria-labelledby="updates-guides-h"{{if not .Guides}} hidden{{end}}>
+<h2 id="updates-guides-h">Guides for you and your assistants <span class="updates-count"{{if not .Guides}} hidden{{end}}>{{len .Guides}}</span></h2>
+<ul class="updates-list">
+{{- range .Guides}}{{template "guide_row" .}}{{end}}
 </ul>
 </section>
 {{- if .Watches}}

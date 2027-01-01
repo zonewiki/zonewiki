@@ -17,6 +17,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
@@ -116,7 +117,8 @@ func (nw *News) guidesUnread(user access.Asker, folders []string) (said []string
 // the guides of its folders), "" for the wiki's guide, a row of its own;
 // Title: the space's, "" for the wiki's guide. Pages: each guide with its
 // own news, the latest change first, never none; Mark read takes them all
-// (ReadGuides).
+// (ReadGuides). The first guidesListedMost are told in full (Listed); of the
+// rest (Left) only that they are there.
 // Open to the doors as a type they show.
 //
 //zone:door
@@ -133,6 +135,17 @@ func (g GuideRow) Said() string {
 	}
 	return fmt.Sprintf("%s: %d %s changed", store.OneLine(g.Title), len(g.Pages), history.Plural(len(g.Pages), "guide"))
 }
+
+// guidesListedMost: how many of a row's guides Updates lists and says more of
+// than their last change, as each costs a look at its page and its history.
+const guidesListedMost = 30
+
+// Listed: the guides Updates lists in the row, the latest changes.
+func (g GuideRow) Listed() []ShownWatched { return g.Pages[:min(len(g.Pages), guidesListedMost)] }
+
+// Left: the row's guides past those, which Updates counts alone: without
+// their titles, and with their last change alone. Mark read takes them too.
+func (g GuideRow) Left() []ShownWatched { return g.Pages[len(g.Listed()):] }
 
 // GuideCount: how many spaces have guides with news for the request's user,
 // the wiki's guide as one, once a request: GuideShown's rows, for the bell.
@@ -160,15 +173,8 @@ func (nw *News) GuideShown(rq *shared.Req) (rows []GuideRow, unread []string) {
 	w := nw.WatchesOf(user.Name)
 	in := map[place.Place][]ShownWatched{}
 	for slug, c := range news {
-		s := nw.shownChange(user, slug, c)
-		s.Title, s.Folder = nw.shownTitle(slug)
 		p := nw.PlaceOf(slug)
-		if !nw.FindsPast(p, user) {
-			s.By, s.DiffHref, s.Changes = "", "", 0
-		} else if w.Seen[slug] != (shared.SeenAt{}) {
-			s.sinceLooked(nw, w, user)
-		}
-		in[p] = append(in[p], s)
+		in[p] = append(in[p], nw.shownChange(user, slug, c))
 	}
 	for p, pages := range in {
 		row := GuideRow{Pages: pages}
@@ -178,6 +184,18 @@ func (nw *News) GuideShown(rq *shared.Req) (rows []GuideRow, unread []string) {
 			}
 		}
 		slices.SortFunc(row.Pages, latestFirst)
+		past := nw.FindsPast(p, user)
+		for i := range row.Pages {
+			s, listed := &row.Pages[i], i < guidesListedMost
+			if listed {
+				s.Title, s.Folder = nw.shownTitle(s.Slug)
+			}
+			if !past {
+				s.By, s.DiffHref, s.Changes = "", "", 0
+			} else if listed && w.Seen[s.Slug] != (shared.SeenAt{}) {
+				s.sinceLooked(nw, w, user)
+			}
+		}
 		rows = append(rows, row)
 	}
 	slices.SortFunc(rows, func(a, b GuideRow) int {
@@ -244,6 +262,45 @@ func (nw *News) guideChange(slug, sha string, c history.LastCommit) (shared.Seen
 		}
 	}
 	return shared.SeenAt{}, nil
+}
+
+// WikiGuideNow: the wiki's guide as Connect an assistant names it: Href, its
+// page; At: when it last changed, the zero time where that isn't known (no
+// git, nothing committed, a history that can't be read); By: who changed it,
+// "" for who doesn't read its past.
+// Open to the doors as a type they show.
+//
+//zone:door
+type WikiGuideNow struct {
+	Href, By string
+	At       time.Time
+}
+
+// WikiGuideFor: the wiki's guide for the request's user, nil where there is
+// none, for who doesn't see it, and in sharing mode. Where whether there is
+// one can't be told it is named: its page says what is wrong.
+func (nw *News) WikiGuideFor(rq *shared.Req) *WikiGuideNow {
+	user, slug := rq.Who(), access.WikiGuideSlug()
+	if rq.Sharing || !nw.CanSee(user, slug) {
+		return nil
+	}
+	if there, err := nw.PageThere(rq, slug); err == nil && !there {
+		return nil
+	}
+	g := &WikiGuideNow{Href: mdtext.PathURL("page", slug)}
+	if !nw.Cfg.Caps.History || !nw.LastCommitsNow(rq) ||
+		slices.ContainsFunc(nw.LastCommitsUnread(), func(folder string) bool { return shared.InFolder(slug, folder) }) {
+		return g
+	}
+	c, ok := nw.GuideCommits(func(s string) bool { return s == slug })[slug]
+	if !ok {
+		return g
+	}
+	g.At = time.Unix(c.At, 0).In(nw.Zone())
+	if nw.FindsPast(nw.PlaceOf(slug), user) {
+		g.By = nw.commitChangedBy(c, "") // the reader too, by their name
+	}
+	return g
 }
 
 // guidePart writes the mail's part of the guides: the lines of what couldn't

@@ -54,6 +54,9 @@
 {{- template "settings_tabs" .Shell}}
 <h1>Connect an assistant</h1>
 <p>An assistant works as you, <strong>{{.User}}</strong>: it sees and changes what you do, no more.{{if .Viewer}} You are a viewer, so yours only reads.{{end}}{{with .Changes}} <a href="{{.}}">See what it changed</a>{{end}}</p>
+{{- with .Guide}}
+<p class="assistant-guide">Assistants connected to this wiki follow <a href="{{.Href}}">the wiki's guide</a>, which is for everyone who writes here too.{{if not .At.IsZero}} It was changed on {{.At.Format "2 Jan 2006"}}{{with .By}} by {{.}}{{end}}.{{end}}</p>
+{{- end}}
 <div class="assistant-address">
   <span class="assistant-label" id="assistant-address-label">It connects to</span>
   <div class="copy-line" role="group" aria-labelledby="assistant-address-label"><code>{{.URL}}</code>{{template "copy"}}</div>

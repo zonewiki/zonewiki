@@ -9,6 +9,7 @@ You connect and manage assistants on the **Assistant** tab of **Settings**: open
 The tab's page is called **Connect an assistant**.
 
 At its top is the wiki's assistant address, with a copy button: your wiki's address followed by `/mcp`, such as `https://wiki.example.com/mcp` or `http://localhost:5080/mcp`.
+Above it, if your wiki has one, is a link to [the wiki's guide](wiki-guide.md), which assistants follow, with when it last changed.
 
 There are two ways to connect:
 

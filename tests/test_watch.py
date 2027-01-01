@@ -11,7 +11,7 @@ import re
 import pytest
 
 from tests import said as say
-from tests import layout
+from tests import layout, settings
 from tests.conftest import HOST, move_yes
 from tests.test_git import commit_messages, save
 from tests.test_task_notify import alice, login, smtp  # noqa: F401  (fixtures)
@@ -441,3 +441,69 @@ def test_a_watched_page_is_marked_read_and_unread_again(alice, wiki_dir):
     assert post("/updates/unread", "main/a", "main/b") == 204 and bell(alice) == 2
     assert alice.get("/page/main/a", headers=HOST).status_code == 200 and bell(alice) == 1
     assert post("/updates/unread", "main/a") == 204 and bell(alice) == 1
+
+
+@pytest.fixture()
+def guided(alice, monkeypatch):
+    """alice, in a wiki whose admin bob, who writes its guides, is too."""
+    monkeypatch.setattr(settings, "USER_SETTINGS", {**settings.USER_SETTINGS, "bob": {"role": "admin"}})
+    return alice
+
+
+def guide_rows(client):
+    """Updates' guides: a row's space, and what it sends of each page (Mark read)."""
+    html = client.get("/updates", headers=HOST).get_data(as_text=True)
+    return {space: re.findall(r'data-guide="([^"]*)"', row) for space, row in re.findall(
+        r'<li class="updates-row updates-guide-row" data-kind="guide" data-slug="([^"]*)"(.*?)>Mark read</button>', html, re.S)}
+
+
+def test_a_changed_guide_is_told_to_everyone_and_marked_read(guided):
+    """A guide someone else changed is on Updates without a watch, a row a
+    space, and counts as one on the bell, not as a watched page; Mark read
+    reads up to the change shown, Mark unread takes it back. A name or a
+    commit that isn't the row's reads nothing, and is told nothing."""
+    alice = guided
+    as_user(alice, "bob", "main/wiki-guide", "# How we write\n\nOne.\n")
+    html = alice.get("/updates", headers=HOST).get_data(as_text=True)
+    assert "You're all caught up.</p>" in html and 'id="updates-clear" hidden' in html
+    assert '<a class="updates-row-page" href="/page/main/wiki-guide">The wiki\'s guide</a> <span class="updates-row-what">was changed by <strong>bob</strong></span>' in html
+    assert re.search(r'<section class="updates-section updates-guides"[^>]*aria-labelledby="updates-guides-h">', html)
+    assert 'title="Mark every update as read">' in html and "Unwatch" not in html
+    (first,), post = guide_rows(alice)[""], lambda path, *guides: alice.post(path, data={"guide": list(guides)}, headers=HOST).status_code
+    assert bell(alice) == 1 and count(alice) == 0
+    # In the main space's folders, a row of its own, its pages folded in it.
+    for folder in ("one", "two"):
+        as_user(alice, "bob", f"main/{folder}/AGENTS", f"# {folder}\n")
+    html = alice.get("/updates?rows=1", headers=HOST).get_data(as_text=True)
+    assert re.search(r"<details class=\"updates-guides-of\"><summary>[^<]*: 2 guides changed</summary>", html)
+    assert bell(alice) == 2 and {space: len(pages) for space, pages in guide_rows(alice).items()} == {"": 1, "main": 2}
+    # What isn't the row's changes nothing.
+    sha = first.split("@")[0]
+    for wrong in ("main/wiki-guide", "@main/wiki-guide", f"{'0' * 40}@main/wiki-guide", f"{sha}@main/one/AGENTS", f"{sha}@~/bob/home/AGENTS", f"{sha}@main/none"):
+        assert post("/updates/read", wrong) == 204 and bell(alice) == 2, wrong
+    assert post("/updates/read") == 400
+    # A change made since the row was shown stays news.
+    as_user(alice, "bob", "main/wiki-guide", "# How we write\n\nTwo.\n")
+    assert post("/updates/read", first) == 204 and bell(alice) == 2
+    (second,), folders = guide_rows(alice)[""], guide_rows(alice)["main"]
+    assert second != first
+    assert post("/updates/read", second, *folders) == 204 and bell(alice) == 0 and guide_rows(alice) == {}
+    assert post("/updates/unread", *folders) == 204 and list(guide_rows(alice)) == ["main"] and bell(alice) == 1
+    assert post("/updates/unread", second) == 204 and bell(alice) == 2
+    # Opened, it is read.
+    alice.get("/page/main/wiki-guide", headers=HOST)
+    assert list(guide_rows(alice)) == ["main"] and bell(alice) == 1
+
+
+def test_a_watched_guides_news_is_marked_read_on_changes(guided):
+    """The button reads a watched guide's news too, which the bell counts
+    once, with the guides."""
+    alice = guided
+    as_user(alice, "bob", "main/wiki-guide", "# How we write\n")
+    button = lambda: 'id="watch-read-btn"' in alice.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
+    assert not button()                              # not watched: nothing of it there
+    watch(alice, page="main/wiki-guide")
+    as_user(alice, "bob", "main/wiki-guide", "# How we write\n\nOne.\n")
+    assert button() and bell(alice) == 1 and count(alice) == 0
+    assert alice.post("/watch/read", data={}, headers=HOST).status_code == 303
+    assert not button() and bell(alice) == 0

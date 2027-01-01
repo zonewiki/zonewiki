@@ -216,6 +216,19 @@ func TestAnAdminOutsideMainTakesTheGuideBackAlone(t *testing.T) {
 	}) {
 		t.Errorf("the news of the guide to dana: %+v", rows)
 	}
+	// Who reads none of its past is told there that it changed, as Connect
+	// an assistant tells it, not by whom, nor what.
+	for target, says := range map[string][2]string{
+		"/updates":   {"changed by <strong>bob</strong>", `<span class="updates-row-what">changed</span>`},
+		"/assistant": {" by bob.</p>", "It was changed on "},
+	} {
+		if body := do("dana", "GET", target, nil).Body.String(); !strings.Contains(body, says[0]) {
+			t.Errorf("dana's %s doesn't say %q", target, says[0])
+		}
+		if body := do("alice", "GET", target, nil).Body.String(); !strings.Contains(body, says[1]) || strings.Contains(body, says[0]) || strings.Contains(body, "/diff/") {
+			t.Errorf("alice's %s doesn't say %q, or says who changed the guide, or what", target, says[1])
+		}
+	}
 	// A mention on it names who wrote it to who reads its past alone.
 	text = "# Guide\n\nAsk @alice and @dana.\n"
 	wikitest.LandTexts(t, wk, "bob", "Update main/wiki-guide", map[string]*string{"main/wiki-guide.md": &text})

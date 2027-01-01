@@ -209,12 +209,13 @@ func TestAMarkOnUpdatesNotKeptIsSaid(t *testing.T) {
 			}
 		})
 	}
-	// The watched pages' news, by its own route and by Updates'.
+	// The watched pages' news, by its own route and by Updates', and the guides'.
 	wk, _, _ := followKeptWeb(t)
 	followKeptBreak(t, wk)
-	for target, form := range map[string]string{"/watch/read": "", "/updates/read": "watched=main/a", "/updates/unread": "watched=main/a"} {
-		if w := followKeptAsk(t, wk, "POST", target, "application/x-www-form-urlencoded", form); w.Code != http.StatusInternalServerError {
-			t.Errorf("%s: %d %s", target, w.Code, w.Body)
+	for _, c := range []struct{ target, form string }{{"/watch/read", ""}, {"/updates/read", "watched=main/a"}, {"/updates/unread", "watched=main/a"},
+		{"/updates/read", "guide=0@main/wiki-guide"}, {"/updates/unread", "guide=0@main/wiki-guide"}} {
+		if w := followKeptAsk(t, wk, "POST", c.target, "application/x-www-form-urlencoded", c.form); w.Code != http.StatusInternalServerError {
+			t.Errorf("%s %s: %d %s", c.target, c.form, w.Code, w.Body)
 		}
 	}
 }

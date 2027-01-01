@@ -2,6 +2,7 @@ package news
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -534,6 +535,74 @@ func TestWhoIsInASpaceIsToldOfItsGuides(t *testing.T) {
 	want("archived", "alice", folders, recipes)
 	guideRecipes(t, wk, "\nended = yes")
 	want("closed", "alice", folders)
+}
+
+// Of a space with more guides changed than Updates lists, the first are told
+// in full, one looked at before by all that changed since, and the rest are
+// counted; Mark read takes them all.
+func TestARowOfManyGuidesListsTheFirst(t *testing.T) {
+	t.Parallel()
+	wk := guideSpacesWiki(t)
+	guideRows(t, wk, "alice")
+	rq := &shared.Req{User: access.AsUser("alice")}
+	guideReadAll(t, wk, "alice")
+	text := "# Guide\n\nmore\n"
+	var writes []storage.Write
+	for i := range guidesListedMost + 2 {
+		writes = append(writes, storage.Write{Rel: fmt.Sprintf("recipes/f%02d/AGENTS.md", i), Text: &text})
+	}
+	if _, err := wk.Store.Land(store.Landing{User: "carol", Message: commitwords.Subject("Many"), Writes: writes}); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := wk.GuideShown(rq)
+	if len(rows) != 1 || rows[0].Said() != "Recipes: 32 guides changed" {
+		t.Fatalf("rows %+v", rows)
+	}
+	listed, left := rows[0].Listed(), rows[0].Left()
+	if len(listed) != guidesListedMost || listed[0].Title != "Guide" || len(left) != 2 || left[0].Slug != "recipes/f30/AGENTS" || left[0].Sha == "" {
+		t.Errorf("listed %d, %+v; left %+v", len(listed), listed[0], left)
+	}
+	guideReadAll(t, wk, "alice")
+	if got := guideRows(t, wk, "alice"); len(got) != 0 {
+		t.Errorf("read, still told: %q", got)
+	}
+}
+
+// Connect an assistant names the wiki's guide to who reads it, with who
+// changed it for who reads its past, the reader too; without a date where
+// its last change isn't known, and not at all where there is none or in
+// sharing mode.
+func TestTheWikisGuideIsNamedWithItsLastChange(t *testing.T) {
+	t.Parallel()
+	wk := guideNewsWiki(t)
+	said := func(rq shared.Req) string {
+		g := wk.WikiGuideFor(&rq)
+		if g == nil {
+			return "none"
+		}
+		return fmt.Sprintf("%s by %q, dated %v", g.Href, g.By, !g.At.IsZero())
+	}
+	want := func(when string, rq shared.Req, want string) {
+		t.Helper()
+		if got := said(rq); got != want {
+			t.Errorf("%s: %s, want %s", when, got, want)
+		}
+	}
+	const named, unnamed, undated = `/page/main/wiki-guide by "carol", dated true`, `/page/main/wiki-guide by "", dated true`, `/page/main/wiki-guide by "", dated false`
+	alice := shared.Req{User: access.AsUser("alice")}
+	want("in the main space", alice, named)
+	want("who made it", shared.Req{User: access.AsUser("carol")}, named)
+	want("an admin outside", shared.Req{User: access.AsUser("ann")}, named)
+	want("an editor outside", shared.Req{User: access.AsUser("oscar")}, unnamed)
+	want("sharing mode", shared.Req{User: access.AsUser("alice"), Sharing: true}, "none")
+	want("no one", shared.Req{User: access.Asker{Name: store.Visitor}}, "none")
+	wk.Cfg.Caps.History = false
+	want("without a history", alice, undated)
+	wk.Cfg.Caps.History = true
+	if _, err := wk.Store.Land(store.Landing{User: "carol", Message: commitwords.Subject("Delete"), Writes: []storage.Write{{Rel: "main/wiki-guide.md"}}}); err != nil {
+		t.Fatal(err)
+	}
+	want("deleted", alice, "none")
 }
 
 // The guides told follow the commits, with no restart: a folder's move and a

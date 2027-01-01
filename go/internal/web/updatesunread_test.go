@@ -14,8 +14,8 @@ import (
 // Updates past a space that can't be read, dev: alice and ann, an admin,
 // both outside it though they still watch a page there, get the page and
 // its rows byte for byte as before it broke; bob, who is in it, reads one
-// line that some pages couldn't be read, which names no space, in the
-// place of "You're all caught up.".
+// line that some pages couldn't be read, which names no space, and one of
+// its guides, in the place of "You're all caught up.".
 func TestUpdatesPastAnUnreadSpaceOnSQLiteToo(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"main/m": "# M\n"})
@@ -56,6 +56,9 @@ func TestUpdatesPastAnUnreadSpaceOnSQLiteToo(t *testing.T) {
 		got := get(who, target)
 		if line := strings.Contains(html.UnescapeString(got), "Some pages you watch couldn't be read just now."); line != (who == "bob") {
 			t.Errorf("%s, %s: the line is there: %v", who, target, line)
+		}
+		if line := strings.Contains(html.UnescapeString(got), "Whether a guide of dev changed couldn't be read just now."); line != (who == "bob") {
+			t.Errorf("%s, %s: the line of dev's guides is there: %v", who, target, line)
 		}
 		if who != "bob" && got != healthy[who+target] {
 			t.Errorf("%s, %s: another answer with dev broken:\n%s\nwant\n%s", who, target, got, healthy[who+target])

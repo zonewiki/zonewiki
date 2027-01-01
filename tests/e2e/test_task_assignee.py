@@ -1813,6 +1813,51 @@ def test_updates_sheet_is_as_wide_as_other_views(alice):
     assert abs(updates["width"] - notes["width"]) < 1 and abs(updates["x"] - notes["x"]) < 1
 
 
+@pytest.mark.parametrize("size", [(1280, 800), (390, 800)])
+def test_changed_guides_are_rows_of_updates(alice, bob, monkeypatch, size):
+    """A row a space, its guides folded in it, and the wiki's guide: each is
+    read, unread and undone whole, and nothing of it leaves a phone's width."""
+    monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}, "bob": {"role": "admin"}})
+    for slug in ("wiki-guide", "minutes/AGENTS", "a-folder-with-a-rather-long-name/for-the-recipes-of-everyone/AGENTS"):
+        assert bob.request.post(f"/api/save/main/{slug}", form={"done": "1", "content": "# How we write here\n"}).ok
+    alice.set_viewport_size({"width": size[0], "height": size[1]})
+    alice.goto("/updates")
+    row, bell = alice.locator(".updates-guide-row"), alice.locator(".top-updates-count:visible")
+    expect(row).to_have_count(2)
+    expect(bell).to_have_text("2")
+    expect(alice.locator(".updates-section:visible h2")).to_have_text(["Guides for you and your assistants 2"])
+    folders = row.filter(has=alice.locator("details"))
+    expect(folders.locator("summary")).to_contain_text("2 guides changed")
+    expect(folders.locator("li").first).to_be_hidden()
+    folders.locator("summary").click()
+    expect(folders.locator("li a[href^='/page/']")).to_have_count(2)
+    expect(folders.locator("li").first).to_contain_text("changed by bob")
+    assert alice.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    # Mark read takes the row's guides, Mark unread gives them back.
+    read = folders.locator(".updates-row-read")
+    read.click()
+    expect(read).to_have_text("Mark unread")
+    expect(bell).to_have_text("1")
+    read.click()
+    expect(read).to_have_text("Mark read")
+    expect(bell).to_have_text("2")
+    # So do Mark all read and Undo.
+    button = alice.locator("#updates-read-btn")
+    button.click()
+    expect(button).to_have_text("Undo")
+    expect(bell).to_have_count(0)
+    button.click()
+    expect(bell).to_have_text("2")
+    expect(alice.locator(".updates-row.updates-read")).to_have_count(0)
+    # A third guide, while the page is open: the row stays unfolded.
+    read.click()
+    expect(bell).to_have_text("1")
+    assert bob.request.post("/api/save/main/minutes/old/AGENTS", form={"done": "1", "content": "# Old\n"}).ok
+    alice.evaluate("document.dispatchEvent(new CustomEvent('zone:counts', { detail: { updates: 2 } }))")
+    expect(folders.locator("summary")).to_contain_text("1 guide changed")
+    expect(folders.locator("li")).to_be_visible()
+
+
 def test_updates_rows_are_read_unread_and_undone(alice, bob, wiki):
     """A row of Updates says enough to decide (the page's title and folder,
     what was written, how much changed), all of it leads to the page, and

@@ -777,7 +777,7 @@ They are told that the guide changed and when, as everyone is, never who changed
 | Where | What such an admin gets |
 |---|---|
 | The guide's History, a version, a diff, `history` with its slug | its versions, but those from when the page had another name in the main space |
-| The news that the guide changed | who changed it, how often and what, as in the main space |
+| The news that the guide changed, and the guide's line on Connect an assistant | who changed it, how often and what (the line: who did last), as in the main space |
 | Changes, `history` without a slug | the commits that changed the guide: one that changed it alone as written, one that changed other files too (by hand as well) in Zonewiki's words, for the guide alone |
 | Uncommitted Changes, Commit all | the guide, where it is not committed |
 | Deleted Pages | the guide, if it was deleted |

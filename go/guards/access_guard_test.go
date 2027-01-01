@@ -1172,6 +1172,7 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/content/changes.go ChangeItems":                 1, // no asker: a file of a commit Changes lists, shown only to who sees it
 		"internal/content/idledrafts.go commitIfIdle":             1, // no asker: an idle draft's own rel, committed for its writer
 		"internal/news/guidenews.go guideChange":                  1, // the history of a page guideNews gave, after CanSee of it (guidesOf)
+		"internal/news/guidenews.go WikiGuideFor":                 1, // the wiki's guide, after CanSee of it
 		"internal/news/watch.go changesSince":                     1, // a watched page's row: the caller lists only what the user sees (WatchedItems, CanSee)
 		"internal/pages/merge.go MayCommit":                       1, // an uncommitted file's rel from the store's own list, not a typed name
 		"internal/pages/merge.go EditorRead":                      1, // the editor's page, which its door judged (part B)

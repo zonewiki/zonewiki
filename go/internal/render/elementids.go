@@ -102,7 +102,7 @@ task-tab-form task-tab-group task-tab-limit task-tab-modal task-tab-name
 task-tab-sort task-tab-title task-tab-where tasks-app tasks-list
 tasks-no-list
 tasks-show-more-btn tasks-tabs timezones tldr-toggle uncommitted-badge
-uncommitted-count updates-asks-h updates-clear updates-mentions-h updates-read-btn updates-rows updates-tasks-h
+uncommitted-count updates-asks-h updates-clear updates-guides-h updates-mentions-h updates-read-btn updates-rows updates-tasks-h
 updates-watched-h
 upload-conflict-cancel upload-conflict-confirm upload-conflict-modal
 upload-conflict-msg upload-conflict-name url-name-cancel

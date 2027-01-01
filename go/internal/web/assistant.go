@@ -22,6 +22,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/news"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
@@ -54,8 +55,10 @@ type assistantView struct {
 	ReadError      string // the same for the token that only reads
 	OAuth          bool   // assistants can sign in through the browser (oauth.go)
 	Connections    []grantRow
-	Unreadable     bool   // the connections can't be read: none are listed, though some may work
-	Changes        string // where what assistants changed is listed (changes.go); "" without git
+	Unreadable     bool // the connections can't be read: none are listed, though some may work
+	// Guide: the wiki's guide, which their assistants follow; nil where there is none.
+	Guide   *news.WikiGuideNow
+	Changes string // where what assistants changed is listed (changes.go); "" without git
 }
 
 // grantRow: a connection as Connect an assistant lists it.
@@ -130,10 +133,12 @@ func readKind(r *http.Request) bool { return r.PostFormValue("kind") == "read" }
 
 func (sv *Server) assistantData(r *http.Request) *assistantView {
 	s, name, kept, keptRead, _ := sv.tokensOwner(r)
+	rq := sv.newReq(r)
 	v := &assistantView{URL: siteURL(s.BaseURL, r, "/mcp"), User: name, Has: kept != "", HasRead: keptRead != "",
 		Shared: s.SharedAccount(name),
 		Viewer: sv.wk.Access.IsViewer(s, name), OAuth: oauthOn(s),
-		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), sv.settingsCrumb(sv.newReq(r), "Assistant"), "", false, "", "")}
+		BreadcrumbHTML: sv.breadcrumb(rq, sv.settingsCrumb(rq, "Assistant"), "", false, "", ""),
+		Guide:          sv.wk.News.WikiGuideFor(rq)}
 	var err error
 	v.Connections, err = sv.grantsOf(userOf(r))
 	v.Unreadable = err != nil

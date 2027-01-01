@@ -141,6 +141,9 @@ It shows only the kinds of news there are, each heading with how many are unread
 
 - **Asks to join**: people who asked to join a space you own.
 - **Mentions on pages**: pages where someone [mentioned you](writing.md#mentioning-someone) or [wants you to see](writing.md#telling-someone-about-a-page), each with the line about you.
+- **Guides for you and your assistants**: changed [guides](wiki-guide.md), the pages that say how the wiki or a space is kept.
+  You see them without watching anything: the wiki's guide, and the guides of the spaces you are in, one row per space.
+  Click a space's row to unfold its guides.
 - **Pages you watch**: [watched pages](history.md#watching-pages) others changed, with who and how often.
   **What changed** shows everything since you last looked, in one view.
 - **Tasks**: tasks with news, such as one given to you, a comment or a mention ([News about your tasks](tasks.md#news-about-your-tasks)).

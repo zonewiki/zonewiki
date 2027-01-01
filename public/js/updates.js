@@ -1,9 +1,9 @@
 // Updates (templates/updates.html): what the page keeps true while it is
 // open. Its own rows (the asks to join a space of yours, the mentions on
-// pages, the watched pages that changed): Mark read on a row, which Mark unread takes back; the tasks'
+// pages, the guides and the watched pages that changed): Mark read on a row, which Mark unread takes back; the tasks'
 // cards the task app reads itself (js/taskrender.js) and says how many it
 // shows ('zone:updates-tasks'). Mark all read, beside the heading, reads
-// all three and becomes Undo, which puts back what it read. A section
+// all of it and becomes Undo, which puts back what it read. A section
 // shows while it has a row, its heading says how many are unread, and with
 // no row at all the page says that there is nothing new. A row read stays
 // where it was, dimmed, until the page is left, as a task read does. When
@@ -22,7 +22,7 @@ const rowsEl = document.getElementById('updates-rows');
 
 if (page && button && rowsEl) {
   const clear = document.getElementById('updates-clear');
-  // The line that some watched pages couldn't be read: then nothing says that all is read.
+  // The lines of what couldn't be read (watched pages, guides): then nothing says that all is read.
   const unreadLine = from => from.querySelector('.updates-unread');
   const tasksSection = page.querySelector('.updates-tasks');
   const taskNews = Number(page.dataset.taskNews) || 0;
@@ -31,14 +31,18 @@ if (page && button && rowsEl) {
   const tasks = { shown: taskNews, unread: taskNews, writes: !!page.querySelector('.tasks-app[data-writes="1"]'),
     part: !!tasksSection && !tasksSection.hidden && !taskNews };   // part: some couldn't be read, which its line says
   // The kinds of the page's own rows, each a field of /updates/read.
-  const KINDS = ['ask', 'mention', 'watched'];
-  // What the last Mark all read read, for Undo: { ask, mention, watched, tasks }.
+  const KINDS = ['ask', 'mention', 'guide', 'watched'];
+  // What the last Mark all read read, for Undo: { ask, mention, guide, watched, tasks }.
   let undo = null;
   let busy = false;
 
   const rows = (unread, kind) => [...rowsEl.querySelectorAll(
     `.updates-row${kind ? `[data-kind="${kind}"]` : ''}${unread ? ':not(.updates-read)' : ''}`)];
+  // What a row names itself by, and what it sends: a space's guides each
+  // page in it, with the change it was shown with.
   const slugs = list => list.map(row => row.dataset.slug);
+  const sent = row => row.dataset.kind !== 'guide' ? [row.dataset.slug]
+    : [row, ...row.querySelectorAll('[data-guide]')].map(el => el.dataset.guide).filter(Boolean);
 
   function showCount(section, n) {
     const el = section?.querySelector('.updates-count');
@@ -103,7 +107,7 @@ if (page && button && rowsEl) {
     const row = btn?.closest('.updates-row');
     if (!row || busy) return;
     const read = !row.classList.contains('updates-read');
-    const ok = await send(read ? '/updates/read' : '/updates/unread', { [row.dataset.kind]: [row.dataset.slug] });
+    const ok = await send(read ? '/updates/read' : '/updates/unread', { [row.dataset.kind]: sent(row) });
     if (!ok) return;
     setRead(row, read);
     undo = null;
@@ -119,7 +123,7 @@ if (page && button && rowsEl) {
         // What wasn't put back stays in it, to be tried again.
         const was = undo, left = { ...undo };
         if (await send('/updates/unread', was)) {
-          rows().filter(row => was[row.dataset.kind]?.includes(row.dataset.slug)).forEach(row => setRead(row, false));
+          rows().filter(row => sent(row).some(name => was[row.dataset.kind]?.includes(name))).forEach(row => setRead(row, false));
           KINDS.forEach(kind => { left[kind] = []; });
         }
         if (was.tasks.length) {
@@ -130,7 +134,7 @@ if (page && button && rowsEl) {
       } else {
         const unread = rows(true).filter(row => KINDS.includes(row.dataset.kind));
         const read = { tasks: [] };
-        KINDS.forEach(kind => { read[kind] = slugs(unread.filter(row => row.dataset.kind === kind)); });
+        KINDS.forEach(kind => { read[kind] = unread.filter(row => row.dataset.kind === kind).flatMap(sent); });
         if (await send('/updates/read', read)) unread.forEach(row => setRead(row, true));
         else KINDS.forEach(kind => { read[kind] = []; });
         read.tasks = await askTasks('zone:updates-read');
@@ -168,6 +172,10 @@ if (page && button && rowsEl) {
         if (!list || !now) continue;
         const have = new Set(slugs([...now.children]));
         for (const old of [...list.children]) {
+          if (old.querySelector('details[open]')) {   // the guides of a space, unfolded: still so
+            const again = [...now.children].find(row => row.dataset.slug === old.dataset.slug)?.querySelector('details');
+            if (again) again.open = true;
+          }
           if (old.classList.contains('updates-read') && !have.has(old.dataset.slug)) now.append(old);
         }
         list.replaceWith(document.adoptNode(now));
