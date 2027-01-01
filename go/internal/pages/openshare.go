@@ -234,19 +234,13 @@ func (pg *Pages) shareReach(ctx context.Context, token string, l access.ShareLin
 	if l.Folder && rest != "" {
 		return pg.shareReachOne(ctx, token, l, at, l.Target+"/"+rest), nil
 	}
-	return pg.shareReachWhole(ctx, l, at, false)
-}
-
-// shareReachWhole: shareReach without a rest. first: no further than the
-// first page the link shows, for who asks only whether there is one.
-func (pg *Pages) shareReachWhole(ctx context.Context, l access.ShareLink, at place.Place, first bool) (*shareReached, error) {
 	slugs := []string{l.Target}
 	if l.Folder {
 		err := pg.shareUnread(ctx, l)
 		if err != nil {
 			return nil, err
 		}
-		if slugs, err = pg.shareListed(ctx, l); err != nil {
+		if slugs, _, err = pg.shareListed(ctx, l); err != nil {
 			return nil, err
 		}
 	}
@@ -257,21 +251,19 @@ func (pg *Pages) shareReachWhole(ctx context.Context, l access.ShareLink, at pla
 		}
 		if pg.shareShows(at, slug) {
 			reached.in[slug] = true
-			if first {
-				break
-			}
 		}
 	}
 	return reached, nil
 }
 
 // shareListed: the pages the store lists below the folder of the link l, and
-// the error of shareReach. With nothing left out, the log is told again of the
-// next page of it that can't be looked at.
-func (pg *Pages) shareListed(ctx context.Context, l access.ShareLink) (slugs []string, err error) {
+// the error of shareReach. skipped: what in it the listing couldn't read and
+// left out. With nothing left out, the log is told again of the next page of it
+// that can't be looked at.
+func (pg *Pages) shareListed(ctx context.Context, l access.ShareLink) (slugs []string, skipped, err error) {
 	files, err := pg.folderPages(ctx, l.Target)
-	if skipped, only := storage.SkippedOf(err); err != nil && (!only || slices.Contains(skipped.Folders, l.Target)) {
-		return nil, err
+	if sk, only := storage.SkippedOf(err); err != nil && (!only || slices.Contains(sk.Folders, l.Target)) {
+		return nil, nil, err
 	}
 	if err == nil {
 		pg.shareSaid.Answered(l.Target, "page")
@@ -279,7 +271,7 @@ func (pg *Pages) shareListed(ctx context.Context, l access.ShareLink) (slugs []s
 	for _, f := range files {
 		slugs = append(slugs, f.Slug)
 	}
-	return slugs, nil
+	return slugs, err, nil
 }
 
 // shareUnread: why the folder of the link l can't be read, nil where it can:

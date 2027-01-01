@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
@@ -449,33 +450,52 @@ func TestWhichShareLinksASpaceListsToWhom(t *testing.T) {
 }
 
 // What opens nothing is said of a folder's link as a stranger would find it:
-// no page in it shows, or it can't be read; with one that shows, nothing. So
-// of a page that can't be read, never that it isn't for sharing.
+// no page in it shows, or, where none does and something in it can't be read,
+// that; with one that shows, nothing. So of a page that can't be read, never
+// that it isn't for sharing. Whether a noshare tag is set or not.
 func TestAFoldersShareLinkIsAsleepWhereNoPageShows(t *testing.T) {
 	plaintest.Alone(t)
 	cn := shareMakeWiki(t)
+	cn.sharesMade.Limit = 1000
 	accesstest.Users(t, cn.Access, "alice")
 	accesstest.WriteSpace(t, cn.Access, "dev", "members = alice:owns\n")
-	cn.Current.Store(noshareSwapTo(cn, nil, "noshare"))
 	const tagged = "---\ntags: noshare\n---\n# X\n"
 	at := func(rel string) string { return filepath.Join(cn.Cfg.Data, "dev", rel) }
+	write := func(rel, text string) error { accesstest.WriteOnDisk(t, cn.Access, "dev/"+rel+".md", text); return nil }
+	lock := func(rel string, mode os.FileMode) error {
+		accesstest.LockFolder(t, cn.Access, "dev/"+rel, mode)
+		return nil
+	}
 	cases := []struct {
-		name string
-		then func() error // what becomes of the folder name/, and its page x
-		want string
+		name           string       // of a folder, its page x in it, or of a page ("page…")
+		then           func() error // what becomes of it
+		want, untagged string       // with the tag noshare set, and with none
 	}{
-		{"gone", func() error { return errors.Join(os.Remove(at("gone/x.md")), os.Remove(at("gone"))) }, "none"},
-		{"empty", func() error { return os.Remove(at("empty/x.md")) }, "none"},
-		{"guide", func() error { return os.Rename(at("guide/x.md"), at("guide/agents.md")) }, "none"},
-		{"tagged", func() error { accesstest.WriteOnDisk(t, cn.Access, "dev/tagged/x.md", tagged); return nil }, "none"},
-		{"sealed", func() error { accesstest.LockFolder(t, cn.Access, "dev/sealed", 0); return nil }, "unread"},
-		{"one", func() error { accesstest.WriteOnDisk(t, cn.Access, "dev/one/a.md", tagged); return nil }, ""},
-		{"page", func() error { return errors.Join(os.Remove(at("page.md")), os.Symlink("page.md", at("page.md"))) }, "unread"},
+		{"gone", func() error { return errors.Join(os.Remove(at("gone/x.md")), os.Remove(at("gone"))) }, "none", "none"},
+		{"empty", func() error { return os.Remove(at("empty/x.md")) }, "none", "none"},
+		{"guide", func() error { return os.Rename(at("guide/x.md"), at("guide/agents.md")) }, "none", "none"},
+		{"tagged", func() error { return write("tagged/x", tagged) }, "none", ""},
+		{"sealed", func() error { return lock("sealed", 0) }, "unread", "unread"},
+		{"closed", func() error { return errors.Join(os.Remove(at("closed/x.md")), lock("closed", 0o444)) }, "unread", "unread"},
+		{"unread", func() error { return os.Chmod(at("unread/x.md"), 0) }, "unread", "unread"},
+		{"below", func() error {
+			return errors.Join(write("below/s/y", "# Y\n"), lock("below/s", 0), os.Remove(at("below/x.md")))
+		}, "unread", "unread"},
+		{"beside", func() error {
+			return errors.Join(write("beside/s/y", "# Y\n"), lock("beside/s", 0), write("beside/x", tagged))
+		}, "unread", ""},
+		{"one", func() error { return write("one/a", tagged) }, "", ""},
+		{"most", func() error {
+			return errors.Join(write("most/a", "# A\n"), os.Chmod(at("most/a.md"), 0), write("most/s/y", "# Y\n"), lock("most/s", 0))
+		}, "", ""},
+		{"page", func() error { return errors.Join(os.Remove(at("page.md")), os.Symlink("page.md", at("page.md"))) }, "unread", "unread"},
+		{"pageunread", func() error { return os.Chmod(at("pageunread.md"), 0) }, "unread", "unread"},
+		{"pagegone", func() error { return os.Remove(at("pagegone.md")) }, "gone", "gone"},
 	}
 	for _, c := range cases {
 		slug, folder := "dev/"+c.name+"/x", "/"
-		if c.name == "page" {
-			slug, folder = "dev/page", ""
+		if strings.HasPrefix(c.name, "page") {
+			slug, folder = "dev/"+c.name, ""
 		}
 		accesstest.WriteOnDisk(t, cn.Access, slug+".md", "# X\n")
 		if _, err := shareMakeAs(t, cn, "alice", "dev", "dev/"+c.name+folder, 7); err != nil {
@@ -485,13 +505,47 @@ func TestAFoldersShareLinkIsAsleepWhereNoPageShows(t *testing.T) {
 			t.Fatal(c.name, err)
 		}
 	}
-	rows, err := cn.SpaceShares(t.Context(), access.AsUser("alice"), []string{"dev"})
-	if err != nil || len(rows["dev"]) != len(cases) {
-		t.Fatalf("%+v, %v", rows, err)
+	for _, tags := range [][]string{{"noshare"}, nil} {
+		cn.Current.Store(noshareSwapTo(cn, nil, tags...))
+		rows, err := cn.SpaceShares(t.Context(), access.AsUser("alice"), []string{"dev"})
+		if err != nil || len(rows["dev"]) != len(cases) {
+			t.Fatalf("%+v, %v", rows, err)
+		}
+		for i, c := range cases {
+			want := c.want
+			if tags == nil {
+				want = c.untagged
+			}
+			if got := rows["dev"][i].Asleep; got != want {
+				t.Errorf("%s, the tags %q: asleep %q, want %q", c.name, tags, got, want)
+			}
+		}
 	}
-	for i, c := range cases {
-		if got := rows["dev"][i].Asleep; got != c.want {
-			t.Errorf("%s: asleep %q, want %q", c.name, got, c.want)
+}
+
+// However many links lead to one page or folder, it is looked at once for the
+// list, a folder to its first page that shows, and again for the next list.
+func TestLinksToOneTargetAreLookedAtOnceOnSQLite(t *testing.T) {
+	read, reads := new(func()), 0
+	cn := writersOnSQLiteAs(t, func(s storage.Store) storage.Store { return shareOpenDuring{Store: s, during: read} })
+	cn.Cfg.ShareLinks = true
+	shareOpenSettled(t, cn)
+	cn.Current.Store(noshareSwapTo(cn, nil))
+	cn.Settings().Users["alice"].Role = people.RoleAdmin
+	shareOpenSay(t, cn, "# Next\n")
+	other := "# Other\n"
+	accesstest.ByHand(t, cn.Access, "main/plans/other.md", &other)
+	for range 3 {
+		shareOpenLink(t, cn, "main/plans/next", false)
+		shareOpenLink(t, cn, "main/plans", true)
+	}
+	var count func()
+	count = func() { reads++; *read = count }
+	*read = count
+	for _, want := range []int{2, 4} {
+		rows, err := cn.SpaceShares(t.Context(), access.AsUser("alice"), []string{"main"})
+		if err != nil || len(rows["main"]) != 6 || reads != want {
+			t.Errorf("%d reads, want %d: %+v, %v", reads, want, rows, err)
 		}
 	}
 }
