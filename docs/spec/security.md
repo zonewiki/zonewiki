@@ -848,7 +848,7 @@ Who waits holds one of the 100 connections the wiki serves at once (`limitListen
 | For | Wait at most | Of one link |
 |---|---|---|
 | a page | 15 | 10 |
-| a file | 60, so that a page with many pictures gets them all from a proxy that asks for them at once | 50 |
+| a file | 60, so that a page with many pictures gets them from a proxy that asks for all at once; the pictures load lazily, so a browser asks for those in sight | 50 |
 
 So whoever has a link can't have the server draw pages without end, and share links' waiting requests and those at work, 83 at most, leave connections for everyone else.
 A busy link can still keep another's visitors waiting, or have them refused, where two links or more fill the lines; members' requests don't wait in them.
@@ -1302,7 +1302,7 @@ What it is answered with depends on what the browser says it wants (`Sec-Fetch-D
   A `<style>` can make the frame's width hang on a name in the reader's view (a private page that links there), which the file's script read and sent out; and the file could take the focus, and with it what the reader typed in Zonewiki's fields.
   The view has no text of a writer's, no name of the reader's and no field.
   A page can leave its address out of a frame's request (`referrerpolicy`), but not name another, and no page can frame the view.
-- **No frame loads lazily**: a raw `loading` attribute is renamed (`lazyRE` in `go/internal/render/rawhtml.go`), as a page's style would decide whether the frame loads, and WebKit's `preconnect` (below) would tell it.
+- **No frame loads lazily**: a raw `loading` attribute is renamed (`lazyRE` in `go/internal/render/rawhtml.go`), as a page's style would decide whether the frame loads, and WebKit's `preconnect` (below) would tell it. A share link's pictures do load lazily: they come from the wiki alone, so no other site learns which were in sight.
 - **Never `allow-same-origin`**: the file has an origin of its own, so it reads neither the page around it nor the cookies or the storage, and `connect-src` lets it ask Zonewiki nothing.
   Nor `allow-top-navigation`, `allow-popups`, `allow-forms`, `allow-modals` or `allow-downloads`.
 - **The frame goes nowhere else** by the `frame-src` of the page around it, which the file's own policy can't say.

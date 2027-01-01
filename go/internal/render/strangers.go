@@ -528,6 +528,10 @@ func (w *strangerWalk) attrs(tag htmlTag) htmlTag {
 		return out.without("title").without("aria-label").without("alt")
 	case out.name == "a" && isOutside(out.attr("href")):
 		out.attrs = append(out.attrs, htmlAttr{"target", "_blank"}, htmlAttr{"rel", "noopener noreferrer"})
+	case out.name == "img" && out.has("src"):
+		// Only those in sight are asked for: a link's files take turns, and one
+		// past a full line is refused (slots.NewQueued).
+		out.attrs = append(out.attrs, htmlAttr{"loading", "lazy"})
 	}
 	return out
 }
