@@ -233,6 +233,16 @@ func limitReaches(p place.Place, user Asker) bool {
 	return limit == "" || user.HasSpace(limit)
 }
 
+// ToldNobodyInMain: nobody is in the main space (NobodyInMain), and user
+// may be told so: a connection that wasn't given the main space
+// (limitReaches) isn't, as somebody added to it opens nothing to that one.
+// Open to the doors: a yes or no, which opens nothing.
+//
+//zone:door
+func (ac *Access) ToldNobodyInMain(user Asker) bool {
+	return limitReaches(place.Everyone(), user) && ac.SettingsUnder(user).NobodyInMain()
+}
+
 // AdminAt: user is an admin whose connection reaches the space p (the main
 // one or a made one; limitReaches): what an admin may do at a space they
 // aren't in (manage it, restore it, be told it has ended), a connection

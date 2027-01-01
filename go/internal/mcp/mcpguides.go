@@ -469,10 +469,10 @@ func (tl *Tools) GroupsNote(user asker.Asker) string {
 		}
 		return places + " " + rule + rolesNote(roles)
 	case len(where) == 0:
-		neither, _ := tl.mainNotReached()
+		neither, _ := tl.mainNotReached(user)
 		return "\n\nNo space of this wiki is reached here, " + neither + ": only the wiki's guide is read, and nothing can be written."
 	}
-	_, nor := tl.mainNotReached()
+	_, nor := tl.mainNotReached(user)
 	return "\n\nOnly these spaces are reached here: " + namesSaid(roles) + ". " + nor +
 		" Where a page is kept is who sees it: " + strings.Join(where, ", ") + ". " + rule + rolesNote(roles)
 }
@@ -480,10 +480,11 @@ func (tl *Tools) GroupsNote(user asker.Asker) string {
 // mainNotReached: how GroupsNote says that the main space isn't reached,
 // where no other space is either (neither) and beside those that are (nor):
 // where nobody is in it, that the wiki has no shared one yet, which is no
-// fault of the connection's.
-func (tl *Tools) mainNotReached() (neither, nor string) {
+// fault of the connection's. One that wasn't given the main space isn't
+// told that: it reaches it no more once somebody is in it.
+func (tl *Tools) mainNotReached(user asker.Asker) (neither, nor string) {
 	mainAt := notYoursWordsOf().main
-	if tl.wk.Store.Settings().NobodyInMain() {
+	if tl.wk.Access.ToldNobodyInMain(user) {
 		return "and it has no shared main space yet",
 			"This wiki has no shared main space yet: until an admin adds it on the Spaces page, only the wiki's guide is reached in " + mainAt + "."
 	}

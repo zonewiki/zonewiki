@@ -86,6 +86,10 @@ func TestTheMainSpaceTakesInWhomItsFileNames(t *testing.T) {
 		if got := inMain(t, ac); got != c.want {
 			t.Errorf("members = %s: %q, want %q", c.members, got, c.want)
 		}
+		// That it has nobody is told but to a connection not given the main space.
+		if told := ac.ToldNobodyInMain(AsUser("bob")); told != (c.members == "") || ac.ToldNobodyInMain(Less{Spaces: &[]string{"devs"}}.Asker("bob")) {
+			t.Errorf("members = %s: told that nobody is in it: %v, or a connection without it was", c.members, told)
+		}
 	}
 	if sp, ok := ac.MainSpace(); !ok || sp.Title != "Wiki" {
 		t.Errorf("the main space's title by default: %+v", sp)

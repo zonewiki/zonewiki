@@ -31,7 +31,9 @@ import (
 
 // Where nobody is in the main space and its file says so, the instructions
 // say that the wiki has none yet, and how it gets one; a list that names
-// somebody else, or a file that is a fault, is told as not reached.
+// somebody else, or a file that is a fault, is told as not reached, and so
+// is, whoever is in it, a connection that wasn't given the main space: an
+// admin adding it opens nothing to that one.
 func TestTheInstructionsSayNobodyIsInTheMainSpace(t *testing.T) {
 	const notYet, notReached = "This wiki has no shared main space yet: until an admin adds it on the Spaces page, only the wiki's guide is reached in main/.",
 		"The main space (main/) is not: nothing there is read or written."
@@ -59,6 +61,12 @@ func TestTheInstructionsSayNobodyIsInTheMainSpace(t *testing.T) {
 		}
 		if got := tl.GroupsNote(access.Less{NoPrivate: true}.Asker("alice")); !strings.Contains(got, c.none) {
 			t.Errorf("%s, no space reached: %q", c.name, got)
+		}
+		for noPrivate, want := range map[bool]string{false: notReached, true: "No space of this wiki is reached here, the main space neither: only"} {
+			given := access.Less{NoPrivate: noPrivate, Spaces: &[]string{}}.Asker("alice")
+			if got := tl.GroupsNote(given); !strings.Contains(got, want) || strings.Contains(got, "no shared main space") {
+				t.Errorf("%s, not given the main space, without her own: %v: %q", c.name, noPrivate, got)
+			}
 		}
 	}
 }
