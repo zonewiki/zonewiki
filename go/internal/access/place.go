@@ -286,19 +286,32 @@ func (ac *Access) listFolders(under string, each func(string) error) error {
 	return nil
 }
 
-// PlaceOf: the place of the page slug, or of the file rel (slash-separated,
-// relative to the wiki), as settingsPlaceOf reads it with the settings
-// of the time, the wiki's guide (by its name at main's top) apart
-// (OfGuide). A made space's folder is its space's whether or not its list
+// PlaceOf: the place of the page slug, as settingsPlaceOf reads it with
+// the settings of the time, the wiki's guide (by its name at main's top)
+// apart (OfGuide). A slug is read as it is, a ".md" at its end a part of
+// the page's name: main/AGENTS.md is the page in the file
+// main/AGENTS.md.md, the main space's, no guide. A file's place is
+// FilePlaceOf's. A made space's folder is its space's whether or not its list
 // takes anyone in, or there is a file of it: so what is shared never
 // depends on who is in which space, and emptying a list publishes nothing.
 // The users' folders are in ~/, a name no space has, so alice/ is the
-// space alice's, never the user's. No rel is cleaned and no case folded:
+// space alice's, never the user's. No slug is cleaned and no case folded:
 // "Main/x" and "main//x" are no one's.
 // Open to the doors: a page's place is what a door asks Sees and Writes of.
 //
 //zone:door
-func (ac *Access) PlaceOf(rel string) place.Place { return ac.placeUnder(ac.Settings(), rel) }
+func (ac *Access) PlaceOf(slug string) place.Place {
+	return ac.placeUnder(ac.Settings(), slug, ".md")
+}
+
+// FilePlaceOf: PlaceOf for the file rel (slash-separated, relative to the
+// wiki), as git names it, a page's with its .md: main/AGENTS.md is the
+// wiki's guide, main/AGENTS (no .md) and main/AGENTS.md.md are files of the
+// main space's.
+// Open to the doors: a file's place is what a door asks Sees and Writes of.
+//
+//zone:door
+func (ac *Access) FilePlaceOf(rel string) place.Place { return ac.placeUnder(ac.Settings(), rel, "") }
 
 // PlaceIn: the place of what is kept in folder ("" the wiki's top), a part
 // of the wiki (EveryPart) or a folder in one: what is asked of a folder,
@@ -314,21 +327,15 @@ func (ac *Access) PlaceIn(folder string) place.Place {
 	return ac.PlaceOf(folder + "/page") // not cleaned: an unclean one is no one's
 }
 
-// placeUnder: PlaceOf (design-R7 section 2): settingsPlaceOf's
-// reading under the settings s, but for a page of
-// main's that is the wiki's guide (wikiGuide).
+// placeUnder: PlaceOf and FilePlaceOf (design-R7 section 2):
+// settingsPlaceOf's reading of name under the settings s, but for the page
+// of main's that is the wiki's guide, by its file at main's top (GuideAtTop).
+// ending: what name lacks to be the file's (".md" for a slug, "" for a file).
 // s: the settings of the time (PlaceOf), or those a judgement was put
 // under (storePlace).
-func (ac *Access) placeUnder(s *people.Settings, rel string) place.Place {
-	p, inner := settingsPlaceOf(s, rel)
-	if p.Kind != place.OfEveryone {
-		return p
-	}
-	dir, _, found := strings.Cut(inner, "/")
-	if !found {
-		dir = strings.TrimSuffix(dir, ".md")
-	}
-	if wikiGuide(dir, found) {
+func (ac *Access) placeUnder(s *people.Settings, name, ending string) place.Place {
+	p, inner := settingsPlaceOf(s, name)
+	if p.Kind == place.OfEveryone && GuideAtTop(inner+ending) {
 		return place.Place{Kind: place.OfGuide}
 	}
 	return p
@@ -374,14 +381,6 @@ func settingsPlaceOf(s *people.Settings, rel string) (p place.Place, inner strin
 	return place.Place{Kind: place.OfNoOne}, ""
 }
 
-// wikiGuide: the page at main's top named dir (without .md; found: there
-// is more of its path, so it is none there) is the wiki's guide: the page
-// wiki-guide or a guide's file (AGENTS.md, CLAUDE.md), in any case, as
-// GuidePage takes them.
-func wikiGuide(dir string, found bool) bool {
-	return !found && GuideAtTop(dir+".md")
-}
-
 // SpacePlace: the place of the made space name, whose folder is
 // <name>/: who is in it is what its file says, and with no file no
 // one; no one's for a name no space can have (SpaceName).
@@ -404,7 +403,7 @@ func (ac *Access) KeptNowhere(rel string) bool {
 }
 
 // HistoryPlaceOf: the place whose people read what the history holds at
-// rel (a file as git names it, or a slug): as PlaceOf reads the rel (as
+// rel (a file as git names it): as FilePlaceOf reads the rel (as
 // spelled, a failed step no one's), but in a user's store
 // (~/<user>/home, ~/<user>/<name>) the user's place without its Space: the
 // past of a private space is its user's only while its file is there and
@@ -431,7 +430,7 @@ func (ac *Access) HistoryPlaceOf(rel string) place.Place {
 		}
 		return home
 	}
-	return ac.PlaceOf(rel)
+	return ac.FilePlaceOf(rel)
 }
 
 // OnePast: files at a and at b (as git names them) are in one place as
@@ -481,7 +480,7 @@ func (ac *Access) storePlace(s *people.Settings, key storage.StoreKey) (place.Pl
 	if folder == "" {
 		return place.Place{}, false
 	}
-	p := ac.placeUnder(s, folder+"/x") // the store's, no page's of it (PlaceIn)
+	p := ac.placeUnder(s, folder+"/x", ".md") // the store's, no page's of it (PlaceIn)
 	if got, ok := p.Folder(); ok && got == folder {
 		return p, true
 	}

@@ -13,7 +13,7 @@ import (
 func TestSettingsPlaceSameAsPlaceOf(t *testing.T) {
 	ac := placeSpacedAccess(t)
 	guide := 0
-	rels := append([]string{"main/x", "main/a/b.md", "main/wiki-guide", "main/AGENTS.md", "main/CLAUDE.md", "dev/x",
+	rels := append([]string{"main/x", "main/a/b.md", "main/wiki-guide", "main/AGENTS", "main/CLAUDE", "dev/x",
 		"~/alice/home/x", "~/alice/journal/x", "~/bob/home/x"}, placeSpacedNoOnes...)
 	for _, rel := range rels {
 		want := ac.PlaceOf(rel)

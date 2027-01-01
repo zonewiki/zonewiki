@@ -386,7 +386,8 @@ func (ac *Access) seesStoreWord(user Asker, w place.StoreWord, stores map[storag
 	if rel == w.Store {
 		rel = place.IndexOf(w.Store)
 	}
-	p, name := ac.PlaceOf(rel), strings.TrimSuffix(rel, ".md")
+	name := strings.TrimSuffix(rel, ".md") // a message names a page by its slug or its file
+	p := ac.PlaceOf(name)
 	if p.WikiGuide() {
 		name += ".md" // its file, as the history is asked of files (seesPathIn)
 	}

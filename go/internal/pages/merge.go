@@ -226,7 +226,7 @@ func (pg *Pages) commitUnknown(ph shared.PagesHeld, user access.Asker, rels []st
 	// per group), so no one's commit carries text they don't see.
 	byOwner, byGroup := map[string][]string{}, map[string][]string{}
 	for _, rel := range rels {
-		p := pg.PlaceOf(rel)
+		p := pg.FilePlaceOf(rel)
 		if owner := p.Author(); owner != "" && owner != user.Name {
 			byOwner[owner] = append(byOwner[owner], rel)
 		}
@@ -309,7 +309,7 @@ func (pg *Pages) MayCommit(user access.Asker, rel string) bool {
 	if slug, page := strings.CutSuffix(rel, ".md"); page && (pg.PageNamed(slug) || pg.NameFor(user, slug) == access.NameUnjudged) {
 		return pg.CanWrite(user, slug)
 	}
-	return pg.Writes(pg.PlaceOf(rel), user)
+	return pg.Writes(pg.FilePlaceOf(rel), user)
 }
 
 // DraftWriters: who wrote slug's text not yet in a version, as rq's user

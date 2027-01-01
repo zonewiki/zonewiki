@@ -73,7 +73,7 @@ func (ac *Access) firstSeen(user Asker, rels ...string) string {
 // didn't move, so by rel alone it is no one's (seesTaskFilesAt).
 func (ac *Access) seesUploadMoved(user Asker, rel string) bool {
 	id, ok := ac.taskFileIn(rel)
-	if !ok || !ac.SeesTasksAt(user, ac.PlaceOf(rel)) {
+	if !ok || !ac.SeesTasksAt(user, ac.FilePlaceOf(rel)) {
 		return false
 	}
 	seen, _ := ac.TaskCopies(user, id)

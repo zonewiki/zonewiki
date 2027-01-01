@@ -26,10 +26,11 @@ var GuideFiles = map[string]bool{"agents.md": true, "claude.md": true}
 
 // GuideAtTop: name is the file of one of the wiki's guide's own at the top
 // of the main space's folder (wiki-guide, AGENTS.md, CLAUDE.md), in any
-// case, as PlaceOf takes them (where file names don't tell case apart,
-// Wiki-Guide.md is wiki-guide.md).
+// case, as PlaceOf and FilePlaceOf take them (where file names don't tell
+// case apart, Wiki-Guide.md is wiki-guide.md), but for its .md: a
+// wiki-guide.MD is no page's file.
 func GuideAtTop(name string) bool {
-	return strings.EqualFold(name, GuideSlug+".md") || GuideFiles[strings.ToLower(name)]
+	return strings.HasSuffix(name, ".md") && (strings.EqualFold(name, GuideSlug+".md") || GuideFiles[strings.ToLower(name)])
 }
 
 // GuideRefused: slug is a guide (GuidePage) that user doesn't

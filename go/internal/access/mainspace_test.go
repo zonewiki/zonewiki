@@ -382,7 +382,9 @@ func TestTheWikisGuideIsAPlaceOfItsOwn(t *testing.T) {
 	ac := movedGuideAccess(t)
 	for slug, want := range map[string]bool{"main/wiki-guide": true, "main/Wiki-Guide": true, "main/AGENTS": true, "main/claude": true,
 		"main/notes/style": false, "main/notes/AGENTS": false, "main/notes/wiki-guide": false, "main/notes/x": false, "devs/x": false,
-		"main/AGENTS/x": false, "main/wiki-guide/x": false} {
+		"main/AGENTS/x": false, "main/wiki-guide/x": false,
+		// Pages whose names end in .md, kept in main/AGENTS.md.md and the like.
+		"main/AGENTS.md": false, "main/claude.md": false, "main/wiki-guide.md": false, "main/wiki-guide.md.md": false} {
 		if got := ac.PlaceOf(slug).WikiGuide(); got != want {
 			t.Errorf("%s is the wiki's guide: %v", slug, got)
 		}
@@ -416,7 +418,16 @@ func TestTheWikisGuideIsAPlaceOfItsOwn(t *testing.T) {
 	if ac.CanSee(bob, "main/AGENTS/x") || ac.CanSee(bob, "main/wiki-guide/x") {
 		t.Error("bob, outside the main space, sees a page in a folder of a guide's name")
 	}
+	for _, slug := range []string{"main/AGENTS.md", "main/claude.md", "main/wiki-guide.md"} {
+		if ac.CanSee(bob, slug) || !ac.CanSee(alice, slug) || !ac.CanWrite(alice, slug) {
+			t.Errorf("the page %s, its .md a part of its name: bob outside the main space sees it %v, alice in it %v and writes it %v",
+				slug, ac.CanSee(bob, slug), ac.CanSee(alice, slug), ac.CanWrite(alice, slug))
+		}
+	}
 	writeSpace(t, ac, place.MainSpaceFile, "members = frank:owns\n") // off: dana, an admin, is outside it now
+	if ac.CanSee(dana, "main/AGENTS.md") || ac.CanWrite(dana, "main/AGENTS.md") {
+		t.Error("dana, an admin outside the main space, is given the page main/AGENTS.md as the guide")
+	}
 	if !ac.CanWrite(dana, "main/wiki-guide") || !ac.CanSee(bob, "main/wiki-guide") || ac.CanFind(dana, "main/wiki-guide") || ac.CanSee(dana, style) || ac.CanWrite(dana, style) {
 		t.Error("the wiki's guide with the main space off")
 	}
@@ -455,6 +466,12 @@ func TestTheWikisGuideIsAPlaceOfItsOwn(t *testing.T) {
 		if ac.PastSeer(user).ReadsStore("main") {
 			t.Errorf("%s reads the main space's store whole", who)
 		}
+	}
+	// Of a file of devs the space dev, whose name devs begins with, isn't asked.
+	in, inErr := ac.SeenPartsScope(alice, "")
+	own, ownErr := ac.SeenPartsScope(alice, "devs/x.md")
+	if inErr != nil || ownErr != nil || !in.Covers("dev/x.md") || !own.Covers("devs/x.md") || own.Covers("dev/x.md") {
+		t.Errorf("alice, in dev and devs: of all %v, %v; of a file of devs %v, %v", in, inErr, own, ownErr)
 	}
 	disabled := AsUser("carol")
 	for _, user := range []Asker{AsUser(store.Visitor), {}, disabled} {

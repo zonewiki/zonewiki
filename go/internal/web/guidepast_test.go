@@ -28,7 +28,8 @@ var guidePastHidden = regexp.MustCompile(`(?i)plans|quince|as agreed|main/(p|f|g
 // admin, outside it and alice too; its guide written alone, with the page
 // main/plans, by hand with it, and alone again, main/AGENTS deleted,
 // main/CLAUDE renamed from main/quince; the guide, main/plans and two files
-// named as guides but for their .md left uncommitted. shas: each commit by its name.
+// named as guides but for their .md left uncommitted, and the page
+// main/AGENTS.md, whose file is main/AGENTS.md.md. shas: each commit by its name.
 func guidePastWeb(t *testing.T) (wk *wiki.Wiki, do func(user, method, target string, form url.Values) *httptest.ResponseRecorder, shas map[string]string) {
 	t.Helper()
 	wk, do = brokenPastWeb(t)
@@ -60,6 +61,7 @@ func guidePastWeb(t *testing.T) (wk *wiki.Wiki, do func(user, method, target str
 	land("last", "Say it last", map[string]*string{"main/wiki-guide.md": &three})
 	wikitest.WritePageNow(t, wk, "main/wiki-guide", three+"\nfourth\n")
 	wikitest.WritePageNow(t, wk, "main/plans", "# Quince draft\n")
+	wikitest.WritePageNow(t, wk, "main/AGENTS.md", "# Quince in AGENTS.md.md\n")
 	for _, name := range []string{"CLAUDE", "wiki-guide"} {
 		if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "main", name), []byte("quince\n"), 0o666); err != nil {
 			t.Fatal(err)
@@ -115,6 +117,20 @@ func TestAnAdminOutsideMainReadsTheGuidesPastAlone(t *testing.T) {
 		"/revision/main/CLAUDE/" + shas["other"]} {
 		if w := do("dana", "GET", target, nil); w.Code != http.StatusNotFound {
 			t.Errorf("dana's %s: %d", target, w.Code)
+		}
+	}
+	// The page main/AGENTS.md, in the file main/AGENTS.md.md, is the main
+	// space's: bob's to open and to save, now and its past, no one's outside.
+	for _, target := range []string{"/page/main/AGENTS.md.md", "/edit/main/AGENTS.md", "/history/main/AGENTS.md", "/diff-uncommitted/main/AGENTS.md"} {
+		for who, want := range map[string]int{"dana": http.StatusNotFound, "alice": http.StatusNotFound, "bob": http.StatusOK} {
+			if w := do(who, "GET", target, nil); w.Code != want || strings.Contains(w.Body.String(), "Quince in") != (want == http.StatusOK) {
+				t.Errorf("%s's %s: %d, want %d", who, target, w.Code, want)
+			}
+		}
+	}
+	for _, who := range []string{"dana", "alice", "bob"} {
+		if w := do(who, "POST", "/api/save/main/AGENTS.md", url.Values{"content": {"# Quince of " + who + "\n"}}); (w.Code == http.StatusOK) != (who == "bob") {
+			t.Errorf("%s's save of main/AGENTS.md: %d %s", who, w.Code, w.Body)
 		}
 	}
 	// A file named as the guide but for its .md is the main space's: bob's to see.

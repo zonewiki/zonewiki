@@ -217,4 +217,13 @@ func TestAPageMovedToAnotherPlaceIsDeletedThere(t *testing.T) {
 	if got := sortedList(); !reflect.DeepEqual(got, []string{"main/gone: gone", layouttest.Own("alice", "plans") + ": plans"}) {
 		t.Errorf("renamed again: %q", got)
 	}
+	// The wiki's guide is a place of its own, the page main/AGENTS.md, in the
+	// file main/AGENTS.md.md, one of the main space's.
+	for _, name := range []string{"main/AGENTS", "main/CLAUDE.md"} {
+		g.write(cn, name+".md", "# was "+name+"\n")
+		g.move(cn, name+".md", name+"-old.md")
+	}
+	if got := sortedList(); !reflect.DeepEqual(got, []string{"main/AGENTS: was main/AGENTS", "main/gone: gone", layouttest.Own("alice", "plans") + ": plans"}) {
+		t.Errorf("the guide and a page named as its file renamed: %q", got)
+	}
 }

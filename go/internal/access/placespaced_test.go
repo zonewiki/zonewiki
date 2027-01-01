@@ -47,7 +47,7 @@ func TestPlaceSpacedRelTable(t *testing.T) {
 	guide := place.Place{Kind: place.OfGuide}
 	for rel, want := range map[string]place.Place{
 		"main/x": place.Everyone(), "main/a/b.md": place.Everyone(), "main/index": place.Everyone(),
-		"main/wiki-guide": guide, "main/wiki-guide.md": guide, "main/AGENTS.md": guide, "main/CLAUDE.md": guide,
+		"main/wiki-guide": guide, "main/AGENTS": guide, "main/CLAUDE": guide, "main/AGENTS.md": place.Everyone(), // a page named AGENTS.md
 		"main/notes/wiki-guide": place.Everyone(), "main/_tasks/tasks.json": place.Everyone(),
 		"dev/x": dev, "dev/_assets/a.png": dev, "dev/_tasks/files/t1/_assets/a.png": dev,
 		"~/alice/home/x": alice, "~/alice/home/journal/x": alice, // the book is not asked below home
@@ -59,9 +59,18 @@ func TestPlaceSpacedRelTable(t *testing.T) {
 			t.Errorf("PlaceOf(%q) = %+v, want %+v", rel, got, want)
 		}
 	}
+	for rel, want := range map[string]place.Place{
+		"main/x.md": place.Everyone(), "main/wiki-guide.md": guide, "main/AGENTS.md": guide, "main/Claude.md": guide,
+		"main/AGENTS": place.Everyone(), "main/AGENTS.md.md": place.Everyone(), "main/wiki-guide.MD": place.Everyone(), "main/AGENTS.md/x.md": place.Everyone(),
+		"dev/AGENTS.md": dev, "~/alice/journal/AGENTS.md.md": journal,
+	} {
+		if got := ac.FilePlaceOf(rel); got != want {
+			t.Errorf("FilePlaceOf(%q) = %+v, want %+v", rel, got, want)
+		}
+	}
 	for _, rel := range placeSpacedNoOnes {
-		if got := ac.PlaceOf(rel); got.Kind != place.OfNoOne {
-			t.Errorf("PlaceOf(%q) = %+v, want no one's", rel, got)
+		if got, file := ac.PlaceOf(rel), ac.FilePlaceOf(rel); got.Kind != place.OfNoOne || file.Kind != place.OfNoOne {
+			t.Errorf("PlaceOf(%q) = %+v, FilePlaceOf %+v, want no one's", rel, got, file)
 		}
 	}
 	// Without its file (or with one that can't be read) a private space

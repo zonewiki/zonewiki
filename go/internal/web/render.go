@@ -244,7 +244,7 @@ func renderFrom(o RenderOpts) place.From {
 
 // uploadLinks: render.Env.Uploads for the text of the page kept at rel:
 // a relative link to an upload of the page's own place (ResolveUpload,
-// from rel and PlaceOf of that very rel) as that upload's /uploads/… URL
+// from rel and FilePlaceOf of that very rel) as that upload's /uploads/… URL
 // (UploadAddressURL), built from the place, never from the link, so it names
 // no other space; the link's query and fragment kept. Whether the reader
 // may have the file is the route's to judge, as for any upload. nil for
@@ -253,7 +253,7 @@ func (sv *Server) uploadLinks(rel string) func(href string) (string, bool) {
 	if rel == "" {
 		return nil
 	}
-	p := sv.wk.Access.PlaceOf(rel)
+	p := sv.wk.Access.FilePlaceOf(rel)
 	return func(href string) (string, bool) {
 		name, ok := pagefiles.ResolveUploadIn(p, rel, href)
 		if !ok {

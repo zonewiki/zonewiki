@@ -36,7 +36,7 @@ type DeletedPage struct {
 // page of ~/<user>/home/ renamed into main/ left the user's space);
 // judged as it is asked, so a change of the users counts at once.
 func (pg *Pages) movedOut(p DeletedPage) bool {
-	return p.to == "" || pg.HistoryPlaceOf(p.Slug) != pg.HistoryPlaceOf(p.to)
+	return p.to == "" || pg.HistoryPlaceOf(p.Slug+".md") != pg.HistoryPlaceOf(p.to+".md")
 }
 
 // ListDeletedPages: the deleted pages (none of there now) of the parts of

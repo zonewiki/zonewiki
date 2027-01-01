@@ -36,9 +36,14 @@ import (
 //
 //zone:door
 func (ac *Access) CanSeePath(user Asker, rel string) bool {
-	// A folder with its "/" is in the place it is in without (PlaceOf
-	// takes a clean rel alone).
-	return ac.seesPathIn(user, rel, ac.PlaceOf(strings.TrimSuffix(rel, "/")), false, ac.findsOf(user))
+	// A folder with its "/" is in the place it is in without (FilePlaceOf
+	// takes a clean rel alone), and is no guide (main/AGENTS.md/).
+	name, folder := strings.CutSuffix(rel, "/")
+	p := ac.FilePlaceOf(name)
+	if folder && p.WikiGuide() {
+		p = place.Everyone()
+	}
+	return ac.seesPathIn(user, rel, p, false, ac.findsOf(user))
 }
 
 // CanSeeInHistory: user may see the file rel as the history names it, for
@@ -130,11 +135,6 @@ func (ac *Access) seesPathIn(user Asker, rel string, p place.Place, past bool, f
 	} else if ok {
 		return ac.seesTaskFilesAt(user, id, p)
 	}
-	// A file named as the wiki's guide but for its .md (main/CLAUDE, a folder
-	// main/AGENTS.md/) is none: a file of the main space's.
-	if p.WikiGuide() && !strings.HasSuffix(rel, ".md") {
-		p = place.Everyone()
-	}
 	// Anything else, the main space's too, who is in its place (and the
 	// wiki's guide who is in the main space or writes it: FindsPast); and what is
 	// kept of tasks only who has an account (hasAccount): a visitor sees
@@ -176,7 +176,7 @@ func (ac *Access) seesTaskFilesAt(user Asker, id string, p place.Place) bool {
 // but for a file of theirs that waits for a new task (OwnUnsaved): the task
 // may be there.
 func (ac *Access) TaskFileTold(user Asker, rel string) error {
-	p := ac.PlaceOf(rel)
+	p := ac.FilePlaceOf(rel)
 	id, is := ac.taskFileIn(rel)
 	owner, holds := p.TasksOwner()
 	if !is || !holds || !ac.SeesTasksAt(user, p) {

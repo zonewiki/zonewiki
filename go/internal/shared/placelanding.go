@@ -432,7 +432,7 @@ func (sh *Shared) PlaceOfFile(rel string) (p place.Place, isTasks bool) {
 	if owner, ok := sh.TaskFiles.ListsOwner(rel); ok {
 		return sh.OwnerPlace(owner), true
 	}
-	return sh.PlaceOf(strings.TrimSuffix(rel, ".md")), false
+	return sh.FilePlaceOf(rel), false
 }
 
 // PlaceFiles: files of one place (RepointedApart).

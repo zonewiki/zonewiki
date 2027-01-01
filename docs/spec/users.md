@@ -662,6 +662,7 @@ Anyone else reads a guide as a viewer reads a page, and the refusal says why.
 An admin who doesn't own a made space doesn't write its guide.
 
 **The wiki's guide is a place of its own, with a fixed list: every user reads it, admins write it** (`Place.WikiGuide`; `PlaceOf` gives it for `wiki-guide` and the top's `AGENTS.md` and `CLAUDE.md`).
+`PlaceOf` takes a page's name and `FilePlaceOf` a file's, so a page whose own name ends in `.md` (`main/AGENTS.md`, kept in `main/AGENTS.md.md`) is a page of the main space's, never the guide.
 It is read whatever the main space's list says, narrowed or off, its file missing too, and by a connection given only some spaces or none.
 It is kept at the wiki's top, and its history is the main space's: it is in no search result or list of someone outside the main space (`Finds`, `CanFind`), and in the history of an admin there alone (below).
 A visitor and Zonewiki itself read it where they read the main space; a disabled user doesn't.

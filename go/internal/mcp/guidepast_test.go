@@ -53,6 +53,16 @@ func TestTheGuidesPastForAnAdminsAssistantOutsideMain(t *testing.T) {
 		return got, failed
 	}
 	slug := "main/wiki-guide"
+	// The page main/AGENTS.md, in the file main/AGENTS.md.md, is no guide.
+	wikitest.WritePageNow(t, wk, "main/AGENTS.md", "# Quince\n")
+	for _, who := range []access.Asker{bob, bob.WithSpaces([]string{"dev"}), access.AsUser("carol")} {
+		if got, failed := ask(who, "read_page", map[string]any{"slug": "main/AGENTS.md.md"}); !failed {
+			t.Errorf("%v reads the page main/AGENTS.md: %s", who, got)
+		}
+		if got, failed := ask(who, "append_to_page", map[string]any{"slug": "main/AGENTS.md.md", "content": "more"}); !failed {
+			t.Errorf("%v appends to the page main/AGENTS.md: %s", who, got)
+		}
+	}
 	for _, c := range []struct {
 		args map[string]any
 		says []string

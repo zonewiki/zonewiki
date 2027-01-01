@@ -262,7 +262,7 @@ func (tl *Tools) pageUploadFile(page, target string, user asker.Asker) (owner wi
 	if !strings.HasSuffix(rel, ".md") {
 		rel += ".md" // its file, as the render resolves the page's links from
 	}
-	p := tl.wk.Access.PlaceOf(rel)
+	p := tl.wk.Access.FilePlaceOf(rel)
 	if name, ok = pagefiles.ResolveUploadIn(p, rel, strings.TrimSpace(target)); !ok {
 		return wiki.Place{}, "", false
 	}
