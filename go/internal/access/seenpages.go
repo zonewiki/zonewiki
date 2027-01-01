@@ -98,8 +98,14 @@ func (ac *Access) SeenFolders(user Asker) ([]string, error) {
 // settings name (seenByName), so a damaged row of a place they don't see
 // is never come to.
 func (ac *Access) seenStores(user Asker) ([]string, error) {
+	return ac.storesOf(user, func(p place.Place) bool { return ac.Sees(p, user) })
+}
+
+// storesOf: seenStores, of the places takes says: those user sees, and for
+// PastFolders the main space for who reads its guide's past alone.
+func (ac *Access) storesOf(user Asker, takes func(place.Place) bool) ([]string, error) {
 	if ac.KeptWhole() {
-		return ac.seenByName(user)
+		return ac.seenByName(user, takes)
 	}
 	parts, err := ac.EveryPart()
 	if err != nil {
@@ -107,7 +113,7 @@ func (ac *Access) seenStores(user Asker) ([]string, error) {
 	}
 	var out []string
 	for _, folder := range parts {
-		if ac.Sees(ac.PlaceIn(folder), user) {
+		if takes(ac.PlaceIn(folder)) {
 			out = append(out, folder)
 		}
 	}
@@ -215,17 +221,17 @@ func (ac *Access) PlacesTold(user Asker) error {
 // errPlaceLeftOut: PlacesTold's, which names no space.
 var errPlaceLeftOut = errors.New("a space's file couldn't be read, so which spaces are the user's can't be told")
 
-// seenByName: the folders of the places user sees as the settings name
-// them, whether a page is there or not: the main space, the made spaces
-// and their own. The error where the places can't be told (placesUnread):
+// seenByName: storesOf's folders as the settings name them, of the main
+// space, the made spaces user sees and their own, whether a page is there
+// or not. The error where the places can't be told (placesUnread):
 // never only those the rest of the settings tell of.
-func (ac *Access) seenByName(user Asker) ([]string, error) {
+func (ac *Access) seenByName(user Asker, takes func(place.Place) bool) ([]string, error) {
 	if err := ac.placesUnread(user); err != nil {
 		return nil, err
 	}
 	var out []string
 	for _, p := range slices.Concat([]place.Place{place.Everyone()}, ac.SpacePlaces(user), ac.PrivatePlaces(user)) {
-		if folder, ok := p.Folder(); ok && ac.Sees(ac.PlaceIn(folder), user) { // as its pages are judged: no place of one who is no user
+		if folder, ok := p.Folder(); ok && takes(ac.PlaceIn(folder)) { // as its pages are judged: no place of one who is no user
 			out = append(out, folder)
 		}
 	}

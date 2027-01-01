@@ -8,6 +8,7 @@ import (
 	"context"
 	"path"
 	"slices"
+	"strings"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
@@ -21,25 +22,17 @@ import (
 // main space's for who reads the past of the wiki's guide in it alone
 // (guideAlone): where its history can't be read, they are refused as its
 // members are. Each file is still judged by itself (CanSeeInHistory): a
-// folder here says nothing of who reads the rest of it (ReadsStore). The
+// folder here says nothing of who reads the rest of it (ReadsStore). On git
+// no main where its store isn't made; a store that keeps the wiki whole has
+// it always, and its history says nothing of a folder nothing was in. The
 // error where the parts, or which are user's, can't be told: never fewer
 // folders.
 func (ac *Access) PastFolders(user Asker) ([]string, error) {
 	if err := ac.placesUnread(user); err != nil {
 		return nil, err
 	}
-	out, err := ac.seenStores(user)
-	if err != nil || !ac.guideAlone(user) {
-		return out, err
-	}
-	parts, err := ac.EveryPart()
-	if err != nil {
-		return nil, err
-	}
-	if main := place.MainFolder(); slices.Contains(parts, main) {
-		out = append(out, main)
-	}
-	return out, nil
+	guide := ac.guideAlone(user)
+	return ac.storesOf(user, func(p place.Place) bool { return ac.Sees(p, user) || guide && p == place.Everyone() })
 }
 
 // guideAlone: of the main space user reads the past of the wiki's guide
@@ -53,15 +46,18 @@ func (ac *Access) guideAlone(user Asker) bool {
 // (UncommittedSeen): a part they don't see is never asked. No folder is
 // listed for it, unlike SeenScope. To who reads of the main space its guide
 // alone (guideAlone) what lies at its top, no folder in it: one that can't
-// be opened there isn't told to them. The zero Scope for who sees none.
-func (ac *Access) SeenPartsScope(user Asker) (storage.Scope, error) {
+// be opened there isn't told to them. rel: of these the part it lies in
+// alone, for what is about that file ("": all of them). The zero Scope for
+// who sees none.
+func (ac *Access) SeenPartsScope(user Asker, rel string) (storage.Scope, error) {
 	folders, err := ac.seenStores(user)
 	if err != nil {
 		return storage.Scope{}, err
 	}
-	in := storage.Under(folders...)
-	if ac.guideAlone(user) {
-		in = in.And(storage.In(place.MainFolder()))
+	other := func(folder string) bool { return rel != "" && !strings.HasPrefix(rel, folder+"/") }
+	in := storage.Under(slices.DeleteFunc(folders, other)...)
+	if main := place.MainFolder(); ac.guideAlone(user) && !other(main) {
+		in = in.And(storage.In(main))
 	}
 	return in, nil
 }

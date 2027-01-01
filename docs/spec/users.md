@@ -696,7 +696,11 @@ An editor or a viewer outside, and an admin's connection not given the main spac
 | Search, page lists, the sidebar, a clone | nothing |
 
 It is one question, `FindsPast` in `go/internal/access/membership.go` (who finds the guide, or writes it), asked by every door to the past; `Finds` stays as it is.
+The doors that take a file ask it of the guide's file alone: one named as the guide but for its `.md` (`main/CLAUDE`, by hand) is the main space's like any other (`seesPathIn`).
 The main space's history is asked for them (`PastFolders`), each file judged by itself: where it can't be read, Changes, Deleted Pages and Uncommitted Changes are refused to them as to its members, never shorter without a word.
+Commit all is refused then too, to them as to its members, with nothing committed; Commit of one file asks only the part of the wiki that file lies in (`UncommittedSeen`), for everyone.
+Where nothing of the main space is kept there is no past of its guide, and no list is refused for it.
+Deleted Pages asks the guide's page itself whether it is there where the wiki couldn't be listed as a whole (`DeletedPagesFor`), and is refused where that can't be told: a guide that is there is never called deleted.
 Of what isn't committed they are asked the main space's top alone (`SeenPartsScope`), so a folder in it that can't be opened isn't told to them.
 Tests: `go/internal/web/guidepast_test.go`, `go/internal/mcp/guidepast_test.go`, `go/internal/access/mainspace_test.go`, `go/internal/pages/undoguide_test.go`.
 

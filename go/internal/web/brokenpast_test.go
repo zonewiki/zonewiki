@@ -129,7 +129,8 @@ func TestThePastOfABrokenSpaceIsRefusedInWords(t *testing.T) {
 }
 
 // Commit all, and Commit of one file, with dev broken, commit what alice
-// sees left uncommitted, and bob is refused, nothing committed; so is
+// sees left uncommitted; bob is refused Commit all, nothing committed, and
+// Commit of a file of dev, not of his other space's; refused too is
 // alice's Commit all while her private spaces' files can't be listed, in
 // words that name no space.
 func TestCommitAllPastABrokenSpace(t *testing.T) {
@@ -137,7 +138,7 @@ func TestCommitAllPastABrokenSpace(t *testing.T) {
 	wikitest.OnDiskOnly(t, "a file edited on disk, and git's objects gone")
 	wk, do := brokenPastWeb(t)
 	brokenPastBreak(t, wk)
-	for _, rel := range []string{"zeta/p.md", "zeta/f/x.md"} {
+	for _, rel := range []string{"zeta/p.md", "zeta/f/x.md", "zeta/index.md"} {
 		if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel)), []byte("# P\n\nby hand\n"), 0o666); err != nil {
 			t.Fatal(err)
 		}
@@ -149,11 +150,13 @@ func TestCommitAllPastABrokenSpace(t *testing.T) {
 		t.Helper()
 		return brokenPastJSON(t, wk, user, "/api/commit-file", `{"filepath": "`+rel+`"}`)
 	}
-	if w := one("bob", "zeta/f/x.md"); w.Code != 500 || strings.Contains(w.Body.String(), "dev") {
-		t.Errorf("bob's commit of a file: %d %s", w.Code, w.Body)
+	if w := one("bob", "dev/p.md"); w.Code != 500 || strings.Contains(w.Body.String(), "dev") {
+		t.Errorf("bob's commit of a file of dev: %d %s", w.Code, w.Body)
 	}
-	if w := one("alice", "zeta/f/x.md"); w.Code != 200 {
-		t.Errorf("alice's commit of a file: %d %s", w.Code, w.Body)
+	for user, rel := range map[string]string{"bob": "zeta/f/x.md", "alice": "zeta/index.md"} {
+		if w := one(user, rel); w.Code != 200 {
+			t.Errorf("%s's commit of %s: %d %s", user, rel, w.Code, w.Body)
+		}
 	}
 	unlisted := wk.Access.StatePath(people.SpaceFilesDir, "~alice")
 	if err := os.Symlink("nowhere", unlisted); err != nil {

@@ -386,5 +386,9 @@ func (ac *Access) seesStoreWord(user Asker, w place.StoreWord, stores map[storag
 	if rel == w.Store {
 		rel = place.IndexOf(w.Store)
 	}
-	return ac.Sees(ac.PlaceOf(rel), user) && ac.CanSeeInHistory(user, strings.TrimSuffix(rel, ".md"))
+	p, name := ac.PlaceOf(rel), strings.TrimSuffix(rel, ".md")
+	if p.WikiGuide() {
+		name += ".md" // its file, as the history is asked of files (seesPathIn)
+	}
+	return ac.Sees(p, user) && ac.CanSeeInHistory(user, name)
 }

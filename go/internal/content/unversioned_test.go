@@ -126,7 +126,7 @@ func TestUnversionedAnswersAsGitStatusDid(t *testing.T) {
 	}
 	// The list asks alice's parts of the wiki alone, not bob's.
 	seen := slices.DeleteFunc(slices.Clone(whole), func(rel string) bool { return strings.HasPrefix(rel, "~/bob/") })
-	files, err := cn.UncommittedSeen(access.AsUser("alice"))
+	files, err := cn.UncommittedSeen(access.AsUser("alice"), "")
 	if err != nil || !slices.Equal(uncommittedFilesRels(files), seen) {
 		t.Fatalf("the Uncommitted list: %v %v, git status said %q", files, err, seen)
 	}

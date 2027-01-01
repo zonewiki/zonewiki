@@ -669,7 +669,7 @@ func (cn *Content) AcrossItem(a history.MovedAcross) history.ChangeItem {
 // history couldn't say which they are (never an empty list, "all
 // committed"), and with them what UncommittedSeen skipped.
 func (cn *Content) UncommittedEntries(user access.Asker) ([]history.UncommittedFile, error) {
-	files, skipped := cn.UncommittedSeen(user)
+	files, skipped := cn.UncommittedSeen(user, "")
 	if err := skipped; err != nil && !storage.OnlySkipped(err) {
 		return nil, err
 	}

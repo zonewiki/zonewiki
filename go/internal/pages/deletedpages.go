@@ -505,9 +505,12 @@ type DeletedPageShown struct {
 // whose past they may see (PastFolders). Every door that lists them asks
 // this. The error where a place they see can't be listed (ShownStats), as
 // a page there would read as deleted, and where the history of one of
-// those parts can't say; any other part stops nothing.
+// those parts can't say; any other part stops nothing. Where only the
+// places they see could be listed, the wiki's guide isn't among them for who
+// doesn't find it there and reads its past (FindsPast): whether it is there
+// is asked of the page itself, the error where that can't be told.
 func (pg *Pages) DeletedPagesFor(rq *shared.Req) ([]DeletedPageShown, error) {
-	there, _, err := rq.ShownStats(pg.Shared)
+	there, whole, err := rq.ShownStats(pg.Shared)
 	if err != nil {
 		return nil, err
 	}
@@ -525,6 +528,13 @@ func (pg *Pages) DeletedPagesFor(rq *shared.Req) ([]DeletedPageShown, error) {
 	for _, p := range deleted {
 		if !pg.SeesPast(rq, p.Slug) || !pg.readsDeleted(rq.User, p) {
 			continue
+		}
+		if !whole && !pg.CanFind(rq.User, p.Slug) {
+			if living, err := pg.PageThere(rq, p.Slug); err != nil {
+				return nil, err
+			} else if living {
+				continue
+			}
 		}
 		pages = append(pages, DeletedPageShown{DeletedPage: p, NoRestore: pg.NoRestoreWhy(rq.User, p.Slug)})
 	}

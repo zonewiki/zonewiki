@@ -111,7 +111,7 @@ func (ps *PastSeer) ReadsStore(key storage.StoreKey) bool {
 
 // seesPathIn: CanSeePath's rule, of the place p the path rel is in (as
 // the history holds it: past); finds: FindsPast of user (findsOf, a
-// PastSeer's placeFinds).
+// PastSeer's placeFinds). rel is a file's: a page's with its .md.
 func (ac *Access) seesPathIn(user Asker, rel string, p place.Place, past bool, finds func(place.Place) bool) bool {
 	if !cleanPath(rel) || strings.HasPrefix(rel, ".") && strings.Contains(rel, "/") || strings.Contains(rel, "/.") {
 		return false
@@ -129,6 +129,11 @@ func (ac *Access) seesPathIn(user Asker, rel string, p place.Place, past bool, f
 		return ac.seesTaskFilesPast(user, id, p)
 	} else if ok {
 		return ac.seesTaskFilesAt(user, id, p)
+	}
+	// A file named as the wiki's guide but for its .md (main/CLAUDE, a folder
+	// main/AGENTS.md/) is none: a file of the main space's.
+	if p.WikiGuide() && !strings.HasSuffix(rel, ".md") {
+		p = place.Everyone()
 	}
 	// Anything else, the main space's too, who is in its place (and the
 	// wiki's guide who is in the main space or writes it: FindsPast); and what is

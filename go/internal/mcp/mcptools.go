@@ -674,7 +674,7 @@ func (tl *Tools) pageLog(raw string, user asker.Asker) (slug, path string, entri
 // none; where git can't say which they are, that it can't, or, beside those
 // it could, that there may be more (a folder or file it can't open).
 func (tl *Tools) pendingSaid(user asker.Asker, under string) []string {
-	files, err := tl.wk.Shared.UncommittedSeen(user)
+	files, err := tl.wk.Shared.UncommittedSeen(user, "")
 	if err != nil {
 		oplog.Logf("which files aren't committed: %v", err) // git's words may name any file
 	}

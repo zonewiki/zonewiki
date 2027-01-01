@@ -171,9 +171,11 @@ func (sh *Shared) GitIgnored(rels ...string) ([]string, error) {
 // error where the history of one of those parts couldn't say which they
 // are, never an empty list in its place; where only a folder in one couldn't
 // be opened, or a file looked at, a storage.Skipped (OnlySkipped) with the
-// others: a list says so beside them.
-func (sh *Shared) UncommittedSeen(user access.Asker) ([]history.UncommittedFile, error) {
-	in, err := sh.SeenPartsScope(user)
+// others: a list says so beside them. rel: of the part that file lies in
+// alone, so that another of the user's that can't be read doesn't stop what
+// is done to it ("": of all).
+func (sh *Shared) UncommittedSeen(user access.Asker, rel string) ([]history.UncommittedFile, error) {
+	in, err := sh.SeenPartsScope(user, rel)
 	if err != nil {
 		return nil, err
 	}

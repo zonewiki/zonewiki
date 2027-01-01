@@ -1,12 +1,14 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
@@ -25,8 +27,8 @@ var guidePastHidden = regexp.MustCompile(`(?i)plans|quince|as agreed|main/(p|f|g
 // guidePastWeb: brokenPastWeb with bob alone in the main space, dana, an
 // admin, outside it and alice too; its guide written alone, with the page
 // main/plans, by hand with it, and alone again, main/AGENTS deleted,
-// main/CLAUDE renamed from main/quince; the guide and main/plans left
-// uncommitted. shas: each commit by its name.
+// main/CLAUDE renamed from main/quince; the guide, main/plans and two files
+// named as guides but for their .md left uncommitted. shas: each commit by its name.
 func guidePastWeb(t *testing.T) (wk *wiki.Wiki, do func(user, method, target string, form url.Values) *httptest.ResponseRecorder, shas map[string]string) {
 	t.Helper()
 	wk, do = brokenPastWeb(t)
@@ -58,6 +60,11 @@ func guidePastWeb(t *testing.T) (wk *wiki.Wiki, do func(user, method, target str
 	land("last", "Say it last", map[string]*string{"main/wiki-guide.md": &three})
 	wikitest.WritePageNow(t, wk, "main/wiki-guide", three+"\nfourth\n")
 	wikitest.WritePageNow(t, wk, "main/plans", "# Quince draft\n")
+	for _, name := range []string{"CLAUDE", "wiki-guide"} {
+		if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "main", name), []byte("quince\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return wk, do, shas
 }
 
@@ -95,7 +102,11 @@ func TestAnAdminOutsideMainReadsTheGuidesPastAlone(t *testing.T) {
 		if found := guidePastHidden.FindString(w.Body.String()); found != "" {
 			t.Errorf("%s's %s names %q", c.who, c.target, found)
 		}
-		got := do("alice", "GET", c.target, nil).Body.String()
+		w = do("alice", "GET", c.target, nil)
+		got := w.Body.String()
+		if door := strings.Split(c.target, "/")[1]; slices.Contains([]string{"history", "revision", "diff", "diff-uncommitted"}, door) && w.Code != http.StatusNotFound {
+			t.Errorf("alice's %s: %d, want 404", c.target, w.Code)
+		}
 		if strings.Contains(got, "wiki-guide/") || strings.Contains(got, "Say it") || strings.Contains(got, "main/AGENTS") || strings.Contains(got, "main/wiki-guide.md") || guidePastHidden.MatchString(got) {
 			t.Errorf("alice, outside the main space and no admin, is shown the past at %s", c.target)
 		}
@@ -104,6 +115,15 @@ func TestAnAdminOutsideMainReadsTheGuidesPastAlone(t *testing.T) {
 		"/revision/main/CLAUDE/" + shas["other"]} {
 		if w := do("dana", "GET", target, nil); w.Code != http.StatusNotFound {
 			t.Errorf("dana's %s: %d", target, w.Code)
+		}
+	}
+	// A file named as the guide but for its .md is the main space's: bob's to see.
+	for who, sees := range map[string]bool{"bob": true, "dana": false} {
+		if body := do(who, "GET", "/api/uncommitted", nil).Body.String(); strings.Contains(body, `"main/CLAUDE"`) != sees || strings.Contains(body, `"filepath":"main/wiki-guide"`) != sees {
+			t.Errorf("%s's uncommitted files, want main/CLAUDE and main/wiki-guide there %v: %s", who, sees, body)
+		}
+		if body := do(who, "GET", "/uncommitted", nil).Body.String(); strings.Contains(body, "main/CLAUDE") != sees {
+			t.Errorf("%s's /uncommitted names main/CLAUDE: %v, want %v", who, !sees, sees)
 		}
 	}
 	// The guide's versions from when it had another name in the main space.
@@ -149,6 +169,9 @@ func TestAnAdminOutsideMainTakesTheGuideBackAlone(t *testing.T) {
 		t.Errorf("undoing the mixed change: %q; one not there: %q", got, want)
 	}
 	before := storetest.HeadSHA(t, wk.Store, "main")
+	if w := brokenPastJSON(t, wk, "dana", "/api/commit-file", `{"filepath":"main/CLAUDE"}`); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "File is not uncommitted") {
+		t.Errorf("Commit of main/CLAUDE, a file: %d %s", w.Code, w.Body)
+	}
 	w := do("dana", "POST", "/api/commit-all", nil)
 	if r := storetest.GitIn(t, wk.Store, "main", "diff", "--name-only", before, "HEAD"); strings.TrimSpace(r.Stdout) != "wiki-guide.md" || guidePastHidden.MatchString(w.Body.String()) {
 		t.Errorf("Commit all, %d %s, committed %q", w.Code, w.Body, r.Stdout)
@@ -190,6 +213,37 @@ func TestAMainSpaceUnreadRefusesTheGuidesReaders(t *testing.T) {
 			t.Errorf("%s's /uncommitted beside a folder that is shut, %d: told of it %v, want %v", who, w.Code, !told, told)
 		}
 	}
+	// While dev, a space dana isn't in, can't be listed, a guide that was
+	// deleted once and is there again is still no deleted page.
+	dev := filepath.Join(wk.Store.Cfg.Data, "dev")
+	t.Cleanup(func() { _ = os.Chmod(dev, 0o755) })
+	if err := os.Chmod(dev, 0); err != nil {
+		t.Fatal(err)
+	}
+	text, file := "# Again\n", filepath.Join(main, "wiki-guide.md")
+	wikitest.LandTexts(t, wk, "bob", "Delete", map[string]*string{"main/wiki-guide.md": nil})
+	deleted := func() (int, bool, bool) {
+		w := do("dana", "GET", "/page/_deleted", nil)
+		return w.Code, strings.Contains(w.Body.String(), "main/wiki-guide"), strings.Contains(w.Body.String(), "main/AGENTS")
+	}
+	if code, guide, top := deleted(); code != http.StatusOK || !guide || !top {
+		t.Errorf("dana's Deleted Pages, the guide deleted: %d, it %v, main/AGENTS %v", code, guide, top)
+	}
+	wikitest.LandTexts(t, wk, "bob", "Write it again", map[string]*string{"main/wiki-guide.md": &text})
+	if code, guide, top := deleted(); code != http.StatusOK || guide || !top {
+		t.Errorf("dana's Deleted Pages, the guide there again: %d, it %v, main/AGENTS %v", code, guide, top)
+	}
+	// Nor is the list shown where whether it is there can't be told.
+	if err := errors.Join(os.Rename(file, file+"-away"), os.Mkdir(file, 0o755)); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, _ := deleted(); code != http.StatusInternalServerError {
+		t.Errorf("dana's Deleted Pages, the guide not to be looked at: %d, want 500", code)
+	}
+	if err := errors.Join(os.Remove(file), os.Rename(file+"-away", file), os.Chmod(dev, 0o755)); err != nil {
+		t.Fatal(err)
+	}
+	wikitest.WritePageNow(t, wk, "~/dana/home/mine", "# Mine\n")
 	objects := filepath.Join(main, ".git", "objects")
 	if err := os.Rename(objects, objects+"-away"); err != nil {
 		t.Fatal(err)
@@ -202,6 +256,34 @@ func TestAMainSpaceUnreadRefusesTheGuidesReaders(t *testing.T) {
 			if w := do(who, "GET", target, nil); w.Code != code || guidePastHidden.MatchString(w.Body.String()) && who != "bob" {
 				t.Errorf("%s's %s: %d, want %d", who, target, w.Code, code)
 			}
+		}
+	}
+	// Commit all is refused too, and commits nothing; a file of her own is hers to commit.
+	if w := do("dana", "POST", "/api/commit-all", nil); w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), `"committed":0`) {
+		t.Errorf("dana's Commit all: %d %s", w.Code, w.Body)
+	}
+	if w := brokenPastJSON(t, wk, "dana", "/api/commit-file", `{"filepath":"~/dana/home/mine.md"}`); w.Code != http.StatusOK {
+		t.Errorf("dana's commit of her own page: %d %s", w.Code, w.Body)
+	}
+}
+
+// A wiki in which nothing of the main space's is kept (on git no store made)
+// has none of its guide's past to tell, and no list is refused for it.
+func TestTheGuidesPastWithoutAMainStoreOnSQLiteToo(t *testing.T) {
+	t.Parallel()
+	wk := wikitest.New(t, map[string]string{"dev/index": "# D\n"})
+	file := filepath.Join(store.StateDirIn(wk.Store.Cfg.Data), people.SpaceFilesDir, place.MainSpaceFile)
+	if err := os.WriteFile(file, []byte("members = bob:owns\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wikitest.WithGroups(t, wk, nil, "bob:dev", "dana")
+	wk.Store.Settings().Users["dana"].Role = people.RoleAdmin
+	storetest.GitOn(t, wk.Store, "dev")
+	storetest.Unmade(t, wk.Store, "main")
+	h, cookie := web(wk).NewHandler(), gateSession(t, wk, "dana")
+	for _, target := range []string{"/changes", "/page/_deleted", "/uncommitted"} {
+		if w := gatesDo(t, h, "GET", "localhost:5000", target, http.Header{"Cookie": {cookie.String()}}, nil); w.Code != http.StatusOK || strings.Contains(w.Body.String(), "main/") {
+			t.Errorf("dana's %s without a main store: %d %.300s", target, w.Code, w.Body)
 		}
 	}
 }

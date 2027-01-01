@@ -659,7 +659,8 @@ func (sv *Server) apiCommitAll(ph shared.PagesHeld, w http.ResponseWriter, r *ht
 }
 
 // apiCommitFile commits one file of the uncommitted list (the message is
-// the server's; the client sends only the path).
+// the server's; the client sends only the path). Only the part of the wiki
+// the file lies in is asked: another that can't be read stops nothing.
 func (sv *Server) apiCommitFile(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if !sv.wk.Store.Cfg.Caps.History {
 		writeJSON(w, http.StatusBadRequest, M{"error": "Git not enabled"})
@@ -671,7 +672,7 @@ func (sv *Server) apiCommitFile(ph shared.PagesHeld, w http.ResponseWriter, r *h
 		writeJSON(w, http.StatusBadRequest, M{"error": "No filepath provided"})
 		return
 	}
-	entries, err := sv.wk.Shared.UncommittedSeen(userOf(r))
+	entries, err := sv.wk.Shared.UncommittedSeen(userOf(r), fp)
 	if err != nil && !storage.OnlySkipped(err) {
 		writeJSON(w, http.StatusInternalServerError, M{"error": uncommittedUnknown(r, err)})
 		return

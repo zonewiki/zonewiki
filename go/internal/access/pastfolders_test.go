@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
@@ -67,10 +69,12 @@ func TestPastFoldersAreThoseSeenInHistoryOnSQLiteToo(t *testing.T) {
 }
 
 // Which private spaces are alice's can't be told: her past and her places
-// are refused, but not a connection of hers without Private, nor bob.
+// are refused, but not a connection of hers without Private, nor bob, nor
+// dana, an admin outside the main space, who reads its guide's past.
 func TestPrivateSpacesUnreadStopTheirUserAloneOnSQLiteToo(t *testing.T) {
 	ac := testAccess(t, map[string]string{"main/a": "# A\n", "~/alice/plans/a": "# A\n"})
-	withGroups(t, ac, nil, "alice", "bob")
+	withGroups(t, ac, nil, "alice", "bob", "dana")
+	pastFoldersAdminOutside(t, ac)
 	writeSpace(t, ac, "~alice/plans", "title = Plans\n")
 	storetest.GitOn(t, ac.Store)
 	dir := ac.StatePath("spaces", "~alice")
@@ -84,20 +88,56 @@ func TestPrivateSpacesUnreadStopTheirUserAloneOnSQLiteToo(t *testing.T) {
 	for who, c := range map[string]struct {
 		user    Asker
 		refused bool
-	}{"alice": {AsUser("alice"), true}, "alice for main": {narrow, false}, "bob": {AsUser("bob"), false}} {
+	}{"alice": {AsUser("alice"), true}, "alice for main": {narrow, false}, "bob": {AsUser("bob"), false}, "dana": {AsUser("dana"), false}} {
 		past, err := ac.PastFolders(c.user)
 		if (err != nil) != c.refused || err == nil && !slices.Contains(past, "main") {
 			t.Errorf("%s's past: %q, %v; want refused %v", who, past, err, c.refused)
 		}
 		// Nobody's scope covers what another user keeps, in either build.
-		if in, err := ac.SeenPartsScope(c.user); !c.refused && (err != nil || !in.Covers("main/a") || in.Covers("~/alice/plans/a")) {
+		if in, err := ac.SeenPartsScope(c.user, ""); !c.refused && (err != nil || !in.Covers("main/a") || in.Covers("~/alice/plans/a")) {
 			t.Errorf("%s's parts: %v, %v; want main's, not alice's plans", who, in, err)
 		}
 		if !storetest.KeptWhole() {
 			continue // on git the places seen are the stores'
 		}
-		if in, err := ac.SeenPartsScope(c.user); (err != nil) != c.refused || err == nil && !in.Covers("main/a") {
+		if in, err := ac.SeenPartsScope(c.user, ""); (err != nil) != c.refused || err == nil && !in.Covers("main/a") {
 			t.Errorf("%s's places: %v, %v; want refused %v", who, in, err, c.refused)
 		}
+	}
+}
+
+// pastFoldersAdminOutside: dana, a user of ac's, an admin outside the main
+// space, which is alice's and bob's.
+func pastFoldersAdminOutside(t *testing.T, ac *Access) {
+	t.Helper()
+	ac.Settings().Users["dana"].Role = people.RoleAdmin
+	writeSpace(t, ac, place.MainSpaceFile, "members = alice:owns, bob:writes\n")
+}
+
+// An admin outside the main space is given its folder for its guide's past,
+// none where git keeps no store of it, and the error where the wiki's parts
+// can't be told, never fewer folders.
+func TestPastFoldersOfTheGuidesReaderOnSQLiteToo(t *testing.T) {
+	ac := testAccess(t, nil)
+	withGroups(t, ac, nil, "alice", "bob", "dana")
+	pastFoldersAdminOutside(t, ac)
+	dana := AsUser("dana")
+	if past, err := ac.PastFolders(dana); err != nil || !slices.Contains(past, "main") || slices.Contains(past, "~/alice/home") {
+		t.Errorf("dana's past: %q, %v; want main's and not alice's", past, err)
+	}
+	storetest.Unmade(t, ac.Store, "main")
+	if past, err := ac.PastFolders(dana); err != nil || slices.Contains(past, "main") != storetest.KeptWhole() {
+		t.Errorf("dana's past, no store of main's made: %q, %v", past, err)
+	}
+	if storetest.KeptWhole() {
+		dir := ac.StatePath("spaces")
+		mustDo(t, os.Chmod(dir, 0))
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+		ac.TakeSpacesNow()
+	} else {
+		mustDo(t, ac.TakeFolder(ac.Cfg)) // its stores not scanned yet
+	}
+	if past, err := ac.PastFolders(dana); err == nil {
+		t.Errorf("dana's past, the parts untold: %q, no error", past)
 	}
 }

@@ -428,15 +428,29 @@ func TestTheWikisGuideIsAPlaceOfItsOwn(t *testing.T) {
 				t.Errorf("%s, outside the main space, reads the past of %s: want %v", who, rel, reads)
 			}
 		}
-		for _, rel := range []string{style + ".md", "main/notes/AGENTS.md", "main/AGENTS/x.md", "main/_tasks/tasks.json"} {
-			if ac.CanSeePath(user, rel) || ac.CanSeeInHistory(user, rel) {
+		// Nor a file named as the guide but for its .md.
+		for _, rel := range []string{style + ".md", "main/notes/AGENTS.md", "main/AGENTS/x.md", "main/_tasks/tasks.json",
+			"main/CLAUDE", "main/agents", "main/wiki-guide", "main/wiki-guide.MD", "main/wiki-guide.md.md", "main/AGENTS/", "main/AGENTS.md/", "main/_assets/AGENTS.md"} {
+			if ac.CanSeePath(user, rel) || ac.CanSeeInHistory(user, rel) || ac.PastSeer(user).At(rel) {
 				t.Errorf("%s, outside the main space, reads the past of %s", who, rel)
 			}
 		}
 		past, err := ac.PastFolders(user)
-		in, inErr := ac.SeenPartsScope(user)
+		in, inErr := ac.SeenPartsScope(user, "")
 		if err != nil || inErr != nil || slices.Contains(past, "main") != reads || in.Covers("main/wiki-guide.md") != reads || in.Covers(style+".md") || in.Enters("main/notes") {
 			t.Errorf("%s: the past asked of %q, %v; what isn't committed of %v, %v", who, past, err, in, inErr)
+		}
+		// Of one file the part it lies in is asked, no other.
+		of, ofErr := ac.SeenPartsScope(user, "main/wiki-guide.md")
+		own, ownErr := ac.SeenPartsScope(user, "devs/x.md")
+		if ofErr != nil || ownErr != nil || of.Covers("main/wiki-guide.md") != reads || of.Covers("devs/x.md") || own.Covers("main/wiki-guide.md") || own.Covers("devs/x.md") != in.Covers("devs/x.md") {
+			t.Errorf("%s: of the guide %v, %v; of a file of devs %v, %v", who, of, ofErr, own, ownErr)
+		}
+		// A message's word of the guide, with its .md or without, is who reads its past's to see.
+		for _, word := range []string{"main/wiki-guide", "main/wiki-guide.md"} {
+			if got := ac.HideCommitNames(user, "Update "+word, nil); strings.Contains(got, word) != reads {
+				t.Errorf("%s reads %q of a message naming %s", who, got, word)
+			}
 		}
 		if ac.PastSeer(user).ReadsStore("main") {
 			t.Errorf("%s reads the main space's store whole", who)

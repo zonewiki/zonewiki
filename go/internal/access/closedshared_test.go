@@ -30,7 +30,7 @@ func closedSharedAccess(t *testing.T, ended string) *Access {
 func closedSharedOpen(ac *Access, user Asker) (open []string) {
 	const page, file = "garden/beds", "garden/_assets/a.png"
 	garden := SpacePlace("garden")
-	seen, _ := ac.seenByName(user)
+	seen, _ := ac.seenByName(user, func(p place.Place) bool { return ac.Sees(p, user) })
 	for what, yes := range map[string]bool{
 		"in it":     ac.Sees(garden, user) || ac.Finds(garden, user) || ac.OwnedBy(garden, user),
 		"page":      ac.CanSee(user, page) || ac.CanFind(user, page) || ac.CanSeePath(user, page+".md"),
