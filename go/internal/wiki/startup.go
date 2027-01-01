@@ -167,7 +167,8 @@ func (wk *Wiki) StartFromSettings(s *Settings) store.StartKind {
 // they are on again, or for a user named the same. With them on, those whose
 // maker lost the right while Zonewiki was down end (SweepSharesAtStart), by the
 // settings in effect, which have the spaces' lists; a sweep that fails is
-// logged and the start goes on, as each request asks the maker's right.
+// logged and the start goes on, as each request asks the maker's right. Then
+// the log says how many are open.
 func (wk *Wiki) startShares(kind store.StartKind) error {
 	if !wk.Store.Cfg.ShareLinks || kind == store.NameNow {
 		if _, err := wk.Access.EndAllShares(); err != nil {
@@ -181,6 +182,11 @@ func (wk *Wiki) startShares(kind store.StartKind) error {
 		oplog.Logf("ending the share links whose makers lost the right to them: %v", err)
 	} else if n > 0 {
 		oplog.Logf("share links ended, as their makers lost the right to them or a stop cut off their move: %d", n)
+	}
+	if open, err := wk.Access.OpenShares(wk.Store.Settings()); err != nil {
+		oplog.Logf("share links are on; how many are open can't be told: %v", err)
+	} else {
+		oplog.Logf("share links are on, open now: %d", len(open))
 	}
 	return nil
 }

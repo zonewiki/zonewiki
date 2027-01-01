@@ -52,38 +52,41 @@ func TestShareLinksAtAStart(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	expired := func(t *testing.T, path string) {
+		var links []access.ShareLink
+		err := json.Unmarshal([]byte(plaintest.FileText(t, path)), &links)
+		for i := range links {
+			links[i].Until = time.Now().Add(-time.Minute)
+		}
+		b, marshalErr := json.Marshal(links)
+		if err := errors.Join(err, marshalErr, os.WriteFile(path, b, 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for name, c := range map[string]struct {
 		env  string
 		set  func(t *testing.T, path string)
 		left string // in the file after the start; "": no file
 		says string // in the start's output
+		open string // the line on how many are open ("": none), after "share links are on"
 		stop bool
 	}{
-		"off":     {env: "off", says: "every share link ended: 3"},
-		"not set": {says: "every share link ended: 3"},
-		"off, all past their end": {env: "off", set: func(t *testing.T, path string) {
-			var links []access.ShareLink
-			err := json.Unmarshal([]byte(plaintest.FileText(t, path)), &links)
-			for i := range links {
-				links[i].Until = time.Now().Add(-time.Minute)
-			}
-			b, marshalErr := json.Marshal(links)
-			if err := errors.Join(err, marshalErr, os.WriteFile(path, b, 0o600)); err != nil {
-				t.Fatal(err)
-			}
-		}, says: "the share links' file is removed: no link in it was open any more"},
-		"off, damaged": {env: "off", set: damaged, says: "every share link ended; how many isn't known"},
+		"off":                     {env: "off", says: "every share link ended: 3"},
+		"not set":                 {says: "every share link ended: 3"},
+		"off, all past their end": {env: "off", set: expired, says: "the share links' file is removed: no link in it was open any more"},
+		"off, damaged":            {env: "off", set: damaged, says: "every share link ended; how many isn't known"},
 		"off, not to be removed": {env: "off", set: func(t *testing.T, path string) {
 			gone(t, path)
 			if err := os.MkdirAll(filepath.Join(path, "in it"), 0o700); err != nil {
 				t.Fatal(err)
 			}
 		}, says: ".zone/share-links can't be removed", stop: true},
-		"on":           {env: "on", left: "of-bob", says: "lost the right to them or a stop cut off their move: 2"},
-		"on, damaged":  {env: "on", set: damaged, left: "[{", says: "ending the share links whose makers lost the right to them: "},
-		"off, no file": {env: "off", set: gone},
-		"on, no file":  {env: "on", set: gone},
-		"another word": {env: "onn", left: "of-alice", says: "ZONE_SHARE_LINKS is", stop: true},
+		"on":                 {env: "on", left: "of-bob", says: "lost the right to them or a stop cut off their move: 2", open: "open now: 1\n"},
+		"on, damaged":        {env: "on", set: damaged, left: "[{", says: "ending the share links whose makers lost the right to them: ", open: "how many are open can't be told: "},
+		"on, past their end": {env: "on", set: expired, left: "[]", open: "open now: 0\n"},
+		"off, no file":       {env: "off", set: gone},
+		"on, no file":        {env: "on", set: gone, open: "open now: 0\n"},
+		"another word":       {env: "onn", left: "of-alice", says: "ZONE_SHARE_LINKS is", stop: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -98,7 +101,10 @@ func TestShareLinksAtAStart(t *testing.T) {
 			if (err != nil) != c.stop || !strings.Contains(out, c.says) {
 				t.Errorf("the start: %v, want it stopped: %v, saying %q\n%s", err, c.stop, c.says, out)
 			}
-			if c.says == "" && (strings.Contains(out, "share link") || namingThere(sharesPath(wk)+".lock")) {
+			if on := strings.Count(out, "share links are on"); on != min(len(c.open), 1) || !strings.Contains(out, c.open) || strings.Contains(out, "move: 0") {
+				t.Errorf("the start says %d times how many are open, want %q:\n%s", on, c.open, out)
+			}
+			if c.says == "" && c.open == "" && strings.Contains(out, "share link") || c.says == "" && c.left == "" && namingThere(sharesPath(wk)+".lock") {
 				t.Errorf("a start without share links says or writes something of them:\n%s", out)
 			}
 			if c.stop && c.left == "" {
