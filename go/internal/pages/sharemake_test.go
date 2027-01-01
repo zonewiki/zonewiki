@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
@@ -311,7 +312,7 @@ func TestWhoIsOfferedAShareLink(t *testing.T) {
 			said = append(said, "makes")
 		}
 		for _, l := range o.Links {
-			said = append(said, "["+l.Folder+" "+l.By+map[bool]string{true: " revokes]", false: "]"}[l.Revocable])
+			said = append(said, "["+l.Folder+" "+l.By+map[bool]string{true: " revokes", false: ""}[l.Revocable]+strings.TrimRight(" "+l.Asleep, " ")+"]")
 		}
 		return strings.Join(said, " ")
 	}
@@ -335,6 +336,21 @@ func TestWhoIsOfferedAShareLink(t *testing.T) {
 		"alice main/f/x": "main makes [main/f/ alice revokes] [ alice revokes]", "alice main/f/": "main makes [main/f/ alice revokes]",
 		"alice main/f/deep/": "main makes [main/f/ alice revokes]", "vera main/f/x": "main [main/f/ alice] [ alice]",
 		"bob main/p": "main makes [ alice]", store.Visitor + " main/f/x": "-"})
+	// Tagged since, the page opens for no link: who made one to it still finds
+	// it there, to end it, and nobody finds more than before.
+	if _, err := shareMakeAs(t, cn, "bob", "main", "main/p", 7); err != nil {
+		t.Fatal(err)
+	}
+	for _, slug := range []string{"main/p", "main/f/x"} {
+		accesstest.WriteOnDisk(t, cn.Access, slug+".md", "---\ntags: noshare\n---\n# X\n")
+	}
+	cn.Current.Store(noshareSwapTo(cn, nil, "noshare"))
+	check("the pages tagged", map[string]string{"alice main/p": "main [ alice revokes noshare]", "bob main/p": "main [ bob revokes noshare]",
+		"alice main/f/x": "main [ alice revokes noshare]", "bob main/f/x": "-", "vera main/p": "-", "dana main/f/x": "-", store.Visitor + " main/p": "-",
+		"alice main/f/": "main makes [main/f/ alice revokes]"})
+	if said, err := cn.ShareSaidTo(access.AsUser("alice"), "main/p"); said != nil || err != nil {
+		t.Errorf("the line above a tagged page says strangers read it: %+v, %v", said, err)
+	}
 	shareShownDamaged(t, cn)
 	check("the links damaged", map[string]string{"alice main/p": "unread", "vera main/f/": "unread", store.Visitor + " main/p": "-", "bob dev/p": "-"})
 	cn.Cfg.ShareLinks = false
@@ -402,7 +418,7 @@ func TestWhichShareLinksASpaceListsToWhom(t *testing.T) {
 			}
 		}
 	}
-	all := "dev/p, dev/f/, dev/hidden noshare, dev/gone gone, dev/moved moving, dev/lost/ noshare"
+	all := "dev/p, dev/f/, dev/hidden noshare, dev/gone gone, dev/moved moving, dev/lost/ none"
 	check("six links", map[string]string{"alice": all, "fred": all, "dana": ", , , , , ", "bob": "-", "rita": "-", "carol": "-", store.Visitor: "-", "": "-"})
 	if got := listed("dana", "main", "dev", "nospace"); got != "main/p, , , , , , , -" {
 		t.Errorf("an admin is listed of two spaces and none: %q", got)
@@ -410,7 +426,14 @@ func TestWhichShareLinksASpaceListsToWhom(t *testing.T) {
 	if got := listed("alice", "main", "dev"); got != "-, "+all {
 		t.Errorf("an owner of one of two spaces is listed: %q", got)
 	}
+	narrowed := access.AsUser("dana").WithSpaces([]string{"main"})
+	if rows, err := cn.SpaceShares(t.Context(), narrowed, []string{"main", "dev"}); err != nil || len(rows["main"]) != 1 || len(rows["dev"]) > 0 {
+		t.Errorf("an admin whose asking reaches main alone is listed %+v, %v", rows, err)
+	}
 	links, err := cn.Shares()
+	if err == nil && shareMakeSaid(cn.RevokeShareOp(narrowed, "dev", links[0].ID)) != "404" {
+		t.Error("an admin whose asking reaches main alone revokes a link of dev's")
+	}
 	for i := range links {
 		links[i].Made = time.Now().Add(time.Hour)
 	}
@@ -423,4 +446,52 @@ func TestWhichShareLinksASpaceListsToWhom(t *testing.T) {
 	check("damaged", map[string]string{"alice": "unread", "dana": "unread", "bob": "-", "rita": "-", store.Visitor: "-"})
 	cn.Cfg.ShareLinks = false
 	check("off", map[string]string{"alice": "-", "dana": "-"})
+}
+
+// What opens nothing is said of a folder's link as a stranger would find it:
+// no page in it shows, or it can't be read; with one that shows, nothing. So
+// of a page that can't be read, never that it isn't for sharing.
+func TestAFoldersShareLinkIsAsleepWhereNoPageShows(t *testing.T) {
+	plaintest.Alone(t)
+	cn := shareMakeWiki(t)
+	accesstest.Users(t, cn.Access, "alice")
+	accesstest.WriteSpace(t, cn.Access, "dev", "members = alice:owns\n")
+	cn.Current.Store(noshareSwapTo(cn, nil, "noshare"))
+	const tagged = "---\ntags: noshare\n---\n# X\n"
+	at := func(rel string) string { return filepath.Join(cn.Cfg.Data, "dev", rel) }
+	cases := []struct {
+		name string
+		then func() error // what becomes of the folder name/, and its page x
+		want string
+	}{
+		{"gone", func() error { return errors.Join(os.Remove(at("gone/x.md")), os.Remove(at("gone"))) }, "none"},
+		{"empty", func() error { return os.Remove(at("empty/x.md")) }, "none"},
+		{"guide", func() error { return os.Rename(at("guide/x.md"), at("guide/agents.md")) }, "none"},
+		{"tagged", func() error { accesstest.WriteOnDisk(t, cn.Access, "dev/tagged/x.md", tagged); return nil }, "none"},
+		{"sealed", func() error { accesstest.LockFolder(t, cn.Access, "dev/sealed", 0); return nil }, "unread"},
+		{"one", func() error { accesstest.WriteOnDisk(t, cn.Access, "dev/one/a.md", tagged); return nil }, ""},
+		{"page", func() error { return errors.Join(os.Remove(at("page.md")), os.Symlink("page.md", at("page.md"))) }, "unread"},
+	}
+	for _, c := range cases {
+		slug, folder := "dev/"+c.name+"/x", "/"
+		if c.name == "page" {
+			slug, folder = "dev/page", ""
+		}
+		accesstest.WriteOnDisk(t, cn.Access, slug+".md", "# X\n")
+		if _, err := shareMakeAs(t, cn, "alice", "dev", "dev/"+c.name+folder, 7); err != nil {
+			t.Fatal(c.name, err)
+		}
+		if err := c.then(); err != nil {
+			t.Fatal(c.name, err)
+		}
+	}
+	rows, err := cn.SpaceShares(t.Context(), access.AsUser("alice"), []string{"dev"})
+	if err != nil || len(rows["dev"]) != len(cases) {
+		t.Fatalf("%+v, %v", rows, err)
+	}
+	for i, c := range cases {
+		if got := rows["dev"][i].Asleep; got != c.want {
+			t.Errorf("%s: asleep %q, want %q", c.name, got, c.want)
+		}
+	}
 }

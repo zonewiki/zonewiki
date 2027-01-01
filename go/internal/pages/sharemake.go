@@ -50,8 +50,9 @@ type ShareTarget struct {
 type ShareRow struct {
 	ID, Page, Folder, Until, By string
 	Revocable                   bool // the asker may revoke it
-	// Asleep: why it opens nothing just now, in Manage… alone (shareAsleep):
-	// "" where it opens, and for who may not be told what it shows.
+	// Asleep: why it opens nothing just now (shareAsleep), in Manage… and, of a
+	// page that isn't for sharing, in its dialog: "" where it opens, and for who
+	// may not be told what it shows.
 	Asleep string
 }
 
@@ -110,15 +111,16 @@ func (pg *Pages) mayRevokeShare(user access.Asker, space string, l access.ShareL
 
 // managesShares: user ends any share link into the space at, whoever made
 // it, and is listed them all: they own it, in it, or are an admin, who
-// needn't be.
+// needn't be, where what they ask by reaches it (AdminAt).
 func (pg *Pages) managesShares(user access.Asker, at place.Place) bool {
-	return pg.AdminWrites(user) || pg.UnderBoth(user, func(u access.Asker) bool { return pg.Sees(at, u) && pg.OwnedBy(at, u) })
+	return pg.AdminAt(user, at) || pg.UnderBoth(user, func(u access.Asker) bool { return pg.Sees(at, u) && pg.OwnedBy(at, u) })
 }
 
 // ShareOfferTo: Share link… as user is offered it on t: nil where share links
 // are off, where user may not be told of them (a visitor, an admin outside),
-// and where they may neither make one nor see one. An error: which links show
-// it can't be told.
+// and where they may neither make one nor see one. Of a page that isn't for
+// sharing, which no link shows, whoever made links to it is given those, each
+// Asleep, to revoke. An error: which links show it can't be told.
 func (pg *Pages) ShareOfferTo(user access.Asker, t ShareTarget) (offer *ShareOffer, err error) {
 	if !pg.Cfg.ShareLinks {
 		return nil, nil
@@ -129,11 +131,12 @@ func (pg *Pages) ShareOfferTo(user access.Asker, t ShareTarget) (offer *ShareOff
 		if !ok || !pg.shareTold(user, t) {
 			return
 		}
+		shows := t.Folder || pg.shareShows(at, t.Slug)
 		var links []access.ShareLink
-		if links, err = pg.sharesOfTarget(s, t); err != nil {
+		if links, err = pg.sharesOfTarget(s, t, user.Name, shows); err != nil {
 			return
 		}
-		o := &ShareOffer{Target: t, Space: at.LimitName(), May: pg.shareWrites(user, t) && (t.Folder || pg.shareShows(at, t.Slug))}
+		o := &ShareOffer{Target: t, Space: at.LimitName(), May: pg.shareWrites(user, t) && shows}
 		if t.Folder {
 			o.Named = t.Slug + "/"
 		}
@@ -141,6 +144,9 @@ func (pg *Pages) ShareOfferTo(user access.Asker, t ShareTarget) (offer *ShareOff
 			row := ShareRow{ID: l.ID, Until: pg.ShareDay(l.Until), By: l.By, Revocable: pg.mayRevokeShare(user, o.Space, l)}
 			if l.Folder {
 				row.Folder = shared.ShareTargetNamed(l)
+			}
+			if !shows {
+				row.Asleep = "noshare"
 			}
 			o.Links = append(o.Links, row)
 		}
@@ -152,16 +158,23 @@ func (pg *Pages) ShareOfferTo(user access.Asker, t ShareTarget) (offer *ShareOff
 }
 
 // sharesOfTarget: the open links that show t: a page's sharesShowing; a
-// folder's own and those of the folders above it, whatever is in it now.
-func (pg *Pages) sharesOfTarget(s *people.Settings, t ShareTarget) ([]access.ShareLink, error) {
+// folder's own and those of the folders above it, whatever is in it now. Of a
+// page that isn't for sharing (not shows) those to it alone that by made,
+// which would show it otherwise.
+func (pg *Pages) sharesOfTarget(s *people.Settings, t ShareTarget, by string, shows bool) ([]access.ShareLink, error) {
 	if !t.Folder {
-		return pg.sharesShowing(t.Slug)
+		if links, err := pg.sharesShowing(t.Slug); err != nil || shows {
+			return links, err
+		}
 	}
 	links, err := pg.OpenShares(s)
 	if err != nil {
 		return nil, err
 	}
 	return slices.DeleteFunc(links, func(l access.ShareLink) bool {
+		if !t.Folder {
+			return l.Folder || l.Target != t.Slug || l.By != by
+		}
 		return !l.Folder || !shareNames(l.Target, true, t.Slug+"/index")
 	}), nil
 }
@@ -202,7 +215,7 @@ func (pg *Pages) SpaceShares(ctx context.Context, user access.Asker, spaces []st
 			}
 			row := ShareRow{ID: l.ID, Until: pg.ShareDay(l.Until), By: l.By, Revocable: pg.mayRevokeShare(user, name, l)}
 			if pg.shareTold(user, t) {
-				row.Asleep = pg.shareAsleep(ctx, s, l, opens(l))
+				row.Asleep = pg.shareAsleep(ctx, l, opens(l))
 				if l.Folder {
 					row.Folder = shared.ShareTargetNamed(l)
 				} else {
@@ -215,20 +228,25 @@ func (pg *Pages) SpaceShares(ctx context.Context, user access.Asker, spaces []st
 	return rows, err
 }
 
-// shareAsleep: why the link l, whose address opens under the settings s or
-// not (opens), shows nothing just now: "moving", "shut" (its maker's
-// right is lost, which isn't written yet, or the clock is set back), "noshare" (what it shows is tagged
-// or set so), "gone" (its page isn't there), "unread" (that can't be told);
-// else "". Of a folder's pages none is looked at.
-func (pg *Pages) shareAsleep(ctx context.Context, s *people.Settings, l access.ShareLink, opens bool) string {
+// shareAsleep: why the link l, whose address opens or not (opens), shows
+// nothing just now: "moving", "shut" (its maker's right is lost, which isn't
+// written yet, or the clock is set back), "noshare" (its page is tagged or set
+// so), "gone" (its page isn't there), "none" (no page of its folder shows:
+// gone, hidden or a guide), "unread" (that can't be told); else "". A folder is
+// looked at as for a stranger, to the first page that shows.
+func (pg *Pages) shareAsleep(ctx context.Context, l access.ShareLink, opens bool) string {
 	switch {
 	case l.Moving:
 		return "moving"
 	case !opens:
 		return "shut"
 	case l.Folder:
-		if pg.inNoshareFolder(s, l.Target+"/index") {
-			return "noshare"
+		reached, err := pg.shareReachWhole(ctx, l, pg.PlaceIn(l.Target), true)
+		switch {
+		case err != nil:
+			return "unread"
+		case len(reached.all()) == 0:
+			return "none"
 		}
 		return ""
 	}

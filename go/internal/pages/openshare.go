@@ -234,6 +234,12 @@ func (pg *Pages) shareReach(ctx context.Context, token string, l access.ShareLin
 	if l.Folder && rest != "" {
 		return pg.shareReachOne(ctx, token, l, at, l.Target+"/"+rest), nil
 	}
+	return pg.shareReachWhole(ctx, l, at, false)
+}
+
+// shareReachWhole: shareReach without a rest. first: no further than the
+// first page the link shows, for who asks only whether there is one.
+func (pg *Pages) shareReachWhole(ctx context.Context, l access.ShareLink, at place.Place, first bool) (*shareReached, error) {
 	slugs := []string{l.Target}
 	if l.Folder {
 		err := pg.shareUnread(ctx, l)
@@ -251,6 +257,9 @@ func (pg *Pages) shareReach(ctx context.Context, token string, l access.ShareLin
 		}
 		if pg.shareShows(at, slug) {
 			reached.in[slug] = true
+			if first {
+				break
+			}
 		}
 	}
 	return reached, nil

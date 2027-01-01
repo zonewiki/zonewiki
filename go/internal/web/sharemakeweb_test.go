@@ -325,6 +325,25 @@ func TestManageListsASpacesShareLinks(t *testing.T) {
 	if row := part("bob"); says(row) {
 		t.Errorf("who made them, and owns nothing: %s", row)
 	}
+	// The page tagged since: its owner is told why the link opens nothing, its
+	// maker on the page itself, where no other is offered; nobody else.
+	const asleep = "Opens nothing now: what it shows isn&rsquo;t for sharing."
+	wk.Store.Settings().NoshareTags = map[string]bool{"noshare": true}
+	tagged := "---\ntags: noshare\n---\n# P\n"
+	wikitest.LandTexts(t, wk, "bob", "Edit", map[string]*string{"zeta/p.md": &tagged})
+	if row := part("alice"); strings.Count(row, asleep) != 1 {
+		t.Errorf("a link asleep, its space's owner isn't told: %s", row)
+	}
+	if row := part("dana"); strings.Contains(row, "Opens nothing") {
+		t.Errorf("a link asleep, an admin outside: %s", row)
+	}
+	for user, want := range map[string]bool{"bob": true, "alice": false} {
+		body := gatesDo(t, h, "GET", "localhost:5000", "/page/zeta/p", http.Header{"Cookie": {gateSession(t, wk, user).String()}}, nil).Body.String()
+		if got := strings.Contains(body, asleep) && strings.Contains(body, "Your links to this page:") && strings.Contains(body, ids[0]+"/revoke"); got != want ||
+			strings.Contains(body, "Make the link") || strings.Contains(body, "Links that show this page") {
+			t.Errorf("the page tagged, %s finds the link there: %v, want %v", user, got, want)
+		}
+	}
 	sharing := http.Header{"Cookie": {gateSession(t, wk, "alice").String() + "; zone-sharing=1"}}
 	if row := shareManagePart(t, h, sharing, "zeta"); says(row) {
 		t.Errorf("in sharing mode: %s", row)

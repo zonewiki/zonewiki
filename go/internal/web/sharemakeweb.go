@@ -114,7 +114,7 @@ func (sv *Server) shareMakeRoute(ph shared.PagesHeld, w http.ResponseWriter, r *
 		return
 	}
 	v := sv.shareDialog(rq, t)
-	if v == nil { // it can't be shared any more since the link was written
+	if v == nil || !v.Unread && !v.May { // it can't be shared any more since the link was written
 		if err := sv.wk.Pages.RevokeShareOp(rq.User, r.PathValue("space"), made.ID); err != nil {
 			serverError(w, r, fmt.Errorf("a share link just made, which shows nothing now, isn't known to be revoked: %v", err))
 			return

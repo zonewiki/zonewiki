@@ -1,6 +1,7 @@
 {{- /* Share link… (shareDialogView; js/pagemenu.js): of a page or a folder,
     from its menu. What a link will show and for how long, Make the link, and
-    the links that show it with Revoke. Only while share links are on. */ -}}
+    the links that show it with Revoke, or its maker's own where the page
+    isn't for sharing. Only while share links are on. */ -}}
 {{define "share_dialog" -}}
 <dialog id="share-link-dialog" class="modal share-link-modal" data-params="" aria-labelledby="share-link-label"><p class="modal-label" id="share-link-label">Share link</p>
 {{- if .Unread}}
@@ -28,7 +29,7 @@
 {{- end}}
 {{- if .Unread}}<p class="modal-desc">Which other links there are can&rsquo;t be told just now.</p>{{end}}
 {{- with .Links}}
-<div class="share-link-list"><p class="modal-desc">Links that show this {{if $.Target.Folder}}folder{{else}}page{{end}}:</p>
+<div class="share-link-list"><p class="modal-desc">{{if (index . 0).Asleep}}Your links to this page:{{else}}Links that show this {{if $.Target.Folder}}folder{{else}}page{{end}}:{{end}}</p>
 <ul>
 {{- range .}}{{template "share_row" (dict "Space" $.Space "L" .)}}{{end}}
 </ul></div>
@@ -36,8 +37,8 @@
 {{- end}}
 
 {{- /* A share link (L, a pages.ShareRow) into Space, in a list: here and under
-    Manage… of its space (spaces.html), where it says what it opens, and why
-    nothing just now, to who may be told. */}}
+    Manage… of its space (spaces.html), where it says what it opens, to who
+    may be told; why it opens nothing just now. */}}
 {{define "share_row"}}{{$l := .L}}<li><span>{{with $l.Page}}The page <code>{{.}}</code>, until{{else}}{{with $l.Folder}}The folder <code>{{.}}</code>, until{{else}}Until{{end}}{{end}} {{$l.Until}}, by {{$l.By}}
-{{- with $l.Asleep}}. <strong>Opens nothing now{{if eq . "moving"}}: what it shows is being moved{{else if eq . "noshare"}}: what it shows isn&rsquo;t for sharing{{else if eq . "gone"}}: the page isn&rsquo;t there{{else if eq . "unread"}}: the page can&rsquo;t be read{{end}}.</strong>{{end}}</span>
+{{- with $l.Asleep}}. <strong>Opens nothing now{{if eq . "moving"}}: what it shows is being moved{{else if eq . "noshare"}}: what it shows isn&rsquo;t for sharing{{else if eq . "gone"}}: the page isn&rsquo;t there{{else if eq . "none"}}: no page in the folder is there for sharing{{else if eq . "unread"}}: what it shows can&rsquo;t be read{{end}}.</strong>{{end}}</span>
 {{- if $l.Revocable}}<button type="button" class="btn btn-sm" data-revoke="/spaces/{{.Space}}/links/{{$l.ID}}/revoke" aria-label="Revoke the link {{with or $l.Page $l.Folder}}to {{.}} {{end}}until {{$l.Until}}, by {{$l.By}}">Revoke</button>{{end}}</li>{{end}}
