@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"fmt"
 	gohtml "html"
+	"strconv"
 	"strings"
 	"zonewiki/internal/mdtext"
 
@@ -146,14 +147,24 @@ func tocLabel(h ast.Node, src []byte) string {
 	return strings.TrimSpace(b.String())
 }
 
-// uniqueSlug: a heading's id on the page (HeadingID), with -1, -2 … after
-// it when one before has it already.
-func uniqueSlug(slug string, seen map[string]bool) string {
-	u := HeadingID(slug)
-	for i := 1; seen[u]; i++ {
-		u = HeadingID(fmt.Sprintf("%s-%d", slug, i))
+// headingIDs: the ids a page's headings have so far. next: by heading, the
+// number its next namesake tries first, as all before it are taken: counted
+// from 1 each time, a page of many equal headings took a minute.
+type headingIDs struct {
+	taken map[string]bool
+	next  map[string]int
+}
+
+func newHeadingIDs() headingIDs { return headingIDs{map[string]bool{}, map[string]int{}} }
+
+// unique: a heading's id on the page (HeadingID), with -1, -2 … after it
+// when one before has it already.
+func (ids headingIDs) unique(slug string) string {
+	u, i := HeadingID(slug), max(1, ids.next[slug])
+	for ; ids.taken[u]; i++ {
+		u = HeadingID(slug + "-" + strconv.Itoa(i))
 	}
-	seen[u] = true
+	ids.taken[u], ids.next[slug] = true, i
 	return u
 }
 

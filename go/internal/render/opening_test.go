@@ -2,6 +2,7 @@ package render
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"strings"
 	"testing"
 )
@@ -77,7 +78,7 @@ func TestOpeningOfASection(t *testing.T) {
 	for _, c := range []struct{ anchor, heading, text string }{
 		{"", "", "Top."},
 		{"run-make-now", "Run make now", "Made."},
-		{uniqueSlug("modal", map[string]bool{}), "Modal", "In it."},
+		{newHeadingIDs().unique("modal"), "Modal", "In it."},
 		{"below", "Below", "In it."},
 		{"empty", "Empty", ""},
 		{"sources", "Sources", "First."},
@@ -91,7 +92,7 @@ func TestOpeningOfASection(t *testing.T) {
 			t.Errorf("#%s: %q, %q, %v; want %q, %q", c.anchor, heading, text, found, c.heading, c.text)
 		}
 	}
-	if id := uniqueSlug("modal", map[string]bool{}); id == "modal" {
+	if id := newHeadingIDs().unique("modal"); id == "modal" {
 		t.Error("modal is no id Zonewiki keeps for itself any more: take another heading here")
 	}
 }
@@ -106,5 +107,43 @@ func TestOpeningLeavesOutWhatStandsForSomethingElse(t *testing.T) {
 		if got := fmt.Sprintf("%s|%s|%v", heading, text, found); got != want {
 			t.Errorf("#%s: %s; want %s", anchor, got, want)
 		}
+	}
+}
+
+// Many equal headings get the ids they always had, each the first number free
+// after its words, also beside headings that end in numbers themselves (links
+// to sections hang on them), and none counts from 1 again.
+func TestHeadingIDsOfManyNamesakes(t *testing.T) {
+	first := func(slug string, seen map[string]bool) string { // as it is said, one number after the other
+		u := HeadingID(slug)
+		for i := 1; seen[u]; i++ {
+			u = HeadingID(fmt.Sprintf("%s-%d", slug, i))
+		}
+		seen[u] = true
+		return u
+	}
+	names := []string{"x", "x-1", "x-2", "x-1-1", "x-10", "x-01", "", "-1", "modal", "modal-1", "user-content-modal", "user-content-modal-1"}
+	for seed := range uint64(300) {
+		rnd := rand.New(rand.NewPCG(seed, 1))
+		some := names[rnd.IntN(len(names)):]
+		ids, seen, had := newHeadingIDs(), map[string]bool{}, []string{}
+		for range 60 {
+			slug := some[rnd.IntN(len(some))]
+			had = append(had, slug)
+			if got, want := ids.unique(slug), first(slug, seen); got != want {
+				t.Fatalf("headings %q: the last one's id %q, want %q", had, got, want)
+			}
+		}
+	}
+	allocs := func(n int) float64 {
+		return testing.AllocsPerRun(1, func() {
+			ids := newHeadingIDs()
+			for range n {
+				ids.unique("x")
+			}
+		})
+	}
+	if few, many := allocs(200), allocs(4000); many > 40*few { // counted from 1 each time: 400 times as many
+		t.Errorf("%v allocations for 4000 equal headings, %v for 200", many, few)
 	}
 }

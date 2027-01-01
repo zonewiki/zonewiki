@@ -468,7 +468,7 @@ func (w *strangerWalk) endTag(tag htmlTag) {
 }
 
 // saysID: id says no more than the heading does: it is what its words make
-// (mdtext.HeadingID), maybe with a number (uniqueSlug); one made of what
+// (mdtext.HeadingID), maybe with a number (headingIDs); one made of what
 // they no longer say isn't. One with "user-content-" in front is a word of
 // Zonewiki's own list (HeadingID) or the page's writer's.
 func (h *strangerHeading) saysID(id string) bool {

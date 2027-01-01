@@ -278,7 +278,7 @@ type zoneTransformer struct {
 //zone:complex 30
 func (t *zoneTransformer) Transform(doc *ast.Document, reader text.Reader, pc parser.Context) {
 	src := reader.Source()
-	slugs := map[string]bool{}
+	ids := newHeadingIDs()
 	var unsafe []ast.Node
 	var instead []func() // what images give way to (imageInstead), once all is walked
 	defer func() {
@@ -347,7 +347,7 @@ func (t *zoneTransformer) Transform(doc *ast.Document, reader text.Reader, pc pa
 			t.external(n, n.URL(src))
 		case *ast.Heading:
 			if n.Level <= 3 {
-				id := uniqueSlug(mdtext.HeadingID(headingTitle(n, src)), slugs)
+				id := ids.unique(mdtext.HeadingID(headingTitle(n, src)))
 				n.SetAttributeString("id", id)
 				if t.env.TOC != nil && n.Level >= 2 {
 					*t.env.TOC = append(*t.env.TOC, TOCEntry{n.Level, id, tocLabel(n, src)})
