@@ -8,8 +8,11 @@ package pages
 
 import (
 	"maps"
+	"path"
 	"slices"
+	"strings"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/shared"
@@ -104,7 +107,7 @@ func (pg *Pages) takeScans(scans map[storage.StoreKey]storeScan, failed []string
 	for key, parts := range read {
 		pg.dropPages([]string{string(key)}, parts)
 		for rel, c := range scans[key].pages {
-			lc.Pages[rel] = c
+			pg.takeLast(rel, c)
 			if was, ok := scans[key].first[rel]; ok {
 				lc.first[rel] = was
 			}
@@ -129,11 +132,45 @@ func (pg *Pages) takeSince(key storage.StoreKey, s storeScan) {
 	lc.at[key] = s.at
 	for rel, c := range s.since {
 		if c.gone {
-			delete(lc.Pages, rel)
+			pg.dropLast(rel)
 		} else {
-			lc.Pages[rel] = c.LastCommit
+			pg.takeLast(rel, c.LastCommit)
 		}
 	}
+}
+
+// takeLast takes c as the last commit of the page whose file is rel, under
+// LastCommits' lock.
+func (pg *Pages) takeLast(rel string, c history.LastCommit) {
+	pg.LastCommits.Pages[rel] = c
+	if access.GuideAtTop(path.Base(rel)) {
+		pg.LastCommits.guides[rel] = true
+	}
+}
+
+// dropLast drops the last commit of the page whose file is rel, under
+// LastCommits' lock.
+func (pg *Pages) dropLast(rel string) {
+	delete(pg.LastCommits.Pages, rel)
+	delete(pg.LastCommits.guides, rel)
+}
+
+// GuideCommits: the pages with a guide's name that take says yes to, by
+// slug, each with its last commit, as the last commits are known
+// (LastCommitsNow): from memory, one question a page of such a name,
+// however many pages the wiki has. take judges each: which are guides, and
+// who may be told.
+func (pg *Pages) GuideCommits(take func(slug string) bool) map[string]history.LastCommit {
+	lc := &pg.LastCommits
+	lc.RLock()
+	defer lc.RUnlock()
+	out := map[string]history.LastCommit{}
+	for rel := range lc.guides {
+		if slug := strings.TrimSuffix(rel, ".md"); take(slug) {
+			out[slug] = lc.Pages[rel]
+		}
+	}
+	return out
 }
 
 // dropPages drops what is known of the pages in the folders in, those in
@@ -142,7 +179,7 @@ func (pg *Pages) dropPages(in, but []string) {
 	lc := &pg.LastCommits
 	for rel := range lc.Pages {
 		if inOneOf(rel, in) && !inOneOf(rel, but) {
-			delete(lc.Pages, rel)
+			pg.dropLast(rel)
 			delete(lc.first, rel)
 		}
 	}

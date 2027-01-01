@@ -34,7 +34,7 @@ import (
 // with a "/" after it (every page in it, those made later too), each with
 // when the watch began (unix seconds): what was there before is no news.
 // Seen: of a watched page, the commit that was its last when the user last
-// looked at it (or began to watch it); of the wiki's guide, watched or not,
+// looked at it (or began to watch it); of a shared guide (GuideTold), watched or not,
 // the one they last looked at (news's guidenews.go).
 // Open to the doors as a type they are handed.
 //
@@ -237,7 +237,7 @@ func (sh *Shared) rereadWatched(user, path string) (w *Watched, ok bool) {
 	return w, true
 }
 
-// Empty: the file holds nothing: no watch, no look at the wiki's guide, no
+// Empty: the file holds nothing: no watch, no look at a page, no
 // mail turned on, no mention, no choice of pins (none chosen is one).
 func (w Watched) Empty() bool {
 	return len(w.Watch) == 0 && len(w.Seen) == 0 && len(w.Mail) == 0 && len(w.Mentions) == 0 && w.Read == nil && len(w.Lists) == 0 && len(w.Unfollowed) == 0 &&
@@ -279,9 +279,9 @@ func (sh *Shared) WatchesOf(user string) Watched {
 }
 
 // GuideTold: the page slug is a guide whose changes are told to who reads
-// it without a watch (news's guidenews.go): what was seen of it is kept
+// it without a watch (SharedGuide; news's guidenews.go): what was seen of it is kept
 // whether it is watched or not, and it is never told as a watched page.
-func (sh *Shared) GuideTold(slug string) bool { return access.GuideOfWiki(slug) }
+func (sh *Shared) GuideTold(slug string) bool { return sh.SharedGuide(slug) }
 
 // ChangeWatches changes user's watches under the store's lock and writes
 // their file (none for one who watches nothing any more, has no mail
@@ -317,7 +317,7 @@ func (sh *Shared) ChangeWatches(user string, change func(w *Watched) bool) (ok b
 		w.Read = nil
 	}
 	maps.DeleteFunc(w.Asks, func(_ string, a SpaceAsk) bool { return !a.Fresh(sh) })
-	for slug := range w.Seen { // a look at what is no longer watched says nothing, but of the wiki's guide, told to everyone
+	for slug := range w.Seen { // a look at what is no longer watched says nothing, but of a guide, told without a watch
 		if _, ok := w.Covers(slug); !ok && !sh.GuideTold(slug) {
 			delete(w.Seen, slug)
 		}
@@ -517,7 +517,7 @@ func (w Watched) Newer(user access.Asker, slug string, at int64, sha, author, em
 
 // Unseen: Newer of a page watched or not: not user's own, and after the
 // commit they last saw of it; any commit where they saw none. What is news
-// of the wiki's guide.
+// of a guide (GuideTold).
 func (w Watched) Unseen(user access.Asker, slug string, at int64, sha, author, email string, m history.CommitMark) bool {
 	return w.Seen[slug].after(at, sha) && !OwnChange(user, author, email, m)
 }

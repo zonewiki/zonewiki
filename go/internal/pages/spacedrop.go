@@ -144,7 +144,7 @@ func (pg *Pages) ForgetSpaceKept(key storage.StoreKey) {
 	defer lc.moves.Unlock()
 	lc.Lock()
 	lc.Wiki, lc.done = "", nil // LastCommitsSoon starts over; a scan that runs is dropped
-	lc.Pages, lc.at, lc.first, lc.unread, lc.marks = nil, nil, nil, nil, nil
+	lc.Pages, lc.guides, lc.at, lc.first, lc.unread, lc.marks = nil, nil, nil, nil, nil, nil
 	lc.Unlock()
 	pg.MetaMu.Lock()
 	maps.DeleteFunc(pg.MetaCache, func(slug string, _ pagefiles.PageMetaEntry) bool { return in(slug) })

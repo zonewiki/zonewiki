@@ -41,14 +41,6 @@ func GuideAtTop(name string) bool {
 	return strings.HasSuffix(name, ".md") && (strings.EqualFold(name, GuideSlug+".md") || GuideFiles[strings.ToLower(name)])
 }
 
-// GuideOfWiki: slug is one of the wiki's guide's own pages, which steer
-// every user's assistant (GuideAtTop in the main space's folder), by its
-// name alone, there or not: where PlaceOf gives the guide's place (OfGuide).
-func GuideOfWiki(slug string) bool {
-	name, inMain := strings.CutPrefix(slug, place.MainFolder()+"/")
-	return inMain && GuideAtTop(name+".md")
-}
-
 // GuideRefused: slug is a guide (GuidePage) that user doesn't
 // write (writesGuide): the wiki's guide is an admin's, in the browser
 // alone, a space's guide its owners', a personal space's its user's. A guide is what an
@@ -69,4 +61,12 @@ func (ac *Access) GuidePage(slug string) bool {
 	clean := path.Clean(slug)
 	// In any case: where file names don't tell case apart, Wiki-Guide is wiki-guide.
 	return strings.EqualFold(clean, GuideSlug) || GuideFiles[strings.ToLower(path.Base(clean))+".md"] || ac.PlaceOf(slug).WikiGuide()
+}
+
+// SharedGuide: slug is a guide (GuidePage) that the assistants of more than
+// one user may be given: one whose place isn't a user's own. By the place
+// alone, never by who is in it now; a place that can't be told (no one's)
+// is taken as shared.
+func (ac *Access) SharedGuide(slug string) bool {
+	return ac.GuidePage(slug) && !ac.PlaceOf(slug).Personal()
 }

@@ -93,7 +93,8 @@ func TestDropSpaceDraftsFollowsNoLink(t *testing.T) {
 func TestForgetSpaceKeptForgetsPagesAndHistories(t *testing.T) {
 	pg := testPages(t, nil)
 	pg.deletions.wiki, pg.deletions.stores, pg.deletions.titles = pg.Cfg.Data, map[string]*storeDeletions{"dev": {}}, map[string]string{"dev/plan": "marked"}
-	pg.LastCommits.Wiki, pg.LastCommits.done, pg.LastCommits.Pages = pg.Cfg.Data, make(chan struct{}), map[string]history.LastCommit{"dev/plan.md": {}}
+	pg.LastCommits.Wiki, pg.LastCommits.done, pg.LastCommits.Pages = pg.Cfg.Data, make(chan struct{}), map[string]history.LastCommit{"dev/AGENTS.md": {}}
+	pg.LastCommits.guides = map[string]bool{"dev/AGENTS.md": true}
 	pg.editing.by = map[string]map[string]editingSeen{}
 	for _, slug := range []string{"dev/plan", "dev2/plan", "~/alice/dev/plan"} {
 		pg.MetaCache[slug], pg.NoshareCache[slug], pg.editing.by[slug] = pagefiles.PageMetaEntry{}, pagefiles.NoshareEntry{}, map[string]editingSeen{}
@@ -102,7 +103,7 @@ func TestForgetSpaceKeptForgetsPagesAndHistories(t *testing.T) {
 	if len(pg.MetaCache) != 2 || len(pg.NoshareCache) != 2 || len(pg.editing.by) != 2 {
 		t.Errorf("%d titles, %d tags, %d editors", len(pg.MetaCache), len(pg.NoshareCache), len(pg.editing.by))
 	}
-	if pg.deletions.stores != nil || pg.deletions.titles != nil || pg.LastCommits.Pages != nil || pg.LastCommits.done != nil {
+	if pg.deletions.stores != nil || pg.deletions.titles != nil || pg.LastCommits.Pages != nil || pg.LastCommits.guides != nil || pg.LastCommits.done != nil {
 		t.Error("a history is kept")
 	}
 	if _, err := pg.ListDeletedPages([]string{"main"}, nil); err != nil {

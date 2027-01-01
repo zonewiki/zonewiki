@@ -47,7 +47,7 @@ func (pg *Pages) LastCommitsSoon(rq *shared.Req) {
 	defer lc.Unlock()
 	if lc.Wiki != pg.Cfg.Data {
 		lc.Wiki, lc.done = pg.Cfg.Data, nil
-		lc.Pages, lc.at, lc.first, lc.unread, lc.marks = nil, nil, nil, nil, nil
+		lc.Pages, lc.guides, lc.at, lc.first, lc.unread, lc.marks = nil, nil, nil, nil, nil, nil
 	}
 	if lc.done == nil {
 		// A listing that failed (the request ended) starts nothing: the
@@ -319,7 +319,7 @@ func (pg *Pages) startScan(pages []pagefiles.PageFile, unlisted access.Unlisted,
 			return // another wiki's (a test's), or another scan's
 		}
 		if lc.Pages == nil || lc.at == nil || lc.first == nil {
-			lc.Pages, lc.at, lc.first = map[string]history.LastCommit{}, map[storage.StoreKey]lastAt{}, map[string]firstChange{}
+			lc.Pages, lc.guides, lc.at, lc.first = map[string]history.LastCommit{}, map[string]bool{}, map[storage.StoreKey]lastAt{}, map[string]firstChange{}
 		}
 		pg.takeScans(scans, unlisted.FailedParts())
 	}()

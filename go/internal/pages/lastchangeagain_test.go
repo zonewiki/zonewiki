@@ -281,9 +281,20 @@ func TestLastCommitsScanANewSpaceAlone(t *testing.T) {
 	if n := pg.scannedCommits.Load() - scanned; n < 1 || n > 2 {
 		t.Errorf("%d commits scanned, want yard's alone", n)
 	}
+	r5SplitLand(t, pg, "alice", "yard/b/AGENTS.md", r5SplitText("# Yard\n"))
+	r5SplitLand(t, pg, "bob", "main/wiki-guide.md", r5SplitText("# Guide\n"))
+	guides := func() []string {
+		return slices.Sorted(maps.Keys(pg.GuideCommits(func(string) bool { return true })))
+	}
+	if pg.LastCommitsNow(nil); !slices.Equal(guides(), []string{"main/wiki-guide", "yard/b/AGENTS"}) {
+		t.Errorf("the guides, yard made: %q", guides())
+	}
 	marks := must(pg.HistoryMarks())
 	delete(marks, "yard")
 	pg.forgetStores(marks)
+	if got := guides(); !slices.Equal(got, []string{"main/wiki-guide"}) {
+		t.Errorf("the guides, yard gone: %q", got)
+	}
 	pg.LastCommits.RLock()
 	defer pg.LastCommits.RUnlock()
 	_, yard := pg.LastCommits.Pages["yard/a.md"]

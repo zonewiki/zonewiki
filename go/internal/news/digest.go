@@ -25,6 +25,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
@@ -292,11 +293,11 @@ type digest struct {
 	// that they haven't opened; OlderMentions: how many more from before it.
 	Mentions      []ShownMention
 	OlderMentions int
-	// Guide: the pages of the wiki's guide whose last change the user hasn't
-	// seen, the latest first, from before the last mail too; guideUnread: the
-	// line that it couldn't be read (guideUnreadSaid).
-	Guide       []digestGuide
-	guideUnread string
+	// Guides: the guides whose last change the user hasn't seen, as Updates
+	// has them (GuideShown), from before the last mail too; guidesUnread: the
+	// lines of those that couldn't be read.
+	Guides       []GuideRow
+	guidesUnread []string
 	// Pages: the watched pages changed since the last mail that have news;
 	// OlderPages: how many more have news from before it.
 	Pages      []digestPage
@@ -326,7 +327,7 @@ type digestPage struct{ Slug, By string }
 // worthSending: something is new since the last mail, or due today. What
 // is only overdue, or was told before and not read, sends no mail of its
 // own: it would be the same mail every morning; nor do watched pages or
-// tasks that couldn't be read, nor the wiki's guide, changed or not read.
+// tasks that couldn't be read, nor a guide, changed or not read.
 func (d digest) worthSending() bool {
 	return len(d.Updates)+len(d.Mentions)+len(d.Pages)+len(d.DueToday) > 0
 }
@@ -376,8 +377,8 @@ func (nw *News) digestFor(name string, since, t time.Time) digest {
 			d.OlderMentions++
 		}
 	}
-	nw.addGuide(&d, user)
-	// Watched pages, A–Z, but the wiki's guide. What of them couldn't be read is asked before too: a
+	d.Guides, d.guidesUnread = nw.GuideShown(&shared.Req{User: user})
+	// Watched pages, A–Z, but the guides. What of them couldn't be read is asked before too: a
 	// look that ends in between has it read, too late for this mail.
 	d.pagesUnread = nw.WatchUnread(user)
 	news := nw.WatchNewsFor(user, nil)
@@ -447,12 +448,14 @@ func (d digest) subject() string {
 	count(len(d.Updates), "update", "updates")
 	count(len(d.Mentions), "mention", "mentions")
 	guides := 0
-	for _, g := range d.Guide {
-		if !g.Older {
-			guides++
+	for _, row := range d.Guides {
+		for _, g := range row.Pages {
+			if g.At.After(d.since) {
+				guides++
+			}
 		}
 	}
-	count(guides, "change of the wiki's guide", "changes of the wiki's guide")
+	count(guides, "guide changed", "guides changed")
 	count(len(d.Pages), "watched page changed", "watched pages changed")
 	count(len(d.DueToday), "task due today", "tasks due today")
 	return store.AppName + ": " + strings.Join(parts, ", ")

@@ -209,8 +209,10 @@ func TestAnAdminOutsideMainTakesTheGuideBackAlone(t *testing.T) {
 		t.Errorf("dana's watched changes: the guide's change %v, %q", strings.Contains(body, sha[:7]), guidePastHidden.FindString(body))
 	}
 	// On Updates it is the guide's own news, not a watched page's.
-	if rows, _ := wk.News.GuideShown(&shared.Req{User: access.AsUser("dana")}); !slices.ContainsFunc(rows, func(r news.ShownWatched) bool {
-		return r.By == "bob" && strings.HasPrefix(r.DiffHref, "/diff/main/wiki-guide/"+sha[:7])
+	if rows, _ := wk.News.GuideShown(&shared.Req{User: access.AsUser("dana")}); !slices.ContainsFunc(rows, func(r news.GuideRow) bool {
+		return r.Space == "" && slices.ContainsFunc(r.Pages, func(p news.ShownWatched) bool {
+			return p.By == "bob" && strings.HasPrefix(p.DiffHref, "/diff/main/wiki-guide/"+sha[:7])
+		})
 	}) {
 		t.Errorf("the news of the guide to dana: %+v", rows)
 	}

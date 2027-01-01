@@ -744,7 +744,7 @@ Tests: `tests/test_guide_proposals.py`, `tests/e2e/test_guide_proposals.py`.
 An admin who isn't in the main space sees and takes back earlier versions of the wiki's guide, which they read and write anyway, and of nothing else there.
 Their assistant reads those versions and takes none back.
 An editor or a viewer outside, and an admin's connection not given the main space, see none of it; a space's guide stays its members'.
-They are told that the guide changed and when, as everyone is, never who changed it, how often, or what (When the wiki's guide changes in `docs/spec/navigation.md`).
+They are told that the guide changed and when, as everyone is, never who changed it, how often, or what (When a guide changes in `docs/spec/navigation.md`).
 
 | Where | What such an admin gets |
 |---|---|
@@ -786,7 +786,7 @@ A wiki with no admin (named before roles) has no one who writes the wiki's guide
 - Who changes the wiki's files themselves, by hand or through the host.
 - A guide that says more than how the wiki is kept: assistants are told not to follow it there, which nothing enforces (Why guides are their owners', above).
 
-Every user but who made it is told of the change once it is committed (When the wiki's guide changes in `docs/spec/navigation.md`); it steers from when it is saved, before that.
+Everyone who reads the guide but who made the change is told of it once it is committed: every user of the wiki's, who is in a space of its guides (When a guide changes in `docs/spec/navigation.md`); it steers from when it is saved, before that.
 
 ## Groups
 

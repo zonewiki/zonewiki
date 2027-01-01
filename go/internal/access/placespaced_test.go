@@ -58,9 +58,6 @@ func TestPlaceSpacedRelTable(t *testing.T) {
 		if got := ac.PlaceOf(rel); got != want {
 			t.Errorf("PlaceOf(%q) = %+v, want %+v", rel, got, want)
 		}
-		if got := GuideOfWiki(rel); got != (want == guide) {
-			t.Errorf("GuideOfWiki(%q) = %v, its place %+v", rel, got, want)
-		}
 	}
 	for rel, want := range map[string]place.Place{
 		"main/x.md": place.Everyone(), "main/wiki-guide.md": guide, "main/AGENTS.md": guide, "main/Claude.md": guide,
@@ -69,6 +66,16 @@ func TestPlaceSpacedRelTable(t *testing.T) {
 	} {
 		if got := ac.FilePlaceOf(rel); got != want {
 			t.Errorf("FilePlaceOf(%q) = %+v, want %+v", rel, got, want)
+		}
+	}
+	for rel, want := range map[string]bool{
+		"main/wiki-guide": true, "main/Claude": true, "main/notes/AGENTS": true, "main/notes/wiki-guide": false, "main/x": false,
+		"dev/AGENTS": true, "dev/a/b/claude": true, "dev/x": false, "dev/wiki-guide": false, "ops/AGENTS": true,
+		"~/alice/home/AGENTS": false, "~/alice/journal/a/CLAUDE": false,
+		"~/ghost/home/AGENTS": true, "Dev/AGENTS": true, // no one's: taken as shared
+	} {
+		if got := ac.SharedGuide(rel); got != want {
+			t.Errorf("SharedGuide(%q) = %v, its place %+v", rel, got, ac.PlaceOf(rel))
 		}
 	}
 	for _, rel := range placeSpacedNoOnes {

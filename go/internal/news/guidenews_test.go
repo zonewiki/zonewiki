@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
-	"zonewiki/internal/store/storetest"
 )
 
 // guideNewsWiki: a main space of alice, carol and val (a viewer), with
@@ -63,22 +63,25 @@ type guideRow struct {
 	diff     bool
 }
 
-// guideTold: what user is told of the guide: its rows, which its count is.
+// guideTold: what user is told of the guides, over all rows, which the count
+// is the number of.
 func guideTold(t *testing.T, wk *newsWiki, rq *shared.Req) []guideRow {
 	t.Helper()
 	rows, unread := wk.GuideShown(rq)
-	if unread != "" {
+	if len(unread) > 0 {
 		t.Errorf("%s: %s", rq.User.Name, unread)
 	}
 	if n := wk.GuideCount(rq); n != len(rows) {
 		t.Errorf("%s: the count %d, rows %+v", rq.User.Name, n, rows)
 	}
 	var out []guideRow
-	for _, r := range rows {
-		if r.At.IsZero() || r.Sha == "" || r.Title != "Guide" || r.Href != "/page/"+r.Slug {
-			t.Errorf("%s: the row %+v", rq.User.Name, r)
+	for _, row := range rows {
+		for _, r := range row.Pages {
+			if r.At.IsZero() || r.Sha == "" || r.Title != "Guide" || r.Href != "/page/"+r.Slug {
+				t.Errorf("%s: the row %+v", rq.User.Name, r)
+			}
+			out = append(out, guideRow{r.Slug, r.By, r.Changes, r.DiffHref != ""})
 		}
-		out = append(out, guideRow{r.Slug, r.By, r.Changes, r.DiffHref != ""})
 	}
 	return out
 }
@@ -87,10 +90,10 @@ func guideTold(t *testing.T, wk *newsWiki, rq *shared.Req) []guideRow {
 func guideSha(t *testing.T, wk *newsWiki, rq *shared.Req) string {
 	t.Helper()
 	rows, _ := wk.GuideShown(rq)
-	if len(rows) != 1 {
+	if len(rows) != 1 || len(rows[0].Pages) != 1 {
 		t.Fatalf("%s: rows %+v", rq.User.Name, rows)
 	}
-	return rows[0].Sha
+	return rows[0].Pages[0].Sha
 }
 
 // Every user is told once that the guide changed, though they watch
@@ -133,7 +136,7 @@ func TestEveryUserIsToldThatTheGuideChanged(t *testing.T) {
 }
 
 // Which pages it is of: the guide by any of its names, in any case, a row a
-// page; not a folder's guide. One deleted is told no longer, one renamed to
+// page, and a folder's. One deleted is told no longer, one renamed to
 // another of the names is.
 func TestTheGuideIsToldByEachOfItsNames(t *testing.T) {
 	t.Parallel()
@@ -147,30 +150,21 @@ func TestTheGuideIsToldByEachOfItsNames(t *testing.T) {
 	}
 	newsCommitText(t, wk, "carol", "main/Claude.md", "# Guide\n", "Create main/Claude")
 	newsCommitText(t, wk, "carol", "main/sub/AGENTS.md", "# Guide\n", "Create main/sub/AGENTS")
-	if got := slugs(); !slices.Equal(got, []string{"main/Claude", "main/wiki-guide"}) {
+	if got := slugs(); !slices.Equal(got, []string{"main/Claude", "main/sub/AGENTS", "main/wiki-guide"}) {
 		t.Errorf("told of %v", got)
 	}
 	text := "# Guide\n\ntwo\n"
 	if _, err := wk.Store.Land(store.Landing{User: "carol", Message: "Rename", Writes: []storage.Write{{Rel: "main/wiki-guide.md"}, {Rel: "main/AGENTS.md", Text: &text}}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := slugs(); !slices.Equal(got, []string{"main/AGENTS", "main/Claude"}) {
+	if got := slugs(); !slices.Equal(got, []string{"main/AGENTS", "main/Claude", "main/sub/AGENTS"}) {
 		t.Errorf("renamed, told of %v", got)
 	}
 	if _, err := wk.Store.Land(store.Landing{User: "carol", Message: "Delete", Writes: []storage.Write{{Rel: "main/Claude.md"}}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := slugs(); !slices.Equal(got, []string{"main/AGENTS"}) {
+	if got := slugs(); !slices.Equal(got, []string{"main/AGENTS", "main/sub/AGENTS"}) {
 		t.Errorf("deleted, told of %v", got)
-	}
-	if storetest.KeptWhole() {
-		return
-	}
-	if err := os.Remove(filepath.Join(wk.Cfg.Data, "main", "AGENTS.md")); err != nil {
-		t.Fatal(err)
-	}
-	if got := slugs(); got != nil {
-		t.Errorf("deleted by hand, not committed: told of %v", got)
 	}
 }
 
@@ -265,7 +259,7 @@ func TestAWatchedGuideIsToldOnce(t *testing.T) {
 		t.Errorf("the watched pages: %+v, count %d; want main/a alone", rows, wk.WatchCount(rq))
 	}
 	d := wk.digestFor("alice", time.Unix(2, 0), wk.Now())
-	if len(d.Pages) != 1 || d.OlderPages != 0 || len(d.Guide) != 1 {
+	if len(d.Pages) != 1 || d.OlderPages != 0 || len(d.Guides) != 1 {
 		t.Errorf("the mail: %+v", d)
 	}
 	if _, has := wk.WatchNewsFor(rq.User, nil)["main/wiki-guide"]; !has {
@@ -299,15 +293,15 @@ func TestWhatCantBeReadOfTheGuideIsSaid(t *testing.T) {
 		ended, end := context.WithCancel(context.Background())
 		end()
 		rq := &shared.Req{User: alice, Ctx: ended}
-		if rows, unread := wk.GuideShown(rq); len(rows) != 0 || unread != guideUnreadSaid {
-			t.Errorf("rows %+v, the line %q", rows, unread)
+		if rows, unread := wk.GuideShown(rq); len(rows) != 0 || !slices.Equal(unread, []string{guidesUnreadSaid}) {
+			t.Errorf("rows %+v, the lines %q", rows, unread)
 		}
 		wk.Settings().Users["oscar"].Disabled = true
-		if rows, unread := wk.GuideShown(&shared.Req{User: access.AsUser("oscar"), Ctx: ended}); rows != nil || unread != "" {
-			t.Errorf("disabled: rows %+v, the line %q", rows, unread)
+		if rows, unread := wk.GuideShown(&shared.Req{User: access.AsUser("oscar"), Ctx: ended}); rows != nil || unread != nil {
+			t.Errorf("disabled: rows %+v, the lines %q", rows, unread)
 		}
-		if rows, unread := wk.GuideShown(&shared.Req{User: alice, Ctx: ended, Sharing: true}); rows != nil || unread != "" {
-			t.Errorf("sharing mode: rows %+v, the line %q", rows, unread)
+		if rows, unread := wk.GuideShown(&shared.Req{User: alice, Ctx: ended, Sharing: true}); rows != nil || unread != nil {
+			t.Errorf("sharing mode: rows %+v, the lines %q", rows, unread)
 		}
 	})
 	t.Run("the main space", func(t *testing.T) {
@@ -327,8 +321,12 @@ func TestWhatCantBeReadOfTheGuideIsSaid(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 			for _, name := range []string{"alice", "oscar", "val"} {
-				if rows, unread := wk.GuideShown(&shared.Req{User: access.AsUser(name)}); len(rows) != known || unread != guideUnreadSaid {
-					t.Errorf("%s, %s: rows %+v, the line %q", when, name, rows, unread)
+				want := []string{guideUnreadSaid, "Whether a guide of Main changed couldn't be read just now."}
+				if name == "oscar" { // not in it
+					want = want[:1]
+				}
+				if rows, unread := wk.GuideShown(&shared.Req{User: access.AsUser(name)}); len(rows) != known || !slices.Equal(unread, want) {
+					t.Errorf("%s, %s: rows %+v, the lines %q", when, name, rows, unread)
 				}
 			}
 			if when == "later" {
@@ -339,7 +337,7 @@ func TestWhatCantBeReadOfTheGuideIsSaid(t *testing.T) {
 			if line := wk.WatchUnread(access.AsUser("val")); line != "" {
 				t.Errorf("%s, a watch of the guide alone: %q too", when, line)
 			}
-			if d := wk.digestFor("alice", time.Unix(2, 0), wk.Now()); d.guideUnread == "" || d.worthSending() {
+			if d := wk.digestFor("alice", time.Unix(2, 0), wk.Now()); len(d.guidesUnread) == 0 || d.worthSending() {
 				t.Errorf("%s, the mail: %+v", when, d)
 			}
 			_ = os.Chmod(dir, 0o755)
@@ -383,13 +381,13 @@ func TestTheMorningsMailHasTheGuide(t *testing.T) {
 		}
 		_, body := d.mail(wk.Settings())
 		if c.by == "none" {
-			if strings.Contains(body, "GUIDE") {
+			if strings.Contains(body, "GUIDES") {
 				t.Errorf("%s:\n%s", c.name, body)
 			}
 			continue
 		}
 		rows, _ := wk.GuideShown(&shared.Req{User: access.AsUser(c.name)})
-		want := "\nTHE WIKI'S GUIDE, WHICH YOUR ASSISTANTS FOLLOW\n\n  main/wiki-guide, changed " + c.by + "on " + rows[0].At.Format("Jan 2, 15:04") + c.end
+		want := "\nGUIDES YOUR ASSISTANTS FOLLOW\n\n  The wiki's guide changed\n  main/wiki-guide, " + c.by + "on " + rows[0].Pages[0].At.Format("Jan 2, 15:04") + c.end
 		if !strings.Contains(body, want) || c.by == "" && strings.Contains(body, "carol") {
 			t.Errorf("%s: no %q in:\n%s", c.name, want, body)
 		}
@@ -430,5 +428,177 @@ func TestAMentionOnTheGuideNamesItsWriterToWhoReadsItsPast(t *testing.T) {
 	}
 	if m := wk.MentionsShown(access.AsUser("oscar")); len(m) != 1 || !m[0].Told || m[0].By != "carol" {
 		t.Errorf("told by carol: %+v", m)
+	}
+}
+
+// guideSpacesWiki: guideNewsWiki's users with the space recipes (Recipes) of
+// alice, who owns it, and carol, who made its two guides and the one in a
+// folder of the main space, and a guide in alice's personal space that carol
+// changed too. Everyone has read the wiki's guide, which isn't there.
+func guideSpacesWiki(t *testing.T) *newsWiki {
+	t.Helper()
+	wk := testNews(t, map[string]string{"main/a": "# A\n", "recipes/a": "# A\n", "~/alice/home/a": "# A\n"})
+	newsWithUsers(t, wk, "alice", "carol", "val", "oscar", "ann")
+	wk.Settings().Users["ann"].Role = people.RoleAdmin
+	newsWriteSpace(t, wk, "main", "title = Main\nmembers = alice:owns, carol:writes, val:reads\n")
+	guideRecipes(t, wk, "")
+	for _, rel := range []string{"main/sub/AGENTS.md", "recipes/AGENTS.md", "recipes/a/b/claude.md", "~/alice/home/AGENTS.md"} {
+		newsCommitText(t, wk, "carol", rel, "# Guide\n", "Create "+rel)
+	}
+	return wk
+}
+
+// guideRecipes: recipes' file, with more in its list and after it.
+func guideRecipes(t *testing.T, wk *newsWiki, more string) {
+	t.Helper()
+	newsWriteSpace(t, wk, "recipes", "title = Recipes\nmembers = alice:owns, carol:writes"+more+"\n")
+}
+
+// guideRows: the rows of user, each with what it says and its guides, A–Z.
+func guideRows(t *testing.T, wk *newsWiki, user string) (out []string) {
+	t.Helper()
+	rq := &shared.Req{User: access.AsUser(user)}
+	guideTold(t, wk, rq)
+	rows, _ := wk.GuideShown(rq)
+	for _, row := range rows {
+		var slugs []string
+		for _, p := range row.Pages {
+			slugs = append(slugs, p.Slug)
+		}
+		slices.Sort(slugs)
+		out = append(out, row.Space+", "+row.Said()+": "+strings.Join(slugs, " "))
+	}
+	slices.Sort(out)
+	return out
+}
+
+// guideReadAll: user marks every row read.
+func guideReadAll(t *testing.T, wk *newsWiki, user string) {
+	t.Helper()
+	rq := &shared.Req{User: access.AsUser(user)}
+	rows, _ := wk.GuideShown(rq)
+	for _, row := range rows {
+		shown := map[string]string{}
+		for _, p := range row.Pages {
+			shown[p.Slug] = p.Sha
+		}
+		if err := wk.ReadGuides(rq, shown); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Who is in a space is told of its guides, its folders' among them, in one
+// row; of the main space's folders who is in that; nobody else, an admin
+// neither, and of a user's own guide nobody. Who joins is told once, who
+// left nothing, and who comes back what changed meanwhile. An archived
+// space's stay told to who still sees it, a closed one's to no one.
+func TestWhoIsInASpaceIsToldOfItsGuides(t *testing.T) {
+	t.Parallel()
+	wk := guideSpacesWiki(t)
+	recipes := "recipes, Recipes: 2 guides changed: recipes/AGENTS recipes/a/b/claude"
+	folders := "main, Main: 1 guide changed: main/sub/AGENTS"
+	want := func(when, user string, rows ...string) {
+		t.Helper()
+		if got := guideRows(t, wk, user); !slices.Equal(got, rows) {
+			t.Errorf("%s, %s: %q, want %q", when, user, got, rows)
+		}
+	}
+	want("made", "alice", folders, recipes)
+	want("made", "carol")
+	want("made", "val", folders)
+	want("made", "oscar")
+	want("made", "ann")
+	narrowed := &shared.Req{User: access.Asker{Name: "alice", OnlySpaces: true, Spaces: []string{"recipes"}}}
+	if rows, _ := wk.GuideShown(narrowed); len(rows) != 1 || rows[0].Space != "recipes" || rows[0].Pages[0].By != "carol" {
+		t.Errorf("a connection with recipes alone: %+v", rows)
+	}
+	_, body := wk.digestFor("alice", time.Unix(2, 0), wk.Now()).mail(wk.Settings())
+	for _, line := range []string{"\n  Recipes: 2 guides changed\n", "\n  Main: 1 guide changed\n  main/sub/AGENTS, by carol on "} {
+		if !strings.Contains(body, line) {
+			t.Errorf("the mail lacks %q:\n%s", line, body)
+		}
+	}
+
+	guideRecipes(t, wk, ", oscar:reads")
+	want("joined", "oscar", recipes)
+	guideReadAll(t, wk, "oscar")
+	want("joined and read", "oscar")
+	guideRecipes(t, wk, "")
+	newsCommitText(t, wk, "carol", "recipes/AGENTS.md", "# Guide\n\ntwo\n", "Update recipes/AGENTS")
+	want("left", "oscar")
+	guideRecipes(t, wk, ", oscar:reads")
+	want("back", "oscar", "recipes, Recipes: 1 guide changed: recipes/AGENTS")
+
+	guideRecipes(t, wk, "\narchived = yes")
+	want("archived", "alice", folders, recipes)
+	guideRecipes(t, wk, "\nended = yes")
+	want("closed", "alice", folders)
+}
+
+// The guides told follow the commits, with no restart: a folder's move and a
+// delete (a store that goes: TestLastCommitsScanANewSpaceAlone in pages).
+func TestTheSpacesGuidesFollowTheCommits(t *testing.T) {
+	t.Parallel()
+	wk := guideSpacesWiki(t)
+	guideRows(t, wk, "alice") // read once: what follows is taken in
+	land := func(msg string, writes ...storage.Write) {
+		t.Helper()
+		if _, err := wk.Store.Land(store.Landing{User: "carol", Message: commitwords.Subject(msg), Writes: writes}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(when string, recipes ...string) {
+		t.Helper()
+		got := slices.DeleteFunc(guideRows(t, wk, "alice"), func(row string) bool { return strings.HasPrefix(row, "main, ") })
+		if !slices.Equal(got, recipes) {
+			t.Errorf("%s: %q, want %q", when, got, recipes)
+		}
+	}
+	text := "# Guide\n"
+	land("Move", storage.Write{Rel: "recipes/a/b/claude.md"}, storage.Write{Rel: "recipes/c/claude.md", Text: &text})
+	want("moved", "recipes, Recipes: 2 guides changed: recipes/AGENTS recipes/c/claude")
+	land("Delete", storage.Write{Rel: "recipes/AGENTS.md"})
+	want("deleted", "recipes, Recipes: 1 guide changed: recipes/c/claude")
+}
+
+// While a space's history can't be read, what was known of its guides is
+// still told, but for one that is no longer there.
+func TestAGuideGoneWhileItsSpaceIsUnreadIsNotTold(t *testing.T) {
+	newsOnDiskOnly(t, "a space's repository that can't be read")
+	wk := guideSpacesWiki(t)
+	guideRows(t, wk, "alice")
+	git := filepath.Join(wk.Cfg.Data, "recipes", ".git")
+	if err := os.Chmod(git, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(git, 0o755) })
+	if err := os.Remove(filepath.Join(wk.Cfg.Data, "recipes", "AGENTS.md")); err != nil {
+		t.Fatal(err)
+	}
+	rows, unread := wk.GuideShown(&shared.Req{User: access.AsUser("alice")})
+	i := slices.IndexFunc(rows, func(r GuideRow) bool { return r.Space == "recipes" })
+	if i < 0 || len(rows[i].Pages) != 1 || rows[i].Pages[0].Slug != "recipes/a/b/claude" || len(unread) != 1 {
+		t.Errorf("rows %+v, the lines %q", rows, unread)
+	}
+}
+
+// A space whose history can't be read is said by its title to who is in it,
+// and to nobody else that there is anything; a user's own is no news.
+func TestASpacesGuidesThatCantBeReadAreSaidToItsMembers(t *testing.T) {
+	newsOnDiskOnly(t, "a space's folder that can't be read")
+	wk := guideSpacesWiki(t)
+	watchUnreadRestart(wk)
+	for _, rel := range []string{"recipes", "~/alice/home"} {
+		dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+		if err := os.Chmod(dir, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	}
+	for name, want := range map[string][]string{"alice": {"Whether a guide of Recipes changed couldn't be read just now."}, "val": nil, "oscar": nil, "ann": nil} {
+		if _, unread := wk.GuideShown(&shared.Req{User: access.AsUser(name)}); !slices.Equal(unread, want) {
+			t.Errorf("%s: %q, want %q", name, unread, want)
+		}
 	}
 }

@@ -2074,15 +2074,15 @@ It works beside the other three: who wants one mail a day and no more unticks th
 |------|-------|
 | **Updates on your tasks** | the tasks whose news came since the last morning's mail, the latest first, each with the line Updates shows ("bob commented twice · anna closed it") and its link; then how many more have news from before, not read yet, and the link to Updates. Where some of the tasks you see couldn't be read when the mail was made, also ones that can be by its end, a line at its top says so, for what is due too, and names no space, list or task; it sends no mail of its own. What came on them meanwhile is on Updates once they can be read, and in the mail only among those from before |
 | **Mentions** | the pages that mention you since the last mail and that you haven't opened, the latest first, each with who wrote it (but on the wiki's guide, for who doesn't read its past: Mentions on pages in `docs/spec/navigation.md`) and its link; then how many more from before, and the link to Updates |
-| **The wiki's guide** | each of its pages whose last change you haven't looked at, with when it changed and its link, and who changed it for who reads its past (When the wiki's guide changes in `docs/spec/navigation.md`). One from before the last mail is named too, as "not looked at yet": a morning with that change alone sent no mail. Where whether it changed couldn't be read, a line says so |
-| **Pages you watch** | the watched pages, but the wiki's guide, changed since the last mail that have news for you, A–Z, each with who changed it and its link; then how many more changed before and aren't looked at yet, and the link to the watched changes (Watching pages in `docs/spec/navigation.md`). Where some of the pages you watch couldn't be read when the mail was made, also ones that can be by its end, a line says so; it sends no mail of its own. What changed there meanwhile is on Updates once they can be read, and in the mail only among those changed before |
+| **Guides your assistants follow** | the rows Updates has (When a guide changes in `docs/spec/navigation.md`): a row a space, the wiki's guide its own, with each guide whose last change you haven't looked at, when it changed and its link, and who changed it for who reads its past. One from before the last mail is named too, as "not looked at yet": a morning with that change alone sent no mail. Where whether one changed couldn't be read, a line says so, naming a space only to who is in it |
+| **Pages you watch** | the watched pages, but those guides, changed since the last mail that have news for you, A–Z, each with who changed it and its link; then how many more changed before and aren't looked at yet, and the link to the watched changes (Watching pages in `docs/spec/navigation.md`). Where some of the pages you watch couldn't be read when the mail was made, also ones that can be by its end, a line says so; it sends no mail of its own. What changed there meanwhile is on Updates once they can be read, and in the mail only among those changed before |
 | **Due today** | the tasks of My tasks due today; one no one has (Show unassigned in My tasks) says "unassigned", under Overdue too |
 | **Overdue** | those due before, the longest first, each with its date |
 
 **A morning with nothing sends nothing.**
 A mail goes out when something is new since the last one (an update, a mention on a page, a watched page changed) or a task is due today.
 What is only overdue, or was told before and not read, comes along with such a mail but sends none of its own: it would be the same mail every morning.
-Nor does a change of the wiki's guide: it comes along, and is on Updates for everyone.
+Nor does a change of a guide: it comes along, and is on Updates for everyone who reads it.
 
 **It reads nothing for you**: a task or a page is read when you open it, not when a mail named it, so the app shows the same news until you look.
 A part names 20 tasks or pages and counts the rest.
@@ -2096,7 +2096,7 @@ A user whose address is confirmed in the morning, or who turns the mail on then,
 
 Nothing is given to a viewer, so the mails about tasks have nothing to tell them; the morning's mail does: the pages that mention them, and the pages they watch that changed.
 They tick it where anyone does, on the **Notifications** tab of their Settings: **pages I watch changed, or a page mentions me**.
-Their mail holds **Mentions**, **The wiki's guide** and **Pages you watch**, never a task (a viewer has no My tasks: what is due would be the whole wiki's), and goes out only on a morning a watched page changed or a page named them.
+Their mail holds **Mentions**, **Guides your assistants follow** and **Pages you watch**, never a task (a viewer has no My tasks: what is due would be the whole wiki's), and goes out only on a morning a watched page changed or a page named them.
 It goes to a confirmed address, as every mail, and not to a viewer who is disabled or waiting for approval.
 
 How: the choice is kept as anyone's (How the choices are kept in `docs/spec/users.md`); `MailChoices` gives a viewer the kinds `mentioned` and `digest` (`MayViewerDigest` in `go/internal/people/users.go`).

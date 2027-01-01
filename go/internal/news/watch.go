@@ -81,7 +81,7 @@ func (nw *News) commitChangedBy(c history.LastCommit, name string) string {
 // changed it since the user last looked (By: "bob", "bob and carol") and
 // when the last time, how often (Changes), and what that did: the diff of
 // all of it, or of the last change where one alone is known. Sha: the last
-// change itself. A page of the wiki's guide has the same row (GuideShown).
+// change itself. A guide has the same in its space's row (GuideShown).
 // Open to the doors as a type they show.
 //
 //zone:door
@@ -127,8 +127,8 @@ func latestFirst(a, b ShownWatched) int {
 }
 
 // WatchedShown: the watched pages with news for the request's user, the
-// latest change first: at most watchedShownMost, and how many more. Not the
-// wiki's guide (GuideShown).
+// latest change first: at most watchedShownMost, and how many more. Not a
+// guide (GuideTold: GuideShown).
 func (nw *News) WatchedShown(rq *shared.Req) (out []ShownWatched, more int) {
 	user := rq.Who()
 	w := nw.WatchesOf(user.Name)
@@ -163,7 +163,7 @@ func (nw *News) shownTitle(slug string) (title, folder string) {
 	return title, folder
 }
 
-// changesSince: what happened on the watched page slug (of the wiki's guide,
+// changesSince: what happened on the watched page slug (of a guide,
 // watched or not, whenever a watch of it began) since user last
 // looked, from its history (the latest watchedLogMost commits): how many
 // changes others made, who ("bob", "bob and carol", "bob, carol and 2
@@ -273,17 +273,22 @@ func newsIn(w shared.Watched, nw *News, user access.Asker) map[string]history.La
 	// not the old ones with nothing unread any more.
 	unread := nw.LastCommitsUnread()
 	out := newsKnown(w, nw, user)
-	if len(unread) == 0 {
-		return out
-	}
-	maps.DeleteFunc(out, func(slug string, _ history.LastCommit) bool {
+	nw.dropGone(out, unread)
+	return out
+}
+
+// dropGone takes out of news the pages in the folders unread
+// (LastCommitsUnread), whose last commits may be old ones, that the store
+// says are no longer there; one it can't say it of stays. Of a page
+// elsewhere no store is asked.
+func (nw *News) dropGone(news map[string]history.LastCommit, unread []string) {
+	maps.DeleteFunc(news, func(slug string, _ history.LastCommit) bool {
 		if !slices.ContainsFunc(unread, func(place string) bool { return shared.InFolder(slug, place) }) {
 			return false
 		}
 		there, err := nw.PageThere(nil, slug)
 		return err == nil && !there
 	})
-	return out
 }
 
 // newsKnown: newsIn by the last commits alone, no store asked.
@@ -308,7 +313,7 @@ func newsKnown(w shared.Watched, nw *News, user access.Asker) map[string]history
 }
 
 // WatchCount: how many watched pages have news for the request's user,
-// once a request: not the wiki's guide (GuideCount).
+// once a request: no guide (GuideCount).
 func (nw *News) WatchCount(rq *shared.Req) int {
 	if rq.WatchNews == nil {
 		n := 0
@@ -331,8 +336,8 @@ const watchUnreadSaid = "Some pages you watch couldn't be read just now. What ch
 // "" where all could. It counts as nothing new, nothing of it is marked
 // seen, and the news come once it can be read. Asked after the news
 // themselves, which look again (WatchNewsFor); the mail and Updates ask
-// before too, for a look that ends in between. Nothing of a watch of the
-// wiki's guide itself, which has a line of its own (guideUnreadSaid).
+// before too, for a look that ends in between. Nothing of a watch of a
+// guide itself, which has a line of its own (guidesUnread).
 func (nw *News) WatchUnread(user access.Asker) string {
 	if !nw.MayWatch(user) || !nw.Cfg.Caps.History {
 		return ""
@@ -364,7 +369,7 @@ func watchLacks(nw *News, user access.Asker, key, unread string) bool {
 }
 
 // SetWatch: user watches the page or folder key from now on, or no longer
-// (on false). A page is seen as it is when its watch begins, but the wiki's
+// (on false). A page is seen as it is when its watch begins, but a
 // guide, whose news stays unread (guideNews). An error
 // where it couldn't be kept (KeepWatches).
 func (nw *News) SetWatch(user access.Asker, key string, on bool) error {
@@ -393,7 +398,7 @@ func (nw *News) SetWatch(user access.Asker, key string, on bool) error {
 
 // LookedAt: the request's user looked at the page slug (its view, or the
 // diff of its last change): its news is read. Nothing is written for a
-// page without news for them. Of the wiki's guide, watched or not.
+// page without news for them. Of a guide, watched or not.
 func (nw *News) LookedAt(rq *shared.Req, slug string) {
 	nw.readMention(rq.Who().Name, slug) // and what named them there
 	var news map[string]history.LastCommit
@@ -424,7 +429,7 @@ func (nw *News) LastCommitIs(slug, sha string) bool {
 
 // ReadWatched: the news of the watched pages slugs is read by the
 // request's user (Mark read and Mark all read on Updates), of all of them
-// with none named (POST /watch/read), a watched guide of the wiki's among
+// with none named (POST /watch/read), a watched guide among
 // them. What they had seen of each before is kept (MarkReadUndo),
 // for UnreadWatched. An error where it couldn't be written (KeepWatches),
 // or their watch file, so what is news to them, can't be read.
@@ -453,7 +458,7 @@ func (nw *News) ReadWatched(rq *shared.Req, slugs ...string) error {
 	})
 }
 
-// UnreadWatched: the watched pages slugs, or of the wiki's guide, that the request's user marked
+// UnreadWatched: the watched pages slugs, or guides, that the request's user marked
 // read without opening them have their news again: what they had seen of
 // each before is put back. An error as ReadWatched's.
 func (nw *News) UnreadWatched(rq *shared.Req, slugs ...string) error {

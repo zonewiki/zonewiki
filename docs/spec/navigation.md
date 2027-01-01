@@ -698,32 +698,37 @@ the task app says how many cards it shows and how many are unread (`zone:updates
 `refreshDueBadge` says the counts it got (`zone:counts`), and when the bell's number without the tasks' is not the number of unread rows, the rows are asked for again (`GET /updates?rows=1`: the template `updates_rows` alone) and put in the place of those shown, a row read here kept after them.
 Tests: `test_updates_is_a_page_with_the_tasks_that_have_news` in `tests/test_task_notify.py`, `test_a_row_says_the_page_its_folder_and_what_was_written` and `test_a_mention_is_marked_read_and_unread_again` in `tests/test_page_mentions.py`, `test_updates_says_everything_since_you_looked` and `test_a_watched_page_is_marked_read_and_unread_again` in `tests/test_watch.py`, `test_updates_rows_are_read_unread_and_undone` and `test_updates_sheet_is_as_wide_as_other_views` in `tests/e2e/test_task_assignee.py`.
 
-### When the wiki's guide changes
+### When a guide changes
 
-The wiki's guide steers every user's assistant (Guides in `docs/spec/users.md`), so every user is told when someone else changed it, on Updates and in the morning's mail (The morning's mail in `docs/spec/tasks.md`), a viewer too, whether they have an assistant connected or not.
-It is a kind of news of its own, not a watch: nobody has to watch the guide for it, it is not among what **You watch N things** lists, and nobody can turn it off, an admin neither.
+A guide steers the assistants of everyone who reads it (Guides in `docs/spec/users.md`), so each of them is told when someone else changed it, on Updates and in the morning's mail (The morning's mail in `docs/spec/tasks.md`), a viewer too, whether they have an assistant connected or not.
+It is a kind of news of its own, not a watch: nobody has to watch a guide for it, it is not among what **You watch N things** lists, and nobody can turn it off, an admin neither.
 
 | | |
 |---|---|
-| Which pages | the guide by each of its names at the top of the main space: `main/wiki-guide`, `main/AGENTS` and `main/CLAUDE`, in any case, a row a page; not the guide of a folder or a space |
-| What is said | which page, when, who changed it and how often since you last looked, and what changed since then; to who never looked the last change alone |
-| To who doesn't read the guide's past | that it changed and when, never who changed it, how often, or what (The wiki's guide's past outside the main space in `docs/spec/users.md`) |
-| Who never looked at it | is told, once: a new user learns that there is a guide, and after an upgrade nobody misses a change |
+| Which guides | the wiki's, by each of its names at the top of the main space (`main/wiki-guide`, `main/AGENTS`, `main/CLAUDE`, in any case); a made space's, at its top and in its folders; those of the main space's folders |
+| A guide of your own | no news: in your personal space or a private one it is yours and your assistant's alone. A watch of it tells as of any page |
+| Who is told | of the wiki's guide every user; of a space's who is in that space now, and nobody else, an admin neither |
+| **A row a space** | "Recipes: 3 guides changed", with each of them in it and one **Mark read** for all; the wiki's guide, "The wiki's guide changed", is a row of its own, also beside the main space's folders'. The bell counts a row as one. What is read is kept a guide |
+| What is said of each | which page, when, who changed it and how often since you last looked, and what changed since then; to who never looked the last change alone |
+| To who doesn't read the guide's past | that it changed and when, never who changed it, how often, or what: the wiki's guide, to who is outside the main space (The wiki's guide's past outside the main space in `docs/spec/users.md`) |
+| Who never looked at it | is told, once: a new user learns that there is a guide, who joins a space that it has some, all in one row, and after an upgrade nobody misses a change |
+| Who leaves a space | is told nothing more of its guides; back in it, only what changed meanwhile. An archived space's are told while you still see it, a closed one's to nobody |
 | Your own change | no news, and it takes away what was, as on a page you watch; your assistant's change is news |
-| A rename to another of the guide's names, a restore, an undo, a commit made by hand | a change like any other |
-| **A guide that is gone** | not told: deleted, or renamed to a name that is no guide, it steers nobody any more. A change of it not yet read is gone with it; made again, it is news |
+| A rename or a move to where it is a guide again, a restore, an undo, a commit made by hand | a change like any other |
+| **A guide that is gone** | not told: deleted, or renamed to a name that is no guide, it steers nobody any more. A change of it not yet read is gone with it; made again, it is news. One deleted by hand in the wiki's folder is gone once that is committed |
 | **Not committed yet** | an edit steers the assistants as soon as it is saved, by an auto-save too, before its commit; the news comes with the commit |
-| Read | by opening the guide or what its last change did, or by **Mark read**, which reads up to the change its row showed: one made since stays news. What an assistant reads for you is no look of yours |
+| Read | by opening the guide or what its last change did, or by **Mark read**, which reads up to the changes its row showed: one made since stays news. What an assistant reads for you is no look of yours |
 | Who watches it too | is told once, here: it is not among the watched pages' rows, their count or their part of the mail. One look reads it for both (the **new** mark in Changes), and beginning to watch it doesn't read it |
 | Nothing is told | in sharing mode, to a visitor, and without git |
-| **What can't be read is said** | "Whether the wiki's guide changed couldn't be read just now.", where the main space's history can't be read or the pages' last commits aren't known yet; what was known before stays. A watch file that can't be read is no look, so the news shows, and **Mark read** fails |
+| **What can't be read is said** | "Whether the wiki's guide changed couldn't be read just now.", and "Whether a guide of Recipes changed …" a space, to who is in it alone, where its history can't be read; "Whether a guide changed …" where the pages' last commits aren't known yet. What was known before stays. A watch file that can't be read is no look, so the news shows, and **Mark read** fails |
 
 An assistant is told nothing of it: no tool lists this news.
 
 How: `go/internal/news/guidenews.go`.
-`guidesOf` says which guides an asker is told of, and everything else goes over its pages.
-`guideNews` is the rule, the watched pages' without the watch (`Unseen`, which `Newer` asks too), by the same last commits and the same `seen` (How watching works, below), which for the guide is kept whether it is watched or not (`Shared.GuideTold`).
-`GuideShown` gives the rows and the line, `GuideCount` how many they are, `ReadGuides` marks read by each row's commit, and `UnreadWatched` takes that back for a day.
+`guidesOf` says which guides an asker is told of (`Shared.GuideTold`, by `SharedGuide` in `go/internal/access/guidepages.go`: a guide whose place isn't a user's own; and who sees it now), and everything else goes over its pages.
+It is asked with every page every user opens, so it reads no file and walks no list of pages: the names of the guides are kept beside the last commits and change with them (`guides` in `LastCommits`, `GuideCommits` in `go/internal/pages/lastchangeagain.go`).
+`guideNews` is the rule, the watched pages' without the watch (`Unseen`, which `Newer` asks too), by the same last commits and the same `seen` (How watching works, below), which for a guide is kept whether it is watched or not.
+`GuideShown` gives the rows (`GuideRow`) and the lines, `GuideCount` how many rows they are, `ReadGuides` marks a row's guides read, each by its commit, and `UnreadWatched` takes that back for a day.
 Tests: `go/internal/news/guidenews_test.go`.
 
 ## Mentions on pages
@@ -787,7 +792,7 @@ Tests: `tests/test_tell.py`, `TestTheMorningsMailHasThePagesYouWereToldOf` in `g
 
 You watch a page, or a folder, and Zonewiki tells you when someone else changes it (with git: the news is the history's).
 It is the pages' side of what following is for a task (Following a task in `docs/spec/tasks.md`): only yourself, nothing watches by itself, and you are told only of what you see.
-The wiki's guide is told to everyone without a watch (When the wiki's guide changes, above).
+A guide is told to who reads it without a watch (When a guide changes, above).
 
 ### Watching a page or a folder
 
@@ -842,7 +847,7 @@ The folder of these files, where it can't be listed, is said in the log and trie
 
 `watch` names a page by its slug and a folder by its path with a `/` after it, each with when the watch began (unix seconds);
 `seen` names, for a watched page, the commit that was its last when you last looked (or began to watch it): its time and its hash, since the history's times are whole seconds.
-Of the wiki's guide it is kept for who doesn't watch it too, and a watch begun sets none (When the wiki's guide changes, above).
+Of a guide told without a watch it is kept for who doesn't watch it too, and a watch begun sets none (When a guide changes, above).
 Beside them `read` keeps, for a day, what **Mark read** on Updates took (the mentions, and what you had seen of a page before), so that it can be unread again (Updates, above).
 A watch makes no commit and changes no page, so nobody's page loads again because someone watches it, and no reader is a commit's author.
 Lost with Zonewiki's folder, nobody watches anything, and nothing else happens.

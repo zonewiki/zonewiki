@@ -83,6 +83,11 @@ type Pages struct {
 		Wiki  string                      // the wiki they are of (cfg.Data then)
 		at    map[storage.StoreKey]lastAt // each store's head and stamp they are as of
 		Pages map[string]history.LastCommit
+		// guides: the keys of Pages with a guide's name, wherever they are
+		// (access.GuideAtTop of the last part): written with Pages alone
+		// (takeLast, dropLast), so the news of the guides, asked on every
+		// page by every user, walks these and not every page (GuideCommits).
+		guides map[string]bool
 		// first: of a page whose last commit was its repository's first
 		// when its store was scanned, the last-change table's row
 		// (lastChangeRows), shown in its place while Pages still has that commit.
