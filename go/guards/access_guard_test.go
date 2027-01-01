@@ -1171,6 +1171,7 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 	today := map[string]int{
 		"internal/content/changes.go ChangeItems":                 1, // no asker: a file of a commit Changes lists, shown only to who sees it
 		"internal/content/idledrafts.go commitIfIdle":             1, // no asker: an idle draft's own rel, committed for its writer
+		"internal/news/guidenews.go guideChange":                  1, // the history of a page guideNews gave, after CanSee of it (guidesOf)
 		"internal/news/watch.go changesSince":                     1, // a watched page's row: the caller lists only what the user sees (WatchedItems, CanSee)
 		"internal/pages/merge.go MayCommit":                       1, // an uncommitted file's rel from the store's own list, not a typed name
 		"internal/pages/merge.go EditorRead":                      1, // the editor's page, which its door judged (part B)
@@ -1214,6 +1215,7 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/mcp/mcptools.go Tools.versionOf":                1, // part C: the MCP doors
 		"internal/news/mentions.go MentionsFor":                   1, // after CanSee of the same name
 		"internal/news/watch.go WatchKey":                         1, // after NameFor of the same name
+		"internal/news/guidenews.go guideNews":                    1, // a page guidesOf gave, after CanSee of it
 		"internal/news/watch.go newsIn":                           1, // a page newsKnown gave, after CanSee of it (hasNews)
 		"internal/pages/deletedpages.go DeletedVersion":           1, // its callers judged the name first (RestoreDeletedOp: CanWrite; the web's revision: versionArg's refusePast)
 		"internal/pages/deletedpages.go DeletedPagesFor":          1, // a name from the history, not a typed one, after SeesPast of it

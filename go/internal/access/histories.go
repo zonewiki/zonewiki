@@ -6,7 +6,6 @@ package access
 
 import (
 	"context"
-	"path"
 	"slices"
 	"strings"
 	"zonewiki/internal/place"
@@ -38,7 +37,7 @@ func (ac *Access) PastFolders(user Asker) ([]string, error) {
 // guideAlone: of the main space user reads the past of the wiki's guide
 // and of nothing else (FindsPast): an admin outside it.
 func (ac *Access) guideAlone(user Asker) bool {
-	return !ac.Sees(place.Everyone(), user) && ac.FindsPast(ac.PlaceOf(path.Join(place.MainFolder(), GuideSlug)), user)
+	return !ac.Sees(place.Everyone(), user) && ac.FindsPast(ac.PlaceOf(WikiGuideSlug()), user)
 }
 
 // SeenPartsScope: the parts of the wiki user sees (seenStores), each with

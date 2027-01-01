@@ -39,6 +39,7 @@ type Req struct {
 	Pinned      []tasksyntax.ListInfo // the pinned lists (PinnedListsFor), once
 	Counts      *tasklogic.TaskCounts // the Tasks links' counts, once (the web's taskCountsOnce)
 	WatchNews   *int                  // WatchCount, once
+	GuideNews   *int                  // GuideCount, once
 	Files       []pagefiles.PageFile  // the store's listing of the pages, once (PageFiles)
 	stats       []pagefiles.PageStat  // the same with their mtimes, once
 	statsErr    error                 // why there are none though Files are, once (ListedStats)

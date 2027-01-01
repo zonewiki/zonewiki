@@ -9,6 +9,7 @@ package access
 import (
 	"path"
 	"strings"
+	"zonewiki/internal/place"
 )
 
 // GuideSlug: the user's guide for keeping this wiki, a page like any other.
@@ -18,6 +19,13 @@ import (
 //
 //zone:door
 const GuideSlug = "wiki-guide"
+
+// WikiGuideSlug: the page of the wiki's guide as the user writes it, in the
+// main space's folder: main/wiki-guide.
+// Open to the doors as a pure function: a slug, nothing read.
+//
+//zone:door
+func WikiGuideSlug() string { return path.Join(place.MainFolder(), GuideSlug) }
 
 // GuideFiles: the names of a folder's guide, lowercase (AGENTS.md and
 // CLAUDE.md in any case): written by who writes a guide where it is
@@ -31,6 +39,14 @@ var GuideFiles = map[string]bool{"agents.md": true, "claude.md": true}
 // wiki-guide.MD is no page's file.
 func GuideAtTop(name string) bool {
 	return strings.HasSuffix(name, ".md") && (strings.EqualFold(name, GuideSlug+".md") || GuideFiles[strings.ToLower(name)])
+}
+
+// GuideOfWiki: slug is one of the wiki's guide's own pages, which steer
+// every user's assistant (GuideAtTop in the main space's folder), by its
+// name alone, there or not: where PlaceOf gives the guide's place (OfGuide).
+func GuideOfWiki(slug string) bool {
+	name, inMain := strings.CutPrefix(slug, place.MainFolder()+"/")
+	return inMain && GuideAtTop(name+".md")
 }
 
 // GuideRefused: slug is a guide (GuidePage) that user doesn't

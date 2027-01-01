@@ -11,8 +11,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/news"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
@@ -202,10 +205,14 @@ func TestAnAdminOutsideMainTakesTheGuideBackAlone(t *testing.T) {
 	text, more := "# Guide\n\nfifth\n", "# Quince, more\n"
 	wikitest.LandTexts(t, wk, "bob", "More of main/plans", map[string]*string{"main/wiki-guide.md": &text, "main/plans.md": &more})
 	sha := storetest.HeadSHA(t, wk.Store, "main")
-	for _, target := range []string{"/updates", "/changes?watched=1"} {
-		if body := do("dana", "GET", target, nil).Body.String(); !strings.Contains(body, "main/wiki-guide/"+sha[:7]) || guidePastHidden.MatchString(body) {
-			t.Errorf("dana's %s: the guide's change %v, %q", target, strings.Contains(body, sha[:7]), guidePastHidden.FindString(body))
-		}
+	if body := do("dana", "GET", "/changes?watched=1", nil).Body.String(); !strings.Contains(body, "main/wiki-guide/"+sha[:7]) || guidePastHidden.MatchString(body) {
+		t.Errorf("dana's watched changes: the guide's change %v, %q", strings.Contains(body, sha[:7]), guidePastHidden.FindString(body))
+	}
+	// On Updates it is the guide's own news, not a watched page's.
+	if rows, _ := wk.News.GuideShown(&shared.Req{User: access.AsUser("dana")}); !slices.ContainsFunc(rows, func(r news.ShownWatched) bool {
+		return r.By == "bob" && strings.HasPrefix(r.DiffHref, "/diff/main/wiki-guide/"+sha[:7])
+	}) {
+		t.Errorf("the news of the guide to dana: %+v", rows)
 	}
 }
 

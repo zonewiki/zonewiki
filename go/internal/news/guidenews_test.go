@@ -1,0 +1,397 @@
+package news
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+	"zonewiki/internal/access"
+	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
+)
+
+// guideNewsWiki: a main space of alice, carol and val (a viewer), with
+// outside it oscar (an editor), vera (a viewer) and ann (an admin); the
+// wiki's guide, which carol made, then changed, and a page main/a of hers.
+func guideNewsWiki(t *testing.T) *newsWiki {
+	t.Helper()
+	wk := testNews(t, map[string]string{"main/a": "# A\n"})
+	newsWithUsers(t, wk, "alice", "carol", "val", "oscar", "vera", "ann")
+	users := wk.Store.Settings().Users
+	users["val"].Role, users["vera"].Role, users["ann"].Role = people.RoleViewer, people.RoleViewer, people.RoleAdmin
+	newsWriteSpace(t, wk, "main", "title = Main\nmembers = alice:owns, carol:writes, val:reads\n")
+	newsCommitText(t, wk, "carol", "main/wiki-guide.md", "# Guide\n\none\n", "Create main/wiki-guide")
+	newsCommitText(t, wk, "carol", "main/wiki-guide.md", "# Guide\n\ntwo\n", "Update main/wiki-guide")
+	return wk
+}
+
+// Who watches the wiki's guide from outside the main space, whose past
+// they don't see (FindsPast), isn't told who changed it, on Updates or in
+// the morning's mail.
+func TestAWatcherOutsideIsNotToldWhoChangedTheGuide(t *testing.T) {
+	t.Parallel()
+	wk := guideNewsWiki(t)
+	oscar := access.AsUser("oscar")
+	if key := wk.WatchKey(oscar, "main/wiki-guide", ""); key != "main/wiki-guide" {
+		t.Fatalf("oscar may not watch the guide: %q", key)
+	}
+	wk.ChangeWatches("oscar", func(w *shared.Watched) bool {
+		w.Watch = map[string]int64{"main/wiki-guide": 1}
+		return true
+	})
+	rows, _ := wk.WatchedShown(&shared.Req{User: oscar})
+	for _, row := range rows {
+		if row.By != "" {
+			t.Errorf("Updates names %q", row.By)
+		}
+	}
+	if _, body := wk.digestFor("oscar", time.Unix(2, 0), wk.Now()).mail(wk.Settings()); strings.Contains(body, "carol") {
+		t.Errorf("the mail names carol:\n%s", body)
+	}
+}
+
+// guideRow: a row of GuideShown as the tests compare it.
+type guideRow struct {
+	slug, by string
+	changes  int
+	diff     bool
+}
+
+// guideTold: what user is told of the guide: its rows, which its count is.
+func guideTold(t *testing.T, wk *newsWiki, rq *shared.Req) []guideRow {
+	t.Helper()
+	rows, unread := wk.GuideShown(rq)
+	if unread != "" {
+		t.Errorf("%s: %s", rq.User.Name, unread)
+	}
+	if n := wk.GuideCount(rq); n != len(rows) {
+		t.Errorf("%s: the count %d, rows %+v", rq.User.Name, n, rows)
+	}
+	var out []guideRow
+	for _, r := range rows {
+		if r.At.IsZero() || r.Sha == "" || r.Title != "Guide" || r.Href != "/page/"+r.Slug {
+			t.Errorf("%s: the row %+v", rq.User.Name, r)
+		}
+		out = append(out, guideRow{r.Slug, r.By, r.Changes, r.DiffHref != ""})
+	}
+	return out
+}
+
+// guideSha: the last change of the guide, as its row has it.
+func guideSha(t *testing.T, wk *newsWiki, rq *shared.Req) string {
+	t.Helper()
+	rows, _ := wk.GuideShown(rq)
+	if len(rows) != 1 {
+		t.Fatalf("%s: rows %+v", rq.User.Name, rows)
+	}
+	return rows[0].Sha
+}
+
+// Every user is told once that the guide changed, though they watch
+// nothing and never looked: the last change alone. Who made it, how many and
+// the diff only to who reads its past; nothing to who made it, a visitor,
+// no one, a user who is disabled, or in sharing mode. It is no watch.
+func TestEveryUserIsToldThatTheGuideChanged(t *testing.T) {
+	t.Parallel()
+	wk := guideNewsWiki(t)
+	named, unnamed := []guideRow{{"main/wiki-guide", "carol", 1, true}}, []guideRow{{"main/wiki-guide", "", 0, false}}
+	wk.Settings().Users["gone"] = &people.User{Name: "gone", Role: people.RoleEditor, Disabled: true}
+	for _, c := range []struct {
+		name string
+		rq   shared.Req
+		want []guideRow
+	}{
+		{"in the main space", shared.Req{User: access.AsUser("alice")}, named},
+		{"a viewer in it", shared.Req{User: access.AsUser("val")}, named},
+		{"who made it", shared.Req{User: access.AsUser("carol")}, nil},
+		{"an editor outside", shared.Req{User: access.AsUser("oscar")}, unnamed},
+		{"a viewer outside", shared.Req{User: access.AsUser("vera")}, unnamed},
+		{"an admin outside", shared.Req{User: access.AsUser("ann")}, named},
+		{"a connection without the main space", shared.Req{User: access.Asker{Name: "alice", OnlySpaces: true, Spaces: []string{"dev"}}}, unnamed},
+		{"a visitor", shared.Req{User: access.Asker{Name: store.Visitor}}, nil},
+		{"no one", shared.Req{}, nil},
+		{"disabled", shared.Req{User: access.AsUser("gone")}, nil},
+		{"sharing mode", shared.Req{User: access.AsUser("alice"), Sharing: true}, nil},
+	} {
+		if got := guideTold(t, wk, &c.rq); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
+		}
+		if n := wk.WatchCount(&c.rq); n != 0 || len(wk.WatchedItems(c.rq.User)) != 0 {
+			t.Errorf("%s: watches %v, %d of them with news", c.name, wk.WatchedItems(c.rq.User), n)
+		}
+	}
+	wk.Cfg.Caps.History = false
+	if got := guideTold(t, wk, &shared.Req{User: access.AsUser("alice")}); got != nil {
+		t.Errorf("without a history: %+v", got)
+	}
+}
+
+// Which pages it is of: the guide by any of its names, in any case, a row a
+// page; not a folder's guide. One deleted is told no longer, one renamed to
+// another of the names is.
+func TestTheGuideIsToldByEachOfItsNames(t *testing.T) {
+	t.Parallel()
+	wk := guideNewsWiki(t)
+	slugs := func() (out []string) {
+		for _, r := range guideTold(t, wk, &shared.Req{User: access.AsUser("alice")}) {
+			out = append(out, r.slug)
+		}
+		slices.Sort(out)
+		return out
+	}
+	newsCommitText(t, wk, "carol", "main/Claude.md", "# Guide\n", "Create main/Claude")
+	newsCommitText(t, wk, "carol", "main/sub/AGENTS.md", "# Guide\n", "Create main/sub/AGENTS")
+	if got := slugs(); !slices.Equal(got, []string{"main/Claude", "main/wiki-guide"}) {
+		t.Errorf("told of %v", got)
+	}
+	text := "# Guide\n\ntwo\n"
+	if _, err := wk.Store.Land(store.Landing{User: "carol", Message: "Rename", Writes: []storage.Write{{Rel: "main/wiki-guide.md"}, {Rel: "main/AGENTS.md", Text: &text}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := slugs(); !slices.Equal(got, []string{"main/AGENTS", "main/Claude"}) {
+		t.Errorf("renamed, told of %v", got)
+	}
+	if _, err := wk.Store.Land(store.Landing{User: "carol", Message: "Delete", Writes: []storage.Write{{Rel: "main/Claude.md"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := slugs(); !slices.Equal(got, []string{"main/AGENTS"}) {
+		t.Errorf("deleted, told of %v", got)
+	}
+	if storetest.KeptWhole() {
+		return
+	}
+	if err := os.Remove(filepath.Join(wk.Cfg.Data, "main", "AGENTS.md")); err != nil {
+		t.Fatal(err)
+	}
+	if got := slugs(); got != nil {
+		t.Errorf("deleted by hand, not committed: told of %v", got)
+	}
+}
+
+// Mark read reads the change its row showed, kept over another write and
+// a restart for who watches nothing; one made since stays, told from there;
+// it can be marked unread. Opening the guide reads it.
+func TestTheGuidesNewsIsRead(t *testing.T) {
+	t.Parallel()
+	wk := guideNewsWiki(t)
+	rq := &shared.Req{User: access.AsUser("alice")}
+	first := guideSha(t, wk, rq)
+	second := newsCommitText(t, wk, "ann", "main/wiki-guide.md", "# Guide\n\nthree\n", "Update main/wiki-guide")
+	newsCommitText(t, wk, "carol", "main/wiki-guide.md", "# Guide\n\nfour\n", "Update main/wiki-guide")
+	read := func(sha string) {
+		t.Helper()
+		if err := wk.ReadGuides(rq, map[string]string{"main/wiki-guide": sha, "main/a": sha}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(when string, rows ...guideRow) {
+		t.Helper()
+		if got := guideTold(t, wk, rq); !slices.Equal(got, rows) {
+			t.Errorf("%s: %+v, want %+v", when, got, rows)
+		}
+	}
+	unseen := guideRow{"main/wiki-guide", "carol", 1, true}
+	read("0000000")
+	want("a change that isn't its own marked", unseen)
+	read(first)
+	want("two changes after the one marked", guideRow{"main/wiki-guide", "carol and ann", 2, true})
+	read(second)
+	want("one change after the one marked", unseen)
+	last := guideSha(t, wk, rq)
+	read(last)
+	want("the last one marked")
+	newsMailOn(t, wk, "alice", "mentioned") // another write of the file
+	newsMailOn(t, wk, "alice", "")
+	if b, err := os.ReadFile(wk.WatchPath("alice")); err != nil || !strings.Contains(string(b), `"sha": "`+last+`"`) {
+		t.Errorf("the file after another write: %s (%v)", b, err)
+	}
+	wk.WatchStore.By = nil // as at a start
+	want("read again")
+	if err := wk.UnreadWatched(rq, "main/wiki-guide"); err != nil {
+		t.Fatal(err)
+	}
+	want("marked unread", unseen)
+	wk.LookedAt(rq, "main/wiki-guide")
+	want("opened")
+}
+
+// A row marked read after a newer change was seen elsewhere takes that look
+// back to nothing older.
+func TestAnOlderGuideRowTakesNoLookBack(t *testing.T) {
+	newsOnDiskOnly(t, "commits dated by git's own clock")
+	t.Parallel()
+	wk := guideNewsWiki(t)
+	rq := &shared.Req{User: access.AsUser("alice")}
+	shown := guideSha(t, wk, rq)
+	later := shared.SeenAt{At: time.Now().Unix() + 60, Sha: strings.Repeat("a", 40)}
+	wk.ChangeWatches("alice", func(w *shared.Watched) bool { w.Seen["main/wiki-guide"] = later; return true })
+	wk.LastCommits.Lock()
+	c := wk.LastCommits.Pages["main/wiki-guide.md"]
+	c.At, c.Sha = later.At+60, strings.Repeat("b", 40)
+	wk.LastCommits.Pages["main/wiki-guide.md"] = c
+	wk.LastCommits.Unlock()
+	if err := wk.ReadGuides(rq, map[string]string{"main/wiki-guide": shown}); err != nil {
+		t.Fatal(err)
+	}
+	if got := wk.WatchesOf("alice").Seen["main/wiki-guide"]; got != later {
+		t.Errorf("seen %+v, want %+v", got, later)
+	}
+}
+
+// A watch of the guide, or of the folder it is in, doesn't read its news,
+// nor has it among the watched pages' and their lines: it is told once.
+func TestAWatchedGuideIsToldOnce(t *testing.T) {
+	t.Parallel()
+	wk := guideNewsWiki(t)
+	rq := &shared.Req{User: access.AsUser("alice")}
+	for _, key := range []string{"main/wiki-guide", "main/"} {
+		if err := wk.SetWatch(rq.User, key, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := guideTold(t, wk, rq); len(got) != 1 {
+		t.Errorf("after the watch began: %+v", got)
+	}
+	wk.ChangeWatches("alice", func(w *shared.Watched) bool { w.Watch["main/wiki-guide"], w.Watch["main/"] = 1, 1; return true })
+	newsCommitText(t, wk, "carol", "main/a.md", "# A\n\ncarol's\n", "Update main/a")
+	rows, _ := wk.WatchedShown(rq)
+	if len(rows) != 1 || rows[0].Slug != "main/a" || wk.WatchCount(rq) != 1 {
+		t.Errorf("the watched pages: %+v, count %d; want main/a alone", rows, wk.WatchCount(rq))
+	}
+	d := wk.digestFor("alice", time.Unix(2, 0), wk.Now())
+	if len(d.Pages) != 1 || d.OlderPages != 0 || len(d.Guide) != 1 {
+		t.Errorf("the mail: %+v", d)
+	}
+	if _, has := wk.WatchNewsFor(rq.User, nil)["main/wiki-guide"]; !has {
+		t.Error("Changes doesn't mark the watched guide's change as new")
+	}
+	wk.LookedAt(rq, "main/wiki-guide")
+	if _, has := wk.WatchNewsFor(rq.User, nil)["main/wiki-guide"]; has || len(guideTold(t, wk, rq)) != 0 {
+		t.Error("one look doesn't read both")
+	}
+	for _, text := range []string{"three", "four"} {
+		newsCommitText(t, wk, "carol", "main/wiki-guide.md", "# Guide\n\n"+text+"\n", "Update main/wiki-guide")
+	}
+	wk.ChangeWatches("alice", func(w *shared.Watched) bool {
+		w.Watch["main/wiki-guide"] = time.Now().Unix() + 60
+		delete(w.Watch, "main/")
+		return true
+	})
+	if got := guideTold(t, wk, &shared.Req{User: rq.User}); len(got) != 1 || got[0].changes != 2 {
+		t.Errorf("a watch begun after both changes: %+v, want both", got)
+	}
+}
+
+// What can't be read is never silence: the last commits not known, or the
+// main space's not read, say so to who watches nothing, and what was known
+// stays; a watch file that can't be read is no look, and Mark read fails.
+func TestWhatCantBeReadOfTheGuideIsSaid(t *testing.T) {
+	alice := access.AsUser("alice")
+	t.Run("not known yet", func(t *testing.T) {
+		wk := guideNewsWiki(t)
+		watchUnreadRestart(wk)
+		ended, end := context.WithCancel(context.Background())
+		end()
+		rq := &shared.Req{User: alice, Ctx: ended}
+		if rows, unread := wk.GuideShown(rq); len(rows) != 0 || unread != guideUnreadSaid {
+			t.Errorf("rows %+v, the line %q", rows, unread)
+		}
+		wk.Settings().Users["oscar"].Disabled = true
+		if rows, unread := wk.GuideShown(&shared.Req{User: access.AsUser("oscar"), Ctx: ended}); rows != nil || unread != "" {
+			t.Errorf("disabled: rows %+v, the line %q", rows, unread)
+		}
+		if rows, unread := wk.GuideShown(&shared.Req{User: alice, Ctx: ended, Sharing: true}); rows != nil || unread != "" {
+			t.Errorf("sharing mode: rows %+v, the line %q", rows, unread)
+		}
+	})
+	t.Run("the main space", func(t *testing.T) {
+		newsOnDiskOnly(t, "a space's folder that can't be read")
+		for _, when := range []string{"from the start", "later"} {
+			wk := guideNewsWiki(t)
+			wk.ChangeWatches("val", func(w *shared.Watched) bool { w.Watch = map[string]int64{"main/wiki-guide": 1}; return true })
+			known := 0
+			if when == "later" {
+				known = len(guideTold(t, wk, &shared.Req{User: alice}))
+			} else {
+				watchUnreadRestart(wk)
+			}
+			dir := filepath.Join(wk.Cfg.Data, "main")
+			if err := os.Chmod(dir, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+			for _, name := range []string{"alice", "oscar", "val"} {
+				if rows, unread := wk.GuideShown(&shared.Req{User: access.AsUser(name)}); len(rows) != known || unread != guideUnreadSaid {
+					t.Errorf("%s, %s: rows %+v, the line %q", when, name, rows, unread)
+				}
+			}
+			if when == "later" {
+				if err := wk.ReadGuides(&shared.Req{User: alice}, map[string]string{"main/wiki-guide": "0000000"}); err == nil {
+					t.Error("a row's change that can't be looked up is marked read")
+				}
+			}
+			if line := wk.WatchUnread(access.AsUser("val")); line != "" {
+				t.Errorf("%s, a watch of the guide alone: %q too", when, line)
+			}
+			if d := wk.digestFor("alice", time.Unix(2, 0), wk.Now()); d.guideUnread == "" || d.worthSending() {
+				t.Errorf("%s, the mail: %+v", when, d)
+			}
+			_ = os.Chmod(dir, 0o755)
+		}
+	})
+	t.Run("the watch file", func(t *testing.T) {
+		wk := guideNewsWiki(t)
+		rq := &shared.Req{User: alice}
+		sha := guideSha(t, wk, rq)
+		brokenWatchFile(t, wk.Content, "alice")
+		wk.WatchStore.By = nil
+		if got := guideTold(t, wk, rq); len(got) != 1 {
+			t.Errorf("told %+v", got)
+		}
+		if err := wk.ReadGuides(rq, map[string]string{"main/wiki-guide": sha}); err == nil {
+			t.Error("Mark read says it was kept")
+		}
+	})
+}
+
+// The morning's mail has the guide's change, from before the last mail too,
+// as no mail went out for it alone; named to who reads its past alone.
+func TestTheMorningsMailHasTheGuide(t *testing.T) {
+	t.Parallel()
+	wk := guideNewsWiki(t)
+	now := wk.Now()
+	for _, c := range []struct {
+		name  string
+		since time.Time
+		by    string
+		end   string
+	}{
+		{"alice", time.Unix(2, 0), "by carol ", "\n"},
+		{"oscar", time.Unix(2, 0), "", "\n"},
+		{"alice", now.Add(time.Hour), "by carol ", ", not looked at yet\n"},
+		{"carol", time.Unix(2, 0), "none", ""},
+	} {
+		d := wk.digestFor(c.name, c.since, now)
+		if d.worthSending() {
+			t.Errorf("%s: a mail is sent for the guide alone", c.name)
+		}
+		_, body := d.mail(wk.Settings())
+		if c.by == "none" {
+			if strings.Contains(body, "GUIDE") {
+				t.Errorf("%s:\n%s", c.name, body)
+			}
+			continue
+		}
+		rows, _ := wk.GuideShown(&shared.Req{User: access.AsUser(c.name)})
+		want := "\nTHE WIKI'S GUIDE, WHICH YOUR ASSISTANTS FOLLOW\n\n  main/wiki-guide, changed " + c.by + "on " + rows[0].At.Format("Jan 2, 15:04") + c.end
+		if !strings.Contains(body, want) || c.by == "" && strings.Contains(body, "carol") {
+			t.Errorf("%s: no %q in:\n%s", c.name, want, body)
+		}
+	}
+}

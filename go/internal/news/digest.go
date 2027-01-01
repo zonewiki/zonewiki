@@ -292,6 +292,11 @@ type digest struct {
 	// that they haven't opened; OlderMentions: how many more from before it.
 	Mentions      []ShownMention
 	OlderMentions int
+	// Guide: the pages of the wiki's guide whose last change the user hasn't
+	// seen, the latest first, from before the last mail too; guideUnread: the
+	// line that it couldn't be read (guideUnreadSaid).
+	Guide       []digestGuide
+	guideUnread string
 	// Pages: the watched pages changed since the last mail that have news;
 	// OlderPages: how many more have news from before it.
 	Pages      []digestPage
@@ -321,7 +326,7 @@ type digestPage struct{ Slug, By string }
 // worthSending: something is new since the last mail, or due today. What
 // is only overdue, or was told before and not read, sends no mail of its
 // own: it would be the same mail every morning; nor do watched pages or
-// tasks that couldn't be read.
+// tasks that couldn't be read, nor the wiki's guide, changed or not read.
 func (d digest) worthSending() bool {
 	return len(d.Updates)+len(d.Mentions)+len(d.Pages)+len(d.DueToday) > 0
 }
@@ -371,11 +376,15 @@ func (nw *News) digestFor(name string, since, t time.Time) digest {
 			d.OlderMentions++
 		}
 	}
-	// Watched pages, A–Z. What of them couldn't be read is asked before too: a
+	nw.addGuide(&d, user)
+	// Watched pages, A–Z, but the wiki's guide. What of them couldn't be read is asked before too: a
 	// look that ends in between has it read, too late for this mail.
 	d.pagesUnread = nw.WatchUnread(user)
 	news := nw.WatchNewsFor(user, nil)
 	for slug, c := range news {
+		if nw.GuideTold(slug) {
+			continue
+		}
 		if c.At <= since.Unix() {
 			d.OlderPages++
 			continue
@@ -437,6 +446,13 @@ func (d digest) subject() string {
 	}
 	count(len(d.Updates), "update", "updates")
 	count(len(d.Mentions), "mention", "mentions")
+	guides := 0
+	for _, g := range d.Guide {
+		if !g.Older {
+			guides++
+		}
+	}
+	count(guides, "change of the wiki's guide", "changes of the wiki's guide")
 	count(len(d.Pages), "watched page changed", "watched pages changed")
 	count(len(d.DueToday), "task due today", "tasks due today")
 	return store.AppName + ": " + strings.Join(parts, ", ")
@@ -497,6 +513,7 @@ func (d digest) mail(s *people.Settings) (subject, body string) {
 			b.WriteString("\n  All of them: " + s.BaseURL + tasklogic.UpdatesHref + "\n")
 		}
 	}
+	d.guidePart(&b, link)
 	d.pagesPart(&b, s.BaseURL, link)
 	tasks("DUE TODAY", d.DueToday)
 	tasks("OVERDUE", d.Overdue)

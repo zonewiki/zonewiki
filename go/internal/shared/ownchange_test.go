@@ -30,5 +30,8 @@ func TestOwnChangeCountsTheCoWriters(t *testing.T) {
 		if got := w.Newer(alice, "p", 2, "abc", "alice", email, c.m); got == c.own {
 			t.Errorf("%s: Newer %v, want %v", c.name, got, !c.own)
 		}
+		if got := (Watched{}).Unseen(alice, "p", 2, "abc", "alice", email, c.m); got == c.own {
+			t.Errorf("%s, not watched: Unseen %v, want %v", c.name, got, !c.own)
+		}
 	}
 }

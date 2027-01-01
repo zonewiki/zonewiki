@@ -8,6 +8,7 @@
 package news
 
 import (
+	"cmp"
 	"maps"
 	"net/url"
 	"slices"
@@ -79,15 +80,16 @@ func (nw *News) commitChangedBy(c history.LastCommit, name string) string {
 // (its title, and Folder, the folder it is in with a "/" after it), who
 // changed it since the user last looked (By: "bob", "bob and carol") and
 // when the last time, how often (Changes), and what that did: the diff of
-// all of it, or of the last change where one alone is known.
+// all of it, or of the last change where one alone is known. Sha: the last
+// change itself. A page of the wiki's guide has the same row (GuideShown).
 // Open to the doors as a type they show.
 //
 //zone:door
 type ShownWatched struct {
-	Slug, Title, Folder, By, Href, DiffHref string
-	Changes                                 int
-	At                                      time.Time
-	nw                                      *News // the wiki it is of, whose clock says how long ago (Ago)
+	Slug, Title, Folder, By, Href, DiffHref, Sha string
+	Changes                                      int
+	At                                           time.Time
+	nw                                           *News // the wiki it is of, whose clock says how long ago (Ago)
 }
 
 // Ago: when it changed, as a row says it ("2 hours ago").
@@ -101,34 +103,48 @@ const (
 	watchedLogMost   = 50
 )
 
+// shownChange: the page slug as a row, by its last change c, named as user
+// is told who made it.
+func (nw *News) shownChange(user access.Asker, slug string, c history.LastCommit) ShownWatched {
+	return ShownWatched{nw: nw, Slug: slug, By: nw.commitChangedBy(c, user.Name), Changes: 1, Href: mdtext.PathURL("page", slug), Sha: c.Sha,
+		DiffHref: mdtext.PathURL("diff", slug) + "/" + history.ShortID(c.Sha), At: time.Unix(c.At, 0).In(nw.Zone())}
+}
+
+// sinceLooked: the row tells all that changed since user, who watches w,
+// last looked (changesSince), where that is more than its last change.
+func (s *ShownWatched) sinceLooked(nw *News, w shared.Watched, user access.Asker) {
+	if n, by, base := changesSince(w, nw, user, s.Slug); n > 1 {
+		s.Changes, s.By = n, by
+		if base != "" {
+			s.DiffHref += "?since=" + history.ShortID(base)
+		}
+	}
+}
+
+// latestFirst: the order of Updates' rows of pages.
+func latestFirst(a, b ShownWatched) int {
+	return cmp.Or(b.At.Compare(a.At), strings.Compare(a.Slug, b.Slug))
+}
+
 // WatchedShown: the watched pages with news for the request's user, the
-// latest change first: at most watchedShownMost, and how many more.
+// latest change first: at most watchedShownMost, and how many more. Not the
+// wiki's guide (GuideShown).
 func (nw *News) WatchedShown(rq *shared.Req) (out []ShownWatched, more int) {
 	user := rq.Who()
 	w := nw.WatchesOf(user.Name)
 	for slug, c := range nw.WatchNews(rq) {
-		out = append(out, ShownWatched{nw: nw, Slug: slug, By: nw.commitChangedBy(c, user.Name), Changes: 1, Href: mdtext.PathURL("page", slug),
-			DiffHref: mdtext.PathURL("diff", slug) + "/" + history.ShortID(c.Sha), At: time.Unix(c.At, 0).In(nw.Zone())})
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if !out[i].At.Equal(out[j].At) {
-			return out[i].At.After(out[j].At)
+		if !nw.GuideTold(slug) {
+			out = append(out, nw.shownChange(user, slug, c))
 		}
-		return out[i].Slug < out[j].Slug
-	})
+	}
+	slices.SortFunc(out, latestFirst)
 	if len(out) > watchedShownMost {
 		out, more = out[:watchedShownMost], len(out)-watchedShownMost
 	}
 	for i := range out {
 		s := &out[i]
 		s.Title, s.Folder = nw.shownTitle(s.Slug)
-		n, by, base := changesSince(w, nw, user, s.Slug)
-		if n > 1 {
-			s.Changes, s.By = n, by
-			if base != "" {
-				s.DiffHref += "?since=" + history.ShortID(base)
-			}
-		}
+		s.sinceLooked(nw, w, user)
 	}
 	return out, more
 }
@@ -147,7 +163,8 @@ func (nw *News) shownTitle(slug string) (title, folder string) {
 	return title, folder
 }
 
-// changesSince: what happened on the watched page slug since user last
+// changesSince: what happened on the watched page slug (of the wiki's guide,
+// watched or not, whenever a watch of it began) since user last
 // looked, from its history (the latest watchedLogMost commits): how many
 // changes others made, who ("bob", "bob and carol", "bob, carol and 2
 // others"), and base, the commit before all of them (what the user saw:
@@ -160,6 +177,9 @@ func changesSince(w shared.Watched, nw *News, user access.Asker, slug string) (n
 		return 0, "", ""
 	}
 	since, _ := w.Covers(slug)
+	if nw.GuideTold(slug) {
+		since = 0
+	}
 	seen := w.Seen[slug]
 	var names []string
 	log, err := nw.GitLog(path, watchedLogMost)
@@ -288,10 +308,15 @@ func newsKnown(w shared.Watched, nw *News, user access.Asker) map[string]history
 }
 
 // WatchCount: how many watched pages have news for the request's user,
-// once a request.
+// once a request: not the wiki's guide (GuideCount).
 func (nw *News) WatchCount(rq *shared.Req) int {
 	if rq.WatchNews == nil {
-		n := len(nw.WatchNews(rq))
+		n := 0
+		for slug := range nw.WatchNews(rq) {
+			if !nw.GuideTold(slug) {
+				n++
+			}
+		}
 		rq.WatchNews = &n
 	}
 	return *rq.WatchNews
@@ -306,7 +331,8 @@ const watchUnreadSaid = "Some pages you watch couldn't be read just now. What ch
 // "" where all could. It counts as nothing new, nothing of it is marked
 // seen, and the news come once it can be read. Asked after the news
 // themselves, which look again (WatchNewsFor); the mail and Updates ask
-// before too, for a look that ends in between.
+// before too, for a look that ends in between. Nothing of a watch of the
+// wiki's guide itself, which has a line of its own (guideUnreadSaid).
 func (nw *News) WatchUnread(user access.Asker) string {
 	if !nw.MayWatch(user) || !nw.Cfg.Caps.History {
 		return ""
@@ -316,7 +342,7 @@ func (nw *News) WatchUnread(user access.Asker) string {
 		return ""
 	}
 	for key := range nw.WatchesOf(user.Name).Watch {
-		if slices.ContainsFunc(unread, func(place string) bool { return watchLacks(nw, user, key, place) }) {
+		if !nw.GuideTold(key) && slices.ContainsFunc(unread, func(place string) bool { return watchLacks(nw, user, key, place) }) {
 			return watchUnreadSaid
 		}
 	}
@@ -338,7 +364,8 @@ func watchLacks(nw *News, user access.Asker, key, unread string) bool {
 }
 
 // SetWatch: user watches the page or folder key from now on, or no longer
-// (on false). A page is seen as it is when its watch begins. An error
+// (on false). A page is seen as it is when its watch begins, but the wiki's
+// guide, whose news stays unread (guideNews). An error
 // where it couldn't be kept (KeepWatches).
 func (nw *News) SetWatch(user access.Asker, key string, on bool) error {
 	var last history.LastCommit
@@ -352,7 +379,7 @@ func (nw *News) SetWatch(user access.Asker, key string, on bool) error {
 		switch {
 		case on && !has:
 			w.Watch[key] = nw.Now().Unix()
-			if _, covered := w.Seen[key]; !covered && last.Sha != "" {
+			if _, covered := w.Seen[key]; !covered && last.Sha != "" && !nw.GuideTold(key) {
 				w.Seen[key] = shared.SeenAt{At: last.At, Sha: last.Sha}
 			}
 		case !on && has:
@@ -366,14 +393,20 @@ func (nw *News) SetWatch(user access.Asker, key string, on bool) error {
 
 // LookedAt: the request's user looked at the page slug (its view, or the
 // diff of its last change): its news is read. Nothing is written for a
-// page without news for them.
+// page without news for them. Of the wiki's guide, watched or not.
 func (nw *News) LookedAt(rq *shared.Req, slug string) {
 	nw.readMention(rq.Who().Name, slug) // and what named them there
-	c, ok := nw.WatchNews(rq)[slug]
+	var news map[string]history.LastCommit
+	if nw.GuideTold(slug) {
+		news, _ = nw.guideNews(rq.Who(), rq)
+	} else {
+		news = nw.WatchNews(rq)
+	}
+	c, ok := news[slug]
 	if !ok {
 		return
 	}
-	rq.WatchNews = nil
+	rq.WatchNews, rq.GuideNews = nil, nil
 	nw.ChangeWatches(rq.Who().Name, func(w *shared.Watched) bool {
 		w.Seen[slug] = shared.SeenAt{At: c.At, Sha: c.Sha}
 		return true
@@ -391,7 +424,8 @@ func (nw *News) LastCommitIs(slug, sha string) bool {
 
 // ReadWatched: the news of the watched pages slugs is read by the
 // request's user (Mark read and Mark all read on Updates), of all of them
-// with none named (POST /watch/read). What they had seen of each before is kept (MarkReadUndo),
+// with none named (POST /watch/read), a watched guide of the wiki's among
+// them. What they had seen of each before is kept (MarkReadUndo),
 // for UnreadWatched. An error where it couldn't be written (KeepWatches),
 // or their watch file, so what is news to them, can't be read.
 func (nw *News) ReadWatched(rq *shared.Req, slugs ...string) error {
@@ -405,7 +439,7 @@ func (nw *News) ReadWatched(rq *shared.Req, slugs ...string) error {
 		}
 		news = only
 	}
-	rq.WatchNews = nil
+	rq.WatchNews, rq.GuideNews = nil, nil
 	return nw.KeepWatches(rq.Who().Name, func(w *shared.Watched) bool {
 		if len(news) == 0 {
 			return false
@@ -419,11 +453,11 @@ func (nw *News) ReadWatched(rq *shared.Req, slugs ...string) error {
 	})
 }
 
-// UnreadWatched: the watched pages slugs that the request's user marked
+// UnreadWatched: the watched pages slugs, or of the wiki's guide, that the request's user marked
 // read without opening them have their news again: what they had seen of
 // each before is put back. An error as ReadWatched's.
 func (nw *News) UnreadWatched(rq *shared.Req, slugs ...string) error {
-	rq.WatchNews = nil
+	rq.WatchNews, rq.GuideNews = nil, nil
 	return nw.KeepWatches(rq.Who().Name, func(w *shared.Watched) bool {
 		if w.Read == nil {
 			return false

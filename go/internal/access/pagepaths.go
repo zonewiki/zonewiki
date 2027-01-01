@@ -557,7 +557,7 @@ func (ac *Access) PartPages(take func(place.Place) bool) (pages []pagefiles.Page
 	}
 	main := place.MainFolder()
 	for _, folder := range parts {
-		if take(ac.PlaceIn(folder)) || folder == main && take(ac.PlaceOf(path.Join(main, GuideSlug))) {
+		if take(ac.PlaceIn(folder)) || folder == main && take(ac.PlaceOf(WikiGuideSlug())) {
 			list(folder, storage.Under(folder))
 		}
 	}
@@ -600,7 +600,7 @@ func (ac *Access) WritablePagesStrict(user Asker, under string) ([]pagefiles.Pag
 		return nil, err
 	}
 	main := place.MainFolder()
-	guide := path.Join(main, GuideSlug)
+	guide := WikiGuideSlug()
 	if (foldedIn(under, main) || foldedIn(main, under)) && ac.CanWrite(user, guide) && !ac.CanFind(user, guide) {
 		in = in.And(ac.mainPagesScope())
 	}

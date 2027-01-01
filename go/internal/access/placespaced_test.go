@@ -58,6 +58,9 @@ func TestPlaceSpacedRelTable(t *testing.T) {
 		if got := ac.PlaceOf(rel); got != want {
 			t.Errorf("PlaceOf(%q) = %+v, want %+v", rel, got, want)
 		}
+		if got := GuideOfWiki(rel); got != (want == guide) {
+			t.Errorf("GuideOfWiki(%q) = %v, its place %+v", rel, got, want)
+		}
 	}
 	for rel, want := range map[string]place.Place{
 		"main/x.md": place.Everyone(), "main/wiki-guide.md": guide, "main/AGENTS.md": guide, "main/Claude.md": guide,

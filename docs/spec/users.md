@@ -723,11 +723,13 @@ Tests: `go/internal/pages/guideproposals_test.go`.
 An admin who isn't in the main space sees and takes back earlier versions of the wiki's guide, which they read and write anyway, and of nothing else there.
 Their assistant reads those versions and takes none back.
 An editor or a viewer outside, and an admin's connection not given the main space, see none of it; a space's guide stays its members'.
+They are told that the guide changed and when, as everyone is, never who changed it, how often, or what (When the wiki's guide changes in `docs/spec/navigation.md`).
 
 | Where | What such an admin gets |
 |---|---|
 | The guide's History, a version, a diff, `history` with its slug | its versions, but those from when the page had another name in the main space |
-| Changes, `history` without a slug, the news of a watched guide | the commits that changed the guide: one that changed it alone as written, one that changed other files too (by hand as well) in Zonewiki's words, for the guide alone |
+| The news that the guide changed | who changed it, how often and what, as in the main space |
+| Changes, `history` without a slug | the commits that changed the guide: one that changed it alone as written, one that changed other files too (by hand as well) in Zonewiki's words, for the guide alone |
 | Uncommitted Changes, Commit all | the guide, where it is not committed |
 | Deleted Pages | the guide, if it was deleted |
 | Undo (not `undo_changes`, as no assistant writes the guide) | of a commit that changed the guide alone; one that changed other files too is answered as no change at all, as an undo takes a commit back whole |
@@ -762,6 +764,8 @@ A wiki with no admin (named before roles) has no one who writes the wiki's guide
 - An assistant that drives an admin's own browser: it has the admin's session, is the admin, and can press Confirm.
 - Who changes the wiki's files themselves, by hand or through the host.
 - A guide that says more than how the wiki is kept: assistants are told not to follow it there, which nothing enforces (Why guides are their owners', above).
+
+Every user but who made it is told of the change once it is committed (When the wiki's guide changes in `docs/spec/navigation.md`); it steers from when it is saved, before that.
 
 ## Groups
 

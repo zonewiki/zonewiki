@@ -545,8 +545,8 @@ func TestTheMorningsMailHasThePagesYouWereToldOf(t *testing.T) {
 func TestDigestSubjectCounts(t *testing.T) {
 	t.Parallel()
 	d := digest{Updates: make([]digestTask, 2), Pages: make([]digestPage, 1), DueToday: make([]digestTask, 3),
-		Overdue: make([]digestTask, 4), OlderUpdates: 5, OlderMentions: 6}
-	if got, want := d.subject(), "Zonewiki: 2 updates, 1 watched page changed, 3 tasks due today"; got != want {
+		Overdue: make([]digestTask, 4), OlderUpdates: 5, OlderMentions: 6, Guide: []digestGuide{{}, {Older: true}}}
+	if got, want := d.subject(), "Zonewiki: 2 updates, 1 change of the wiki's guide, 1 watched page changed, 3 tasks due today"; got != want {
 		t.Errorf("subject %q, want %q", got, want)
 	}
 	d = digest{Mentions: make([]ShownMention, 2), DueToday: make([]digestTask, 1)}
