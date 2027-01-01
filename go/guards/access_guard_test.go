@@ -1223,7 +1223,7 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/pages/pageopsimport.go checkImportFolder":       1, // after nameRefusal and CanWrite of the same folder
 		"internal/pages/pages.go PageFromInput":                   1, // after NameFor of the same name
 		"internal/shared/pagereads.go PageInStore":                1, // the store's own ask, which this guard counts at its callers
-		"internal/pages/sharemake.go shareRefused":                1, // after shareTold (CanSee) and shareWrites of the same name (MakeShareOp)
+		"internal/pages/sharemake.go shareRefused":                1, // after shareTold (CanSee) of the same name and MayMakePageIn of its folder (MakeShareOp)
 		"internal/spaces/spacemoves.go pageThere":                 1, // ShareTargets' targets, after NameFor and CanWrite
 		"internal/web/gettingstartedweb.go Server.gettingStarted": 1, // the examples' index, a page of the main space every reader sees
 		"internal/web/history.go Server.diffView":                 1, // after versionArg (refusePast) of the same page

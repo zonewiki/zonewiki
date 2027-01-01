@@ -9,7 +9,9 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/people"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/wiki"
@@ -62,8 +64,8 @@ func TestAShareLinkIsMadeShownOnceAndRevoked(t *testing.T) {
 			target, folder, at string
 			said               string
 		}{
-			{"zeta/p", "", "/page/zeta/p", "reads this page and the files it shows"},
-			{"zeta/f", "1", "/folder/zeta/f", "reads every page in <code>zeta/f/</code>, also those added later"},
+			{"zeta/p", "", "/page/zeta/p", "reads this page and the files it shows, as they were uploaded."},
+			{"zeta/f", "1", "/folder/zeta/f", "reads every page in <code>zeta/f/</code>, also those added later, with a list of their titles and the files they show, as they were uploaded."},
 		} {
 			if _, body, _ := do("alice", "GET", c.at, nil); !strings.Contains(body, c.said) || !strings.Contains(body, `<option value="30" selected>`) {
 				t.Errorf("%s offers no share link", c.at)
@@ -106,6 +108,13 @@ func TestAShareLinkIsMadeShownOnceAndRevoked(t *testing.T) {
 	}
 	if _, body, _ := do("alice", "GET", "/spaces", nil); !strings.Contains(body, "revoked a share link") || !strings.Contains(body, "made a share link") {
 		t.Error("Changes say nothing of the links")
+	}
+	form := url.Values{"target": {"zeta/p"}, "days": {"7"}}
+	for range pages.ShareLinksPerHour - 2 { // two were made above
+		do("alice", "POST", "/spaces/zeta/links", form)
+	}
+	if code, body, _ := do("alice", "POST", "/spaces/zeta/links", form); code != http.StatusTooManyRequests || strings.TrimSpace(body) != "You made 10 share links in the last hour: try again later." {
+		t.Errorf("one more in the hour: %d %s", code, body)
 	}
 }
 
@@ -192,7 +201,7 @@ func TestAShareLinkIsMadeFromTheWikisPagesAlone(t *testing.T) {
 			}
 		}
 	}
-	if code, body := post("bob", "localhost:5000", "", "/spaces/zeta/links"); code != http.StatusForbidden || strings.TrimSpace(body) != "Only who writes in this space makes a share link in it." {
+	if code, body := post("bob", "localhost:5000", "", "/spaces/zeta/links"); code != http.StatusForbidden || strings.TrimSpace(body) != "You can read zeta but not change it: you read it alone. Ask one of its owners." {
 		t.Errorf("who only reads makes one: %d %s", code, body)
 	}
 	if code, _ := post("bob", "localhost:5000", "", revoke); code != http.StatusNotFound {
@@ -214,5 +223,47 @@ func TestAShareLinkIsMadeFromTheWikisPagesAlone(t *testing.T) {
 				t.Errorf("the links unreadable, %s: %d %s", target, code, body)
 			}
 		}
+		for _, at := range []string{"/page/zeta/p", "/folder/zeta/f"} {
+			body := gatesDo(t, h, "GET", "localhost:5000", at, http.Header{"Cookie": {gateSession(t, wk, "alice").String()}}, nil).Body.String()
+			if !strings.Contains(body, "Whether a share link shows this can&rsquo;t be told just now") || strings.Contains(body, "Make the link") {
+				t.Errorf("the links unreadable: %s doesn't say so, or offers to make one", at)
+			}
+		}
 	})
+}
+
+// A page that is no longer for sharing once its link is written, before the
+// answer: the link is revoked again and its maker told that there is none;
+// where it can't be revoked, that is an error, not "no such page".
+func TestAShareLinkToWhatWasHiddenMeanwhileIsRevoked(t *testing.T) {
+	for _, stuck := range []bool{false, true} {
+		wk, _ := brokenPastWeb(t)
+		wk.Store.Cfg.ShareLinks = true
+		wk.Store.Settings().NoshareTags = map[string]bool{"noshare": true}
+		h, cookie, lock := web(wk).NewHandler(), gateSession(t, wk, "alice").String(), wk.Store.StatePath("share-links.lock")
+		hidden := false
+		wk.Store.Clock = func() time.Time { // asked for the log's line, once the link is written
+			if _, err := os.Stat(wk.Store.StatePath("share-links")); err == nil && !hidden {
+				hidden = true
+				noshare := "---\ntags: noshare\n---\n# P\n"
+				wikitest.ByHand(t, wk, "zeta/p.md", &noshare)
+				if stuck {
+					if err := errors.Join(os.Remove(lock), os.Mkdir(lock, 0o700)); err != nil {
+						t.Error(err)
+					}
+				}
+			}
+			return time.Now()
+		}
+		plaintest.StderrOf(t, func() {
+			res := gatesDo(t, h, "POST", "localhost:5000", "/spaces/zeta/links", http.Header{"Cookie": {cookie}}, url.Values{"target": {"zeta/p"}, "days": {"7"}})
+			code, said, left := http.StatusConflict, "No link was made: this can't be shared any more.", 0
+			if stuck {
+				code, said, left = http.StatusInternalServerError, "Internal Server Error", 1
+			}
+			if got := strings.TrimSpace(res.Body.String()); !hidden || res.Code != code || got != said || len(shareLinkIDs(t, wk)) != left {
+				t.Errorf("not to be revoked %v: hidden %v, %d %q and %d links, want %d %q and %d", stuck, hidden, res.Code, got, len(shareLinkIDs(t, wk)), code, said, left)
+			}
+		})
+	}
 }

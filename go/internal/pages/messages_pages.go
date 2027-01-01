@@ -358,7 +358,6 @@ const msgSharesUnread message = "It can't be told whether strangers would read i
 
 // Making a share link (MakeShareOp).
 const (
-	msgShareNotWriter  message = "Only who writes in this space makes a share link in it."
 	msgShareGuide      message = "A guide is for who writes here, so no share link shows it."
 	msgShareWholeSpace message = "No share link shows a whole space. Share a page or a folder in it."
 	msgShareHidden     message = "This page isn't for sharing (its tags or the settings say so), so no share link shows it."

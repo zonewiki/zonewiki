@@ -88,8 +88,12 @@ func (sv *Server) shareMakeRoute(ph shared.PagesHeld, w http.ResponseWriter, r *
 		return
 	}
 	v := sv.shareDialog(rq, t)
-	if v == nil { // the right to it went as it was made, and the link with it
-		http.NotFound(w, r)
+	if v == nil { // it can't be shared any more since the link was written
+		if err := sv.wk.Pages.RevokeShareOp(rq.User, r.PathValue("space"), made.ID); err != nil {
+			serverError(w, r, fmt.Errorf("a share link just made, which shows nothing now, isn't known to be revoked: %v", err))
+			return
+		}
+		http.Error(w, "No link was made: this can't be shared any more.", http.StatusConflict)
 		return
 	}
 	v.Made, v.MadeID, v.Until = siteURL(sv.wk.Store.Settings().BaseURL, r, sharePath+token), made.ID, made.Until

@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // shareMakeWiki: membersWiki with share links on, a page and a folder in dev
@@ -55,8 +56,8 @@ func shareMakeSaid(err error) string {
 }
 
 // Who writes in the target's space makes a link to a page or folder in it;
-// who only reads there is told so, anyone else nothing, not whether it is
-// there. What no link can show is refused with why.
+// who doesn't is told why in the words of any refused write, anyone outside
+// nothing, not whether it is there. What no link can show is refused with why.
 func TestWhoMakesAShareLink(t *testing.T) {
 	t.Parallel()
 	cn := shareMakeWiki(t)
@@ -65,20 +66,34 @@ func TestWhoMakesAShareLink(t *testing.T) {
 	accesstest.WriteOnDisk(t, cn.Access, "main/h.md", hidden)
 	accesstest.WriteOnDisk(t, cn.Access, "main/g/h.md", hidden)
 	cn.Current.Store(noshareSwapTo(cn, nil, "noshare"))
-	const notWriter = "Only who writes in this space makes a share link in it."
+	accesstest.WriteSpace(t, cn.Access, "attic", "title = Attic\nmembers = alice:owns\narchived = yes\n")
+	accesstest.WriteSpace(t, cn.Access, "barn", "title = Barn\nmembers = alice:owns, bob:reads\n")
+	for _, slug := range []string{"attic/p", "attic/f/x", "barn/p"} {
+		accesstest.WriteOnDisk(t, cn.Access, slug+".md", "# X\n")
+	}
+	const (
+		viewer   = "You can read this wiki but not change it: you are a viewer. Ask an admin of this wiki."
+		archived = "Attic is archived: nothing in it changes. Its owners unarchive it under Archived on Spaces."
+		guide    = "A guide is for who writes here, so no share link shows it."
+	)
 	for _, c := range []struct{ user, space, target, want string }{
 		{"alice", "dev", "dev/p", ""},
 		{"alice", "dev", "dev/f/", ""},
 		{"bob", "main", "main/p", ""},
-		{"vera", "main", "main/p", notWriter}, // a viewer
-		{"bob", "dev", "dev/p", "404"},        // outside
-		{"dana", "dev", "dev/p", "404"},       // an admin outside
+		{"vera", "main", "main/p", viewer},
+		{"bob", "barn", "barn/p", "You can read Barn but not change it: you read it alone. Ask one of its owners."},
+		{"alice", "attic", "attic/p", archived},
+		{"alice", "attic", "attic/f/", archived},
+		{"bob", "attic", "attic/p", "404"},
+		{"dana", "attic", "attic/p", "404"},
+		{"bob", "dev", "dev/p", "404"},  // outside
+		{"dana", "dev", "dev/p", "404"}, // an admin outside
 		{"dana", "dev", "dev/none", "404"},
 		{"bob", "dev", "dev/f/", "404"}, // no word of whether a folder is there, or has such a page
 		{"bob", "dev", "dev/none/", "404"},
 		{"dana", "dev", "dev/none/", "404"},
-		{"vera", "main", "main/none/", notWriter},
-		{"vera", "main", "main/g/", notWriter},
+		{"vera", "main", "main/none/", viewer},
+		{"vera", "main", "main/g/", viewer},
 		{store.Visitor, "main", "main/p", "404"},
 		{"", "main", "main/p", "404"},
 		{"alice", "main", "dev/p", "404"}, // by another space's name
@@ -87,7 +102,10 @@ func TestWhoMakesAShareLink(t *testing.T) {
 		{"alice", "dev", "dev/none", "404"},
 		{"alice", "dev", "dev/f/../p", "404"},
 		{"alice", "dev", "dev/", "No share link shows a whole space. Share a page or a folder in it."},
-		{"dana", "main", "main/AGENTS", "A guide is for who writes here, so no share link shows it."},
+		{"dana", "main", "main/AGENTS", guide},
+		{"bob", "main", "main/AGENTS", guide}, // who writes here, but no guide
+		{"bob", "main", "main/f/CLAUDE", guide},
+		{"bob", "dev", "dev/AGENTS", "404"},
 		{"alice", "main", "main/none/", "There is no page in main/none/ that a share link could show."},
 		{"alice", "main", "main/g/", "There is no page in main/g/ that a share link could show."},
 		{"alice", "main", "main/h", "This page isn't for sharing (its tags or the settings say so), so no share link shows it."},
@@ -102,21 +120,61 @@ func TestWhoMakesAShareLink(t *testing.T) {
 	}
 	// The right goes once it was asked, before the link is written: the hour's
 	// count asks the time between the two.
-	asked := false
-	cn.Clock = func() time.Time {
-		if !asked { // the settings' own look asks the time too
-			asked = true
-			accesstest.WriteSpace(t, cn.Access, "dev", "members = alice:reads\n")
+	for _, c := range []struct{ space, members, want string }{
+		{"dev", "alice:reads", "You can read dev but not change it: you read it alone. Ask one of its owners."},
+		{"barn", "bob:owns", "404"},
+	} {
+		asked := false
+		cn.Clock = func() time.Time {
+			if !asked { // the settings' own look asks the time too
+				asked = true
+				accesstest.WriteSpace(t, cn.Access, c.space, "members = "+c.members+"\n")
+			}
+			return time.Now()
 		}
-		return time.Now()
-	}
-	if _, err := shareMakeAs(t, cn, "alice", "dev", "dev/p", 7); shareMakeSaid(err) != notWriter {
-		t.Errorf("the right to write lost meanwhile: %v", err)
+		if _, err := shareMakeAs(t, cn, "alice", c.space, c.space+"/p", 7); shareMakeSaid(err) != c.want {
+			t.Errorf("%s has %s alone meanwhile: %v, want %q", c.space, c.members, err, c.want)
+		}
 	}
 	cn.Clock = nil
 	cn.Cfg.ShareLinks = false
 	if _, err := shareMakeAs(t, cn, "alice", "main", "main/p", 7); shareMakeSaid(err) != "404" {
 		t.Errorf("switched off: %v", err)
+	}
+}
+
+// What can't be read or looked at makes no link, and is an error, not a
+// refusal that says what is there: whether the page is there, its text, which
+// has its tags, and a folder's pages.
+func TestNoShareLinkToWhatCantBeReadSQLite(t *testing.T) {
+	cn, fail := x3FailingWiki(t, storetest.EntriesUser("alice", ""), nil)
+	cn.Cfg.ShareLinks = true
+	for _, rel := range []string{"main/p.md", "main/f/x.md"} {
+		accesstest.LandEdit(t, cn.Access, "alice", rel, "# X\n", false)
+	}
+	for _, c := range []struct {
+		word, target string
+		tags         map[string]bool // without any, the page isn't looked at for them
+	}{
+		{"Stat main/p", "main/p", nil},
+		{"Read main/p", "main/p", map[string]bool{"noshare": true}},
+		{"Names", "main/f/", nil},
+	} {
+		cn.Settings().NoshareTags = c.tags
+		*fail = c.word
+		_, err := shareMakeAs(t, cn, "alice", "main", c.target, 7)
+		*fail = ""
+		if !errors.Is(err, storetest.ErrFailing) {
+			t.Errorf("%s fails: %v, want its error", c.word, err)
+		}
+		if links, err := cn.Shares(); err != nil || len(links) != 0 {
+			t.Errorf("%s fails: links %v, %v", c.word, links, err)
+		}
+	}
+	for _, target := range []string{"main/p", "main/f/"} {
+		if _, err := shareMakeAs(t, cn, "alice", "main", target, 7); err != nil {
+			t.Errorf("%s, read again: %v", target, err)
+		}
 	}
 }
 
@@ -216,6 +274,17 @@ func TestWhoRevokesAShareLink(t *testing.T) {
 	}
 	if _, err := shareMakeAs(t, cn, "bob", "dev", "dev/p", 7); err != nil {
 		t.Errorf("the log can't be written: %v", err)
+	}
+	// Its maker, no longer in the space, is told of no link; asked of the right
+	// alone, as the sweep has ended the link by then.
+	links, err := cn.Shares()
+	if err != nil || len(links) == 0 {
+		t.Fatal(links, err)
+	}
+	last := links[len(links)-1]
+	accesstest.WriteSpace(t, cn.Access, "dev", "members = alice:owns\n")
+	if got := shareMakeSaid(cn.RevokeShareOp(access.AsUser("bob"), "dev", last.ID)); got != "404" || cn.mayRevokeShare(access.AsUser("bob"), "dev", last) {
+		t.Errorf("bob, out of the space, revokes the link he made: %q", got)
 	}
 }
 

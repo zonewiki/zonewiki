@@ -8,7 +8,7 @@
 {{- else}}
 {{- if .May}}
 <form method="post" action="/spaces/{{.Space}}/links" class="share-link-form"><input type="hidden" name="target" value="{{.Target.Slug}}">{{if .Target.Folder}}<input type="hidden" name="folder" value="1">{{end}}
-<p class="modal-desc">{{if .Target.Folder}}Whoever has the link reads every page in <code>{{.Named}}</code>, also those added later, with a list of their titles and the files they show.{{else}}Whoever has the link reads this page and the files it shows.{{end}} They need no account.</p>
+<p class="modal-desc">{{if .Target.Folder}}Whoever has the link reads every page in <code>{{.Named}}</code>, also those added later, with a list of their titles and the files they show, as they were uploaded.{{else}}Whoever has the link reads this page and the files it shows, as they were uploaded.{{end}} They need no account.</p>
 <label class="promote-field">The link works for<select name="days">{{range .Terms}}<option value="{{.Days}}"{{if .Chosen}} selected{{end}}>{{.Days}} days, until {{.Until}}</option>{{end}}</select></label>
 <div class="modal-actions"><button type="submit" class="btn btn-primary">Make the link</button></div></form>
 {{- end}}

@@ -7,6 +7,7 @@ package pages
 import (
 	"context"
 	"errors"
+	"path"
 	"slices"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
@@ -187,12 +188,32 @@ func (pg *Pages) shareRefused(ctx context.Context, t ShareTarget) error {
 	return unread
 }
 
+// shareNotWritten: why user, who doesn't write t, makes no link to it, in the
+// words of any write refused there (WriteRefused); not found for who may not
+// be told of t, or no longer.
+func (pg *Pages) shareNotWritten(user access.Asker, t ShareTarget) error {
+	if !pg.shareTold(user, t) {
+		return refusal.ErrNotFound
+	}
+	return refusal.RefuseSaid(refusal.RefusedReadOnly, pg.WriteRefused(user, pg.PlaceIn(shareFolderOf(t))))
+}
+
+// shareFolderOf: the folder t is, or its page is in: whose place says whether
+// its pages are written, a guide apart.
+func shareFolderOf(t ShareTarget) string {
+	if t.Folder {
+		return t.Slug
+	}
+	return path.Dir(t.Slug)
+}
+
 // MakeShareOp makes a share link to t, in the space named, for days, and
 // gives the token of its address, which is kept nowhere: to show once, never
 // to log. made: its ID and the day it ends. Not found, whatever is there: for who may
-// not be told of t, and for a space that isn't t's. Whether user writes t is
-// asked again as the link is written (MakeShare); the page lock ph keeps t
-// where it is until then.
+// not be told of t, and for a space that isn't t's. Who doesn't write there is
+// told why as at any write (shareNotWritten); a guide is refused as one to
+// whoever does (shareRefused). Whether user writes t is asked again as the
+// link is written (MakeShare); the page lock ph keeps t where it is until then.
 func (pg *Pages) MakeShareOp(ctx context.Context, ph shared.PagesHeld, user access.Asker, space string, t ShareTarget, days int) (token string, made ShareRow, err error) {
 	if err := pg.CheckHeld(ph, "MakeShareOp"); err != nil {
 		return "", made, err
@@ -200,8 +221,8 @@ func (pg *Pages) MakeShareOp(ctx context.Context, ph shared.PagesHeld, user acce
 	if !pg.Cfg.ShareLinks || space == "" || pg.sharePlaceOf(t).LimitName() != space || !pg.shareTold(user, t) {
 		return "", made, refusal.ErrNotFound
 	}
-	if !pg.shareWrites(user, t) {
-		return "", made, refusal.RefuseAs(refusal.RefusedReadOnly, msgShareNotWriter)
+	if !pg.MayMakePageIn(user, shareFolderOf(t)) {
+		return "", made, pg.shareNotWritten(user, t)
 	}
 	if err := pg.shareRefused(ctx, t); err != nil {
 		return "", made, err
@@ -214,7 +235,7 @@ func (pg *Pages) MakeShareOp(ctx context.Context, ph shared.PagesHeld, user acce
 	case errors.Is(err, access.ErrShareDays):
 		return "", made, refusal.Refuse(msgShareDays)
 	case errors.Is(err, access.ErrShareRefused): // the right went meanwhile
-		return "", made, refusal.RefuseAs(refusal.RefusedReadOnly, msgShareNotWriter)
+		return "", made, pg.shareNotWritten(user, t)
 	case errors.Is(err, access.ErrSharesFull):
 		return "", made, refusal.RefuseAs(refusal.RefusedConflict, msgShareFull)
 	case err != nil:
