@@ -74,8 +74,9 @@ def confirmed_of(text):
 
 def send_members(client, space, members, **more):
     """The space's members form, opened now, sent with members."""
-    was = re.search(rf'action="/spaces/{space}/members"[^>]*><input type="hidden" name="was" value="([^"]*)"', page(client)).group(1)
-    return client.post(f"/spaces/{space}/members", data={"members": members, "was": was, **more}, headers=HOST)
+    was = re.search(rf'action="/spaces/{space}/members"[^>]*><input type="hidden" name="was" value="([^"]*)"',
+                    client.get("/spaces", headers=HOST).get_data(as_text=True)).group(1)   # not page's: an entry may be in quotes
+    return client.post(f"/spaces/{space}/members", data={"members": members, "was": html.unescape(was), **more}, headers=HOST)
 
 
 def set_members(client, space, members):

@@ -61,6 +61,10 @@ func TestSpacesCountPastAnUnlistedSpace(t *testing.T) {
 		}
 	}
 	check("all listed", 2)
+	spacesWritePages(t, wk, "garden/deep/b")
+	check("one more", 3)
+	pagesApartShut(t, wk, "garden/deep")
+	check("a folder of garden shut", -1)
 	pagesApartShut(t, wk, "garden")
 	check("garden shut", -1)
 }
@@ -69,7 +73,7 @@ func TestSpacesCountPastAnUnlistedSpace(t *testing.T) {
 // couldn't list, never 0; another space that can't be listed leaves the
 // count.
 func TestNarrowingAMainSpaceThatCantBeListedSaysNoCount(t *testing.T) {
-	for shut, want := range map[string]string{"garden": "its 2 pages,", "main": "its pages,"} {
+	for shut, want := range map[string]string{"garden": "its 2 pages,", "main": "its pages,", "main/notes": "its pages,"} {
 		wk := pagesApartWiki(t)
 		pagesApartShut(t, wk, shut)
 		var ask *shared.AskError

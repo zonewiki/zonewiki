@@ -3,6 +3,7 @@ package spaces
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -45,10 +46,13 @@ func TestAddingTheMainSpaceAsksWithItsPages(t *testing.T) {
 		list, public, asks string
 		all                bool
 	}{
-		"everyone":             {"everyone:writes, admins:owns", "", "alice, bob, dana, frank, vera will see Wiki: its 2 pages, lists and history, also what was written before. Click", true},
-		"its adder":            {"dana:owns", "", "dana will see Wiki: its 2 pages, lists and history, also what was written before. Click", false},
-		"everyone, in public":  {"everyone:writes, admins:owns", store.PublicView, "also what was written before." + public + " Click", true},
-		"its adder, in public": {"dana:owns", store.PublicView, "also what was written before. Click", false},
+		"everyone":            {"everyone:writes, admins:owns", "", "alice, bob, dana, frank, vera will see Wiki: its 2 pages, lists and history, also what was written before. Click", true},
+		"its adder":           {"dana:owns", "", "dana will see Wiki: its 2 pages, lists and history, also what was written before. Click", false},
+		"everyone, in public": {"everyone:writes, admins:owns", store.PublicView, "also what was written before." + public + " Click", true},
+		"everyone, who edit in public": {"everyone:writes, admins:owns", store.PublicEdit,
+			"also what was written before. This wiki is public: anyone sees and changes its pages without signing in. Click", true},
+		"everyone reading, who edit in public": {"everyone:reads, admins:owns", store.PublicEdit, "also what was written before." + public + " Click", true},
+		"its adder, in public":                 {"dana:owns", store.PublicView, "also what was written before. Click", false},
 	} {
 		t.Run(what, func(t *testing.T) {
 			t.Parallel()
@@ -73,25 +77,35 @@ func TestAddingTheMainSpaceAsksWithItsPages(t *testing.T) {
 					t.Errorf("%s sees its pages: %v", who, got)
 				}
 			}
+			if got := wk.Writes(place.Everyone(), access.AsUser(store.Visitor)); c.public == store.PublicEdit && got != strings.Contains(asked, "sees and changes") {
+				t.Errorf("a visitor changes its pages: %v, and the question says %q", got, asked)
+			}
 		})
 	}
 }
 
-// Pages that can't be counted are said to be so, never as 0, and the yes
-// to that question is none to one that counts them.
+// Pages that can't be counted, all of them or those of a folder, are said
+// to be so, never as 0 or as fewer, and the yes to that question is none to
+// one that counts them. What can't be read in another space is no matter.
 func TestAddingTheMainSpaceNeverCountsAFailedLookAsNone(t *testing.T) {
+	for _, shut := range []string{"main", "main/plans"} {
+		wk := mainAddWiki(t)
+		pagesApartShut(t, wk, shut)
+		dana := access.AsUser("dana")
+		asked, yes, err := mainAdd(t, wk, dana, "dana:owns", "")
+		if err != nil || !strings.Contains(asked, "its pages, lists and history") || !strings.Contains(asked, "How many pages it has can't be told just now.") {
+			t.Errorf("%s shut: asked %q, %v", shut, asked, err)
+		}
+		mustDo(t, os.Chmod(filepath.Join(wk.Cfg.Data, shut), 0o755))
+		if asked, _, err := mainAdd(t, wk, dana, "dana:owns", yes); err != nil || !strings.Contains(asked, "its 2 pages") {
+			t.Errorf("%s counted since: asked %q, %v", shut, asked, err)
+		}
+	}
 	wk := mainAddWiki(t)
-	pagesApartShut(t, wk, "main")
-	dana := access.AsUser("dana")
-	asked, yes, err := mainAdd(t, wk, dana, "dana:owns", "")
-	if err != nil || !strings.Contains(asked, "its pages, lists and history") || !strings.Contains(asked, "How many pages it has can't be told just now.") {
-		t.Fatalf("asked %q, %v", asked, err)
-	}
-	if err := os.Chmod(wk.Cfg.Data+"/main", 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if asked, _, err := mainAdd(t, wk, dana, "dana:owns", yes); err != nil || !strings.Contains(asked, "its 2 pages") {
-		t.Errorf("counted since: asked %q, %v", asked, err)
+	spacesWritePages(t, wk, "garden/deep/a")
+	pagesApartShut(t, wk, "garden/deep")
+	if asked, _, err := mainAdd(t, wk, access.AsUser("dana"), "dana:owns", ""); err != nil || !strings.Contains(asked, "its 2 pages") {
+		t.Errorf("garden/deep shut: asked %q, %v", asked, err)
 	}
 }
 
@@ -158,6 +172,39 @@ func TestASecondAdminAddingTheMainSpaceIsTold(t *testing.T) {
 	}
 	if got := spacesMembersOf(t, wk, place.MainSpaceFile); got != "dana:owns" {
 		t.Errorf("the list is %q", got)
+	}
+	// Who is let in after is asked about as in any space, without the count.
+	var ask *shared.AskError
+	if err := wk.formSaved(dana, place.MainSpaceFile, entries(t, wk, "dana:owns, bob"), ""); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "bob will see Wiki, its pages, lists and history") {
+		t.Errorf("bob let in: %v", err)
+	}
+}
+
+// A yes, and a form, for a main space nobody is in hold for no file that a
+// hand changed since: entries that can't be read are a list the form didn't
+// show, refused as any other change; an emptied file is asked about again.
+func TestAFormToAddTheMainSpaceHoldsOnlyForTheFileItWasOpenedOn(t *testing.T) {
+	t.Parallel()
+	wk := mainAddWiki(t)
+	dana := access.AsUser("dana")
+	_, yes, _ := mainAdd(t, wk, dana, "dana:owns", "")
+	spacesWriteSpace(t, wk, place.MainSpaceFile, "members = bob:wrties\n")
+	for _, confirmed := range []string{"", yes} {
+		if asked, _, err := mainAdd(t, wk, dana, "dana:owns", confirmed); asked != "" || !spacesRefusedWith(err, refusal.RefusedConflict) {
+			t.Errorf("an entry that can't be read there: asked %q, %v", asked, err)
+		}
+	}
+	// A form that shows the entry mends it.
+	if err := wk.formSaved(dana, place.MainSpaceFile, entries(t, wk, "dana:owns"), ""); !errors.As(err, new(*shared.AskError)) {
+		t.Errorf("the form of now isn't asked: %v", err)
+	}
+	spacesWriteSpace(t, wk, place.MainSpaceFile, "")
+	asked, again, err := mainAdd(t, wk, dana, "dana:owns", yes)
+	if asked == "" || again == yes {
+		t.Fatalf("an emptied file is written by the yes from before: %v", err)
+	}
+	if asked, _, err := mainAdd(t, wk, dana, "dana:owns", again); asked != "" || err != nil {
+		t.Errorf("the yes of now: asked %q, %v", asked, err)
 	}
 }
 

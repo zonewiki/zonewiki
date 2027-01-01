@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 )
 
 // membersAsk: what changing the space sp's list (as sp has it) to the
@@ -90,17 +91,22 @@ func (sps *Spaces) sightSaid(sp people.Space, entries []people.SpaceEntry, lose,
 // nobody is in: how many pages, which nobody saw until now and a hand or an
 // import may have put there, or that they couldn't be counted, never 0 for
 // that; and, where the entries take in everyone on a public wiki, that
-// they open to its visitors too, who are in no list of people.
+// they open to its visitors too, who are in no list of people, and who
+// change them where the wiki and everyone's role let them (PublicEdit).
 func (sps *Spaces) mainOpenedSaid(sp people.Space, entries []people.SpaceEntry, gain []string) said {
 	pages := sps.spacePages(nil)
 	opened := msgMainOpens.With(peopleSaid(gain), sp.Title, pages.said(place.MainSpaceFile))
 	if pages.unread(place.MainSpaceFile) {
 		opened = msgMainOpensUncounted.With(peopleSaid(gain), sp.Title)
 	}
-	if sps.Cfg.Public != "" && slices.ContainsFunc(entries, func(e people.SpaceEntry) bool { return e.Who == place.EveryoneEntry }) {
-		return msgMainOpensPublic.With(opened)
+	i := slices.IndexFunc(entries, func(e people.SpaceEntry) bool { return e.Who == place.EveryoneEntry })
+	switch {
+	case sps.Cfg.Public == "" || i < 0:
+		return opened
+	case sps.Cfg.Public == store.PublicEdit && entries[i].Role != people.SpaceReads:
+		return msgMainOpensPublicEdit.With(opened)
 	}
-	return opened
+	return msgMainOpensPublic.With(opened)
 }
 
 // sentences: a question's sentences, said one after another.
@@ -120,11 +126,13 @@ func (ss sentences) String() string {
 // question named, so a yes to one change is none to another, nor to the
 // same change of another space, nor to the same list from another one (a
 // change by another owner in between, which the question didn't say), nor
-// to other people (a group it names changed).
-func (sps *Spaces) membersAsked(was people.Space, now []people.SpaceEntry) *shared.AskError {
+// to other people (a group it names changed), nor, given on a list, to
+// mending a file emptied since, which reads as nobody in it too (mends: why
+// it can't be read, "" where it can).
+func (sps *Spaces) membersAsked(was people.Space, mends string, now []people.SpaceEntry) *shared.AskError {
 	ask, facts := sps.membersAsk(was, now)
 	if ask == nil {
 		return nil
 	}
-	return &shared.AskError{Said: *ask, Facts: fmt.Sprintf("members of %q\nwas %q\nnow %q\n", was.Name, SpaceEntriesText(was.Entries), SpaceEntriesText(now)) + facts}
+	return &shared.AskError{Said: *ask, Facts: fmt.Sprintf("members of %q\nwas %q\nmends %q\nnow %q\n", was.Name, SpaceListShown(was), mends, SpaceEntriesText(now)) + facts}
 }

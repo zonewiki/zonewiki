@@ -65,7 +65,7 @@ type spacesView struct {
 	Listed         []spaces.ListedSpace // the listed spaces the user isn't in (ListedSpaces)
 	Listing        bool                 // the wiki lists spaces: Manage… offers Listed (ListingOn)
 	Admin          bool
-	AddMain        bool         // nobody is in the main space, and the user adds it (MainToAdd)
+	AddMain        []spaceRow   // the main space, where nobody is in it and the user adds it (MainToAdd); else none
 	MainFirst      string       // the list it gets for everyone (people.MainFirstList)
 	MayMake        bool         // the form that makes a space
 	MayMakePrivate bool         // the form's Only me (MayMakePrivateSpace)
@@ -94,7 +94,8 @@ type spacesView struct {
 // spaceRow: a space as /spaces lists it.
 type spaceRow struct {
 	spaces.SpaceShown
-	MembersText   string               // its list as written, for the field and for the save to compare (was)
+	MembersText   string               // its list as written, for the field
+	Was           string               // the list the form was opened on, for the save to compare (SpaceListShown)
 	TitleText     string               // its title, for the field: the one typed where that was refused (keepTitle)
 	Retitled      bool                 // a new title was refused: Manage… is open
 	Counted       bool                 // more people than namedMost: said by their number
@@ -141,8 +142,6 @@ func (sv *Server) spacesRoute(w http.ResponseWriter, r *http.Request) {
 // spacesDone: what the change before did, from a fixed set, and of a space
 // only to who manages it or is in it (a link can't make the page say
 // anything else, nor name a space to anyone outside it).
-//
-//zone:complex 16
 func (sv *Server) spacesDone(r *http.Request) string {
 	q, user := r.URL.Query(), userOf(r)
 	if said, ok := spacesDoneSaid[q.Get("done")]; ok {
@@ -151,10 +150,8 @@ func (sv *Server) spacesDone(r *http.Request) string {
 	if title := sv.wk.Access.PrivateSpaceTitle(user, q.Get("private")); title != "" {
 		return privateDone(q.Get("done"), q.Get("private"), title)
 	}
-	name := q.Get("space")
-	sp, ok := sv.wk.Access.Space(name)
-	p, in := sv.wk.Access.PlaceAt(place.SpaceFolder(name))
-	if !ok || sp.Ended || !(in && sv.wk.Access.Sees(p, user)) && !sv.wk.Spaces.ManagesSpace(user, name) {
+	sp, told := sv.wk.Spaces.SpaceToldTo(user, q.Get("space"))
+	if !told {
 		return ""
 	}
 	switch q.Get("done") {
@@ -240,10 +237,6 @@ func (sv *Server) spacesShown(rq *shared.Req, r *http.Request, done, refused str
 				others = append(others, sp)
 			}
 		}
-		if v.AddMain = sv.wk.Spaces.MainToAdd(user); v.AddMain { // its line stands for its row
-			v.MainFirst = spaces.SpaceEntriesText(people.MainFirstList())
-			others = slices.DeleteFunc(others, func(sp spaces.SpaceShown) bool { return sp.Main })
-		}
 		v.NoSpace = sv.adminsFolders(user, "the Spaces page", sv.wk.Spaces.FoldersNoSpace)
 	}
 	var names []string
@@ -252,6 +245,11 @@ func (sv *Server) spacesShown(rq *shared.Req, r *http.Request, done, refused str
 	}
 	changes, unread := sv.wk.Spaces.SpacesChanges(user, names...)
 	v.Spaces, v.Others, v.Ended = spaceRows(mine, changes, unread), spaceRows(others, changes, unread), spaceRows(ended, changes, unread)
+	if admin && sv.wk.Spaces.MainToAdd(user) { // its line stands for its row
+		v.MainFirst = spaces.SpaceEntriesText(people.MainFirstList())
+		v.AddMain = slices.DeleteFunc(slices.Clone(v.Others), func(s spaceRow) bool { return !s.Main })
+		v.Others = slices.DeleteFunc(v.Others, func(s spaceRow) bool { return s.Main })
+	}
 	sv.spacesShares(r.Context(), rq, v.Spaces, v.Others)
 	if refused != "" {
 		keepTitle(r, v.Spaces, v.Others)
@@ -342,7 +340,7 @@ func spaceRows(shown []spaces.SpaceShown, changes map[string][]spaces.SpaceChang
 	var out []spaceRow
 	for _, sp := range shown {
 		got := changes[sp.Name]
-		out = append(out, spaceRow{SpaceShown: sp, MembersText: spaces.SpaceEntriesText(sp.Entries), TitleText: sp.Title,
+		out = append(out, spaceRow{SpaceShown: sp, MembersText: spaces.SpaceEntriesText(sp.Entries), Was: spaces.SpaceListShown(sp.Space), TitleText: sp.Title,
 			Counted: len(sp.People) > namedMost, Changes: got, SeesChanges: got != nil, ChangesUnread: unread, Alone: sp.In && !sp.Main && len(sp.People) == 1})
 	}
 	return out

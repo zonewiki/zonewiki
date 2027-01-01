@@ -253,8 +253,8 @@ func (sps *Spaces) spaceOrUnseen(name string) (people.Space, bool) {
 // pageCounts: how many pages each space holds, by its name (spacePages).
 type pageCounts struct {
 	of map[string]int
-	// unread: the pages of the space name couldn't be listed, so it has no
-	// count: never 0.
+	// unread: the pages of the space name couldn't all be listed, so it has
+	// no count: never 0, nor that of the rest.
 	unread func(name string) bool
 }
 
@@ -271,11 +271,18 @@ func (c pageCounts) said(name string) said {
 // space's folder (dev), the main space
 // (main) the pages of the main space's place; from rq's list of the pages
 // (PagesApart), walked once for the request: a space that couldn't be
-// listed has no count, and takes no other's away; nor has a made space
+// listed has no count, and takes no other's away; nor has one with a folder
+// or a page in it that the listing went past as it couldn't be read
+// (LeftOut), whose count would be too small, nor a made space
 // whose file can't be looked at (SpaceFileUnseen), whose store isn't listed.
 func (sps *Spaces) spacePages(rq *shared.Req) pageCounts {
+	if rq == nil {
+		rq = &shared.Req{} // one to keep what was left out
+	}
 	out := map[string]int{}
 	files, unlisted, err := rq.PagesApart(sps.Content.Shared)
+	pages, folders := rq.LeftOut()
+	left := slices.Concat(pages, folders)
 	spaces := place.SpaceFolder("") // what a made space's folder starts with: "spaces/", nothing
 	for _, p := range files {
 		switch {
@@ -293,7 +300,7 @@ func (sps *Spaces) spacePages(rq *shared.Req) pageCounts {
 		} else if sps.Settings().Spaces().SpaceFileUnseen(name) != "" {
 			return true
 		}
-		return err != nil || unlisted.Failed(folder)
+		return err != nil || unlisted.Failed(folder) || slices.ContainsFunc(left, func(rel string) bool { return shared.InFolder(rel, folder) })
 	}}
 }
 
@@ -441,13 +448,23 @@ func (sps *Spaces) SpacesChanges(user access.Asker, names ...string) (out map[st
 func (sps *Spaces) changesShown(user access.Asker, names []string) map[string][]SpaceChange {
 	out := map[string][]SpaceChange{}
 	for _, name := range names {
-		p, ok := managedPlace(name)
-		sp, there := sps.spaceOf(name)
-		if ok && there && !sp.Ended && (sps.Sees(p, user) || sps.ManagesSpace(user, name)) {
+		if _, told := sps.SpaceToldTo(user, name); told {
 			out[name] = []SpaceChange{}
 		}
 	}
 	return out
+}
+
+// SpaceToldTo: the space name (main: the main space) as its file says,
+// where user may be told what was done to it: it isn't ended, and they are
+// in it or manage it. ok false for any other, as for one that isn't there.
+func (sps *Spaces) SpaceToldTo(user access.Asker, name string) (sp people.Space, ok bool) {
+	p, placed := managedPlace(name)
+	sp, there := sps.spaceOf(name)
+	if !placed || !there || sp.Ended || !sps.Sees(p, user) && !sps.ManagesSpace(user, name) {
+		return people.Space{}, false
+	}
+	return sp, true
 }
 
 // spacesChanges: SpacesChanges, once.

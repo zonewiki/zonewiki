@@ -1991,7 +1991,7 @@ One change mends it: a list that takes someone in, set by an admin or the host w
 A living space without its folder (in SQLite, one with no page yet) is mended on the host: write its list into the file by hand (`members = alice:owns`); where the spaces are folders on the disk, the next start then makes its folder.
 A folder put back lets the list be set again. An empty one made by hand does too, but no store opens in it, and until it is taken away again (the next start then makes the space's own) no page listing that reaches it can be read.
 
-**The form carries the list it was opened with** (its field `was`), and a save is refused, asked nothing and written nothing, where the space's file has another list by then (`SpaceMembersOp`, 409: "Nothing was written: the member list of Recipes was changed since you opened the form…"); the page shows the list as it is, to change again.
+**The form carries the list it was opened with** (its field `was`), and a save is refused, asked nothing and written nothing, where the space's file has another list by then, an entry that can't be read and that the form didn't show among them (`SpaceListShown`; `SpaceMembersOp`, 409: "Nothing was written: the member list of Recipes was changed since you opened the form…"); the page shows the list as it is, to change again.
 So another owner's change is never undone by an older form, and a name in one never comes to mean someone else: after `@dev` was renamed to `@build` and somebody made another group `dev`, a form from before still says `@dev`, and the list says `@build`.
 The question's form carries `was` on, so a yes given after such a change is refused too.
 A name typed into the form is the group that has it as the form is saved.
@@ -2125,8 +2125,10 @@ It doesn't say that somebody chose it: an import that found the list lost and th
 Its form has two first lists: **Everyone who uses this wiki** (`everyone:writes, admins:owns`), chosen at first, and **Only people I choose**, which starts with the admin alone (`anna:owns`), who then adds the others under **Manage…**.
 It is the change of a member list as any other (`SpaceMembersOp`: its lock, its line in `.zone/spaces.log`, its question), sent from a list with no one in it: of two admins at once the second is told that the list was changed since they opened the form, and nothing is written over.
 The question also says how many pages that opens, as a hand or an import may have put some there: "alice, bob will see Wiki: its 12 pages, lists and history, also what was written before."
-Where they can't be counted it says so, never 0, and a yes to that is none once they can be.
-On a public wiki it adds, for a list with `everyone`, that anyone sees the pages without signing in, as the people it names are users alone.
+Where they can't all be counted, a folder or a page in `main/` that can't be read among them, it says so, never 0 nor the number of the rest, and a yes to that is none once they can be (the question that takes the main space from someone then says "its pages", and Spaces shows no count).
+A yes given while nobody was in it is none to a file emptied since: that is asked about again.
+On a public wiki it adds, for a list with `everyone`, that anyone sees the pages without signing in, and with `ZONE_PUBLIC=edit`, where `everyone` writes, that anyone sees and changes them, as the people it names are users alone.
+**Add the main space…** also unfolds the changes to its member list, as **Manage…** does, so an admin sees who took the last one out.
 Nobody takes the main space away again: its list keeps an owner.
 
 **Who a new wiki is for** (`go/internal/spaces/whofor.go`) is an answer the operation that adds the first user can be handed (`NameWikiFor` for the browser, `SaveConfigFor` for a command): `JustMe` writes `members =`, `MeAndOthers` the first list.

@@ -149,14 +149,15 @@ func spacesRestoreSpaceYes(wk *spacesTestWiki, user access.Asker, name string) s
 // formSaved: SpaceMembersOp by a form opened just now: from the list the
 // space's file has.
 func (wk *spacesTestWiki) formSaved(user access.Asker, name string, entries []people.SpaceEntry, confirmed string) error {
-	return wk.SpaceMembersOp(user, name, SpaceEntriesText(wk.ReadSpace(name).Entries), entries, confirmed)
+	return wk.SpaceMembersOp(user, name, SpaceListShown(wk.ReadSpace(name)), entries, confirmed)
 }
 
 // spacesSpaceMembersYes: the yes to setting the space name's member list
 // to entries, asked from the list its file has now; "" where it asks
 // nothing.
 func spacesSpaceMembersYes(wk *spacesTestWiki, name string, entries []people.SpaceEntry) string {
-	if asked := wk.membersAsked(people.ReadSpace(wk.StatePath(people.SpaceFilesDir, name), name), entries); asked != nil {
+	sp := people.ReadSpace(wk.StatePath(people.SpaceFilesDir, name), name)
+	if asked := wk.membersAsked(sp, sp.Broken, entries); asked != nil {
 		return asked.Digest()
 	}
 	return ""

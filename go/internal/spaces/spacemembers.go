@@ -12,6 +12,7 @@ package spaces
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
@@ -98,6 +99,20 @@ func SpaceEntriesText(entries []people.SpaceEntry) string {
 	return strings.Join(words, ", ")
 }
 
+// SpaceListShown: sp's list as a form of it was opened on, which its save
+// sends back (SpaceMembersOp's was): its entries, and after them those that
+// can't be read, quoted, which Spaces shows beside it and a save takes out.
+// Open to the doors as a pure function, for the forms.
+//
+//zone:door
+func SpaceListShown(sp people.Space) string {
+	shown := SpaceEntriesText(sp.Entries)
+	for _, e := range sp.Unread {
+		shown += " " + strconv.QuoteToASCII(e)
+	}
+	return shown
+}
+
 // keepsOwner: one of the entries owns.
 func keepsOwner(entries []people.SpaceEntry) bool {
 	return slices.ContainsFunc(entries, func(e people.SpaceEntry) bool { return e.Role == people.SpaceOwns })
@@ -118,7 +133,8 @@ func withOwner(entries []people.SpaceEntry, name string) []people.SpaceEntry {
 
 // SpaceMembersOp sets the member list of the space name to entries, for
 // user, who manages it, by a form opened when the list was was
-// (SpaceEntriesText). Where the space's file has another list by now it is
+// (SpaceListShown). Where the space's file has another list by now, an
+// entry that can't be read among them, it is
 // refused and nothing is asked: a group renamed since has its new name
 // there, and the form's old one may be another group's. A space keeps an owner: a list without an entry
 // that owns is refused. A change that takes the space from anyone, or
@@ -144,17 +160,17 @@ func (sps *Spaces) SpaceMembersOp(user access.Asker, name, was string, entries [
 	if !keepsOwner(entries) {
 		return refusal.Refuse(msgSpaceKeepsOwner)
 	}
-	return sps.editSpaceMembers(user.Name, name, func(now people.Space) ([]people.SpaceEntry, error) {
+	return sps.editSpaceMembers(user.Name, name, func(now people.Space, mends string) ([]people.SpaceEntry, error) {
 		if err := sps.spaceToEdit(user, now); err != nil {
 			return nil, err
 		}
-		if SpaceEntriesText(now.Entries) != was {
+		if SpaceListShown(now) != was {
 			return nil, refusal.RefuseAs(refusal.RefusedConflict, msgSpaceListChanged, now.Title)
 		}
 		if err := sps.namedInFile(user.Name, entries); err != nil {
 			return nil, err
 		}
-		if asked := sps.membersAsked(now, entries); asked != nil && confirmed != asked.Digest() {
+		if asked := sps.membersAsked(now, mends, entries); asked != nil && confirmed != asked.Digest() {
 			return nil, asked
 		}
 		return entries, nil
@@ -164,17 +180,18 @@ func (sps *Spaces) SpaceMembersOp(user access.Asker, name, was string, entries [
 // editSpaceMembers changes the member list of the space name as change
 // says, onto the list its file has under the file's lock (so a change made
 // meanwhile isn't lost), by by: change returns the new list, or why not,
-// and then nothing is written. An ended space's list stays as it stood
+// and then nothing is written; it is handed the list it is of, and why the
+// file can't be read where the change mends it (mends, else ""). An ended space's list stays as it stood
 // (ended or gone meanwhile: refused as no space to change, thereAndOpen).
 // An emptied file is mended by a list that takes someone in, and by no
 // other, unless it may be a deleted space's (mendedByList).
-func (sps *Spaces) editSpaceMembers(by, name string, change func(was people.Space) ([]people.SpaceEntry, error)) error {
+func (sps *Spaces) editSpaceMembers(by, name string, change func(was people.Space, mends string) ([]people.SpaceEntry, error)) error {
 	return sps.ChangeSpaceFile(by, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) error {
 		listed := sps.mendedByList(was)
 		if err := sps.thereAndOpen(listed); err != nil {
 			return err
 		}
-		entries, err := change(listed)
+		entries, err := change(listed, was.Broken)
 		if err == nil && len(entries) == 0 {
 			err = sps.thereAndOpen(was)
 		}
@@ -229,7 +246,7 @@ func (sps *Spaces) LeaveSpaceOp(user access.Asker, name string) error {
 	if err := sps.CapRefused(user, p); err != nil {
 		return err
 	}
-	return sps.editSpaceMembers(user.Name, name, func(was people.Space) ([]people.SpaceEntry, error) {
+	return sps.editSpaceMembers(user.Name, name, func(was people.Space, _ string) ([]people.SpaceEntry, error) {
 		i := slices.IndexFunc(was.Entries, func(e people.SpaceEntry) bool { return e.Who == user.Name })
 		if i < 0 {
 			return nil, refusal.Refuse(msgSpaceLeaveNotNamed, was.Title)
@@ -254,7 +271,7 @@ func (sps *Spaces) SpaceMembersOnHost(name string, add []people.SpaceEntry, remo
 	if err := CheckSpaceEntries(sps.Settings(), add); err != nil {
 		return err
 	}
-	return sps.editSpaceMembers("", name, func(was people.Space) ([]people.SpaceEntry, error) {
+	return sps.editSpaceMembers("", name, func(was people.Space, _ string) ([]people.SpaceEntry, error) {
 		if err := sps.namedInFile("", add); err != nil { // add alone: an entry left over naming no one is in no one's way
 			return nil, err
 		}
