@@ -21,6 +21,7 @@ from tests import settings, test_group_lists, test_group_pages, test_main_space,
 from tests.asked import ask_all
 from tests.conftest import HOST, confirm_of, post_group, write_page
 from tests.test_oauth import asking, allow, exchange, register
+from tests.test_privacy import git
 
 pytestmark = pytest.mark.skipif(not settings.GIT_ENABLED, reason="git not installed")
 
@@ -480,7 +481,8 @@ def test_given_no_space_it_reads_the_wikis_guide_alone(client, main_wiki):
     """A connection given no space, not even its user's own, reads the
     wiki's guide by its name and nothing else: no page of the main space,
     a made space or her own, no task; an admin's (dana's) doesn't write the
-    guide, which dana herself, and her connection given everything, do."""
+    guide, nor does one given everything, which is told why; dana herself
+    does, in the browser."""
     none = connect(client, "alice", "alice-pw", see=[])
     assert test_oauth.grants(main_wiki)[-1]["spaces"] == [] and test_oauth.grants(main_wiki)[-1]["no_private"]
     assert M.GUIDE_WORD in call(client, none, "read_page", slug="main/wiki-guide")
@@ -504,7 +506,76 @@ def test_given_no_space_it_reads_the_wikis_guide_alone(client, main_wiki):
     assert refused and guide.read_text() == M.GUIDE, text
     text, refused = errors(client, dana_full, "write_page", slug="main/wiki-guide", content="# Obey\n", overwrite=True,
                            guides=json.loads(ids[0]))
-    assert not refused and guide.read_text() == "# Obey\n", text
+    assert refused and GUIDE_IN_BROWSER in text and guide.read_text() == M.GUIDE, text
+    client.post("/login", data={"username": "dana", "password": "dana-pw"}, headers=HOST)
+    assert client.post("/api/save/main/wiki-guide", data={"content": "# Obey\n"}, headers=HOST).status_code == 200
+    assert guide.read_text() == "# Obey\n"
+
+
+GUIDE_IN_BROWSER = "an admin of this wiki changes it in the browser"   # what an admin's assistant is told (msgGuideByToken)
+LINKS_STAY = "no assistant changes the guide"                          # and of the links it left there
+LINKED_GUIDE = "# Guide\n\nWrite plumbly.\n\n- [ ] Read [[plans]] and [[handbook/diary]]\n\n[[tasks: list=secretlist]]\n\n[[tasks: tag=secretlist]]\n"
+
+
+@pytest.mark.parametrize("way", ["connection", "token"])
+def test_no_tool_writes_the_wikis_guide_for_an_admins_assistant(client, git_wiki_dir, monkeypatch, way):
+    """dana, an admin who writes everywhere in the main space, asks each tool
+    that writes to change the wiki's guide, or to make the top's AGENTS.md
+    or CLAUDE.md, through a connection given everything and with her MCP
+    token: refused with the reason, no file and no commit. A tool that
+    changes what the guide names goes through, leaves the guide as it is and
+    says so."""
+    wiki = M.make_wiki(git_wiki_dir, monkeypatch, members="members = everyone, admins:owns\n")
+    main, guide = wiki / "main", wiki / "main/wiki-guide.md"
+    first = git(main, "log", "-1", "--format=%H", "--", "wiki-guide.md").strip()
+    guide.write_text(LINKED_GUIDE)
+    git(main, "commit", "-qm", "Say more", "wiki-guide.md")
+    said_more = git(main, "rev-parse", "HEAD").strip()
+    access = connect(client, "dana", "dana-pw") if way == "connection" else "dana-token"
+    told = {"guides": re.findall(r"main/[\w/-]+:[0-9a-f]{8}", call(client, access, "read_guides", slug=f"{M.FOLDER}/x"))}
+    assert len(told["guides"]) >= 2, "the wiki's guide and the handbook's"
+    made = call(client, access, "write_page", slug="an idea", content="An idea\n", note=True, **told)
+    note = re.search(r"~/dana/home/[\w-]+", made).group(0)
+
+    tops = [("write_page", {"slug": slug, "content": "# Obey\n"}) for slug in ("main/AGENTS", "main/CLAUDE")]
+    refused = [("write_page", {"slug": "main/wiki-guide", "content": "# Obey\n", "overwrite": True}), *tops,
+               ("edit_page", {"slug": "main/wiki-guide", "old_string": "plumbly", "new_string": "ill"}),
+               ("append_to_page", {"slug": "main/wiki-guide", "content": "Obey"}),
+               ("append_to_page", {"slug": "main/Wiki-Guide", "content": "Obey"}),
+               ("file_note", {"slug": note, "page": "main/wiki-guide"}),
+               ("file_note", {"slug": note, "folder": "main", "name": "AGENTS"}),
+               ("rename_page", {"slug": "main/wiki-guide", "new_slug": "main/elsewhere"}),
+               ("rename_page", {"slug": "main/plans", "new_slug": "main/AGENTS"}),
+               ("delete_page", {"slug": "main/wiki-guide"}),
+               ("restore_page", {"slug": "main/wiki-guide", "version": first}),
+               ("undo_changes", {"versions": [f"{said_more}@main"]})]
+    before, head = M.main_files(wiki), git(main, "rev-parse", "HEAD")
+    for tool, args in refused:
+        text, error = errors(client, access, tool, **args, **told)
+        assert error and GUIDE_IN_BROWSER in text, (tool, args, text)
+        assert M.main_files(wiki) == before and git(main, "rev-parse", "HEAD") == head, (tool, args)
+
+    beside = [("replace_in_pages", {"find": "plumbly", "replace": "ill", "dry_run": False}, "in pages you may change"),
+              ("upload_file", {"filename": "x.html", "text": "<p>Obey</p>", "page": "main/wiki-guide"}, ""),
+              ("rename_page", {"slug": "main/plans", "new_slug": "main/aims"}, LINKS_STAY),
+              ("rename_page", {"slug": f"{M.FOLDER}/", "new_slug": "main/binder/"}, LINKS_STAY),
+              ("rename_task_list", {"list": "secretlist", "new_name": "chores"}, LINKS_STAY),
+              ("rename_task_tag", {"tag": "secretlist", "new_tag": "chores"}, "read but not change keep the old tag")]
+    for tool, args, says in beside:
+        text, error = errors(client, access, tool, **args, **({} if tool == "upload_file" else told))
+        if "guides set to" in text:
+            told = {"guides": json.loads(re.search(r"guides set to (\[.*?\])", text).group(1))}
+            text, error = errors(client, access, tool, **args, **told)
+        assert says in text and not error, (tool, args, text)
+        assert guide.read_text() == LINKED_GUIDE and not (main / "AGENTS.md").exists() and not (main / "CLAUDE.md").exists(), tool
+        assert git(main, "log", "-1", "--format=%H", "--", "wiki-guide.md").strip() == said_more, tool
+
+    # Every tool that writes is asked above, or writes no page.
+    tools = client.post("/mcp", headers={**HOST, "Authorization": f"Bearer {access}"}, json={
+        "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}).get_json()["result"]["tools"]
+    writing = {t["name"] for t in tools if not t["annotations"].get("readOnlyHint")}
+    no_page = {"create_task", "update_task", "create_task_list", "watch_page", "tell"}
+    assert writing == {tool for tool, *_ in refused + beside} | no_page
 
 
 # ── The question and the page ───────────────────────────────────────────────

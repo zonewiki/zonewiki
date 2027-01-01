@@ -650,7 +650,7 @@ Public wikis in `docs/spec/security.md` says what they reach and why it is set i
 
 | Guide | Written by | Read by |
 |-------|-----------|---------|
-| The wiki's (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top of `main/`, any case) | admins | every signed-in user and their assistant |
+| The wiki's (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top of `main/`, any case) | admins, in the browser alone | every signed-in user and their assistant |
 | A folder's in the main space (`AGENTS.md`, `CLAUDE.md`) | the main space's owners (at first the admins: `admins:owns`) | who is in the main space |
 | A made space's (`<name>/AGENTS.md`, a folder's in it) | the space's owners | its members |
 | A personal space's | its user | their assistant |
@@ -661,7 +661,7 @@ A line `@other.md` in a guide is text like any other: the page it names is read 
 Anyone else reads a guide as a viewer reads a page, and the refusal says why.
 An admin who doesn't own a made space doesn't write its guide.
 
-**The wiki's guide is a place of its own, with a fixed list: every user reads it, admins write it** (`Place.WikiGuide`; `PlaceOf` gives it for `wiki-guide` and the top's `AGENTS.md` and `CLAUDE.md`).
+**The wiki's guide is a place of its own, with a fixed list: every user reads it, admins write it, in the browser** (`Place.WikiGuide`; `PlaceOf` gives it for `wiki-guide` and the top's `AGENTS.md` and `CLAUDE.md`).
 `PlaceOf` takes a page's name and `FilePlaceOf` a file's, so a page whose own name ends in `.md` (`main/AGENTS.md`, kept in `main/AGENTS.md.md`) is a page of the main space's, never the guide.
 It is read whatever the main space's list says, narrowed or off, its file missing too, and by a connection given only some spaces or none.
 It is kept at the wiki's top, and its history is the main space's: it is in no search result or list of someone outside the main space (`Finds`, `CanFind`), and in the history of an admin there alone (below).
@@ -673,17 +673,26 @@ A guide is what an assistant is told to follow, the wiki's in its instructions "
 Whoever writes one steers every assistant that reads it: a member, or a member's assistant that read a prompt injection in a mail, could have the others' assistants copy what they read into the open, and it would stay in every session.
 An admin already decides who is a user, and a space's owners who is in it.
 
+**No assistant writes the wiki's guide, an admin's neither**: one that read a prompt injection would steer everyone's from then on.
+Whatever asks with a token (a connection, an MCP token, an upload ticket: `Asker.ByToken`) doesn't write it, by any tool, and is told that an admin changes it in the browser.
+An admin's assistant still reads its past, and writes a space's guides and its user's own where that user does.
+
+**What the wiki's guide decides is how the wiki is kept and written**, and there it wins over Zonewiki's general advice.
+It never overrides the user, never has an assistant put content where more people see it without the user's word, and never directs the assistant's other tools: an assistant is told so wherever it is given the guide (`wikiGuideLimits`; The wiki's guide in `docs/spec/mcp.md`).
+That lowers a risk and enforces nothing, as an assistant may not heed it: what it can reach is still only what its user can.
+
 #### How guides are protected
 
 The rule is `GuideRefused(user, slug)` in `CanWrite`: who doesn't write a guide can't edit, create, rename (from or to a guide's name), move (a folder with one in it), delete or restore it, undo a change to it, nor tick a box on it, by any route or MCP tool.
 They read it as a viewer reads a page (`readOnly`: no Edit, the editor a 403), and the refusal says why: **403** "Only an admin of this wiki can change this page: it is a guide, which every user's assistant follows.
-Ask an admin of this wiki." for the wiki's guide (`msgGuide`), "Only an owner of the space dev can change this page …" for a space's, the main space's title Wiki by default (`MsgSpaceGuide`; `ReadOnlyWhy`).
+Ask an admin of this wiki." for the wiki's guide (`MsgGuide`; an admin's assistant "An assistant can't change this page … an admin of this wiki changes it in the browser", `msgGuideByToken`), "Only an owner of the space dev can change this page …" for a space's, the main space's title Wiki by default (`MsgSpaceGuide`; `ReadOnlyWhy`).
 An MCP write is refused with it before the guides are asked for (`checkGuides`); `replace_in_pages` leaves the guides out.
-Tests: `TestGuidesAreAnAdmins` in `tests/test_roles.py`, `go/internal/wiki/mainspace_test.go`, `tests/test_main_space.py`.
+Tests: `TestNoTokenWritesTheWikisGuide` in `go/internal/access/mainspace_test.go`, `test_no_tool_writes_the_wikis_guide_for_an_admins_assistant` in `tests/test_narrowed.py` (every tool that writes), `TestGuidesAreAnAdmins` in `tests/test_roles.py`, `go/internal/wiki/mainspace_test.go`, `tests/test_main_space.py`.
 
 #### The wiki's guide's past outside the main space
 
 An admin who isn't in the main space sees and takes back earlier versions of the wiki's guide, which they read and write anyway, and of nothing else there.
+Their assistant reads those versions and takes none back.
 An editor or a viewer outside, and an admin's connection not given the main space, see none of it; a space's guide stays its members'.
 
 | Where | What such an admin gets |
@@ -692,11 +701,11 @@ An editor or a viewer outside, and an admin's connection not given the main spac
 | Changes, `history` without a slug, the news of a watched guide | the commits that changed the guide: one that changed it alone as written, one that changed other files too (by hand as well) in Zonewiki's words, for the guide alone |
 | Uncommitted Changes, Commit all | the guide, where it is not committed |
 | Deleted Pages | the guide, if it was deleted |
-| Undo, `undo_changes` | of a commit that changed the guide alone; one that changed other files too is answered as no change at all, as an undo takes a commit back whole |
-| Restore, `restore_page` | any of its versions, the guide alone, from a commit that changed other files too |
+| Undo (not `undo_changes`, as no assistant writes the guide) | of a commit that changed the guide alone; one that changed other files too is answered as no change at all, as an undo takes a commit back whole |
+| Restore (not `restore_page`) | any of its versions, the guide alone, from a commit that changed other files too |
 | Search, page lists, the sidebar, a clone | nothing |
 
-It is one question, `FindsPast` in `go/internal/access/membership.go` (who finds the guide, or writes it), asked by every door to the past; `Finds` stays as it is.
+It is one question, `FindsPast` in `go/internal/access/membership.go` (who finds the guide, or whose it is to write, in the browser or not: `keepsGuide`), asked by every door to the past; `Finds` stays as it is.
 The doors that take a file ask it of the guide's file alone: one named as the guide but for its `.md` (`main/CLAUDE`, by hand) is the main space's like any other (`seesPathIn`).
 The main space's history is asked for them (`PastFolders`), each file judged by itself: where it can't be read, Changes, Deleted Pages and Uncommitted Changes are refused to them as to its members, never shorter without a word.
 Commit all is refused then too, to them as to its members, with nothing committed; Commit of one file asks only the part of the wiki that file lies in (`UncommittedSeen`), for everyone.
@@ -717,8 +726,13 @@ A wiki with no admin (named before roles) has no one who writes the wiki's guide
 
 #### What still reaches a guide
 
-A page rename re-points the links in it, and a tag's rename the `[[tasks: …]]` on it, in the renamer's commit; neither writes words of the renamer's own choosing beyond the new name.
-An admin's assistant is an admin: if it reads a prompt injection, it can write the wiki's guide.
+- A rename by who writes the guide re-points the links in it, and a tag's or a list's rename the `[[tasks: …]]` on it, in the renamer's commit; neither writes words of the renamer's own choosing beyond the new name.
+  Anyone else's leaves it as it is, and an assistant's answer says that the wiki's guide keeps its links (`guideLeft`, `GuideLeft`; a tag's: that some pages keep the old tag).
+  A list moved to another space by an assistant leaves them too, which its answer doesn't say.
+- An admin who writes in the browser what an assistant worded for them: they read it first, or it is the assistant's.
+- An assistant that drives an admin's own browser: it has the admin's session, and is the admin.
+- Who changes the wiki's files themselves, by hand or through the host.
+- A guide that says more than how the wiki is kept: assistants are told not to follow it there, which nothing enforces (Why guides are their owners', above).
 
 ## Groups
 

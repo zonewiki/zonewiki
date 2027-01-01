@@ -16,9 +16,8 @@ import (
 )
 
 // The assistant of an admin outside the main space reads the versions of
-// the wiki's guide, undoes a change of it alone and restores it from a
-// commit of a page of that space too, and is told neither the page nor the
-// commit's message; a connection of theirs without the main space, and an
+// the wiki's guide, is told neither another page of a commit of it nor the
+// commit's message, and takes none back, which the admin does in the browser; a connection of theirs without the main space, and an
 // editor outside it, are told as little as of a page that isn't there.
 func TestTheGuidesPastForAnAdminsAssistantOutsideMain(t *testing.T) {
 	t.Parallel()
@@ -39,6 +38,7 @@ func TestTheGuidesPastForAnAdminsAssistantOutsideMain(t *testing.T) {
 	last := land("Say it last", map[string]*string{"main/wiki-guide.md": plaintest.TextPtr("# Guide\n\nthird\n")})
 	wikitest.WritePageNow(t, wk, "main/plans", "# Quince draft\n")
 	bob, hidden := access.AsUser("bob"), regexp.MustCompile(`(?i)plans|quince|agreed|drafts`)
+	bob.ByToken = true
 	ask := func(who access.Asker, tool string, args map[string]any) (string, bool) {
 		t.Helper()
 		got, failed := spacedToolsCall(t, wk, tool, args, who)
@@ -94,13 +94,13 @@ func TestTheGuidesPastForAnAdminsAssistantOutsideMain(t *testing.T) {
 	if got, failed := undo(bob.WithSpaces([]string{"dev"}), last); !failed || got != none {
 		t.Errorf("a connection without the main space undoes the guide's change: %s", got)
 	}
-	if got, failed := undo(bob, last); failed {
+	if got, failed := undo(bob, last); !failed || !strings.Contains(got, "changes it in the browser") {
 		t.Errorf("undoing the guide's change: %s", got)
 	}
-	for _, c := range []struct{ version, text string }{{last, "# Guide\n\nthird\n"}, {mixed, "# Guide\n\nsecond\n"}} {
-		got, failed := ask(bob, "restore_page", map[string]any{"slug": slug, "version": c.version})
-		if text, err := os.ReadFile(filepath.Join(wk.Store.Cfg.Data, "main", "wiki-guide.md")); failed || err != nil || string(text) != c.text {
-			t.Errorf("restored: %s; the guide %q, %v", got, text, err)
-		}
+	if got, failed := ask(bob, "restore_page", map[string]any{"slug": slug, "version": mixed}); !failed || !strings.Contains(got, "changes it in the browser") {
+		t.Errorf("restoring the guide: %s", got)
+	}
+	if text, err := os.ReadFile(filepath.Join(wk.Store.Cfg.Data, "main", "wiki-guide.md")); err != nil || string(text) != "# Guide\n\nthird\n" {
+		t.Errorf("the guide, which no assistant changes: %q, %v", text, err)
 	}
 }

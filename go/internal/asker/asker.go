@@ -21,6 +21,10 @@ type Asker struct {
 	// ReadOnly: it reads what its user sees and changes nothing (an
 	// assistant's connection its user let only read).
 	ReadOnly bool
+	// ByToken: its request came with a token (an assistant, a script), not
+	// from a signed-in browser: it doesn't write the wiki's guide
+	// (go/internal/access: writesGuide), whoever its user is.
+	ByToken bool
 	// NoPrivate: it wasn't given its user's private place: their private
 	// pages, notes and tasks are not there for it.
 	NoPrivate bool

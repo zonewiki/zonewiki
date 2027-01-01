@@ -54,7 +54,11 @@ func (tl *Tools) renameTaskListTool(ph shared.PagesHeld, args jsonobj.Obj, base 
 	if len(done.Pages) > 0 {
 		out += fmt.Sprintf(", %d %s (%s)", len(done.Pages), history.Plural(len(done.Pages), "page"), strings.Join(done.Pages, ", "))
 	}
-	return out + ".\n" + base + tasksyntax.ListHref(done.Ref) + unversioned.note(), nil
+	left := ""
+	if done.GuideLeft {
+		left = "\nNote: where the wiki's guide names the list it stays as it was, as no assistant changes the guide: an admin of this wiki changes it in the browser."
+	}
+	return out + ".\n" + base + tasksyntax.ListHref(done.Ref) + unversioned.note() + left, nil
 }
 
 // moveTaskList: rename_task_list with a new_name that names a space

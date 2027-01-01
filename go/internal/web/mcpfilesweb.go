@@ -58,7 +58,7 @@ func (sv *Server) ticketAsker(s *wiki.Settings, t shared.UploadTicket) (asker.As
 		return asker.Asker{}, false
 	}
 	if t.Grant == "" {
-		return letIn(s, access.AsUser(name)), t.Token != "" && t.Token == s.Users[name].MCPToken
+		return letInByToken(s, access.AsUser(name)), t.Token != "" && t.Token == s.Users[name].MCPToken
 	}
 	if !oauthOn(s) {
 		return asker.Asker{}, false
@@ -70,7 +70,7 @@ func (sv *Server) ticketAsker(s *wiki.Settings, t shared.UploadTicket) (asker.As
 	}
 	for _, g := range grants {
 		if g.ID == t.Grant && g.User == name {
-			return letIn(s, g.Asker(g.User)), true
+			return letInByToken(s, g.Asker(g.User)), true
 		}
 	}
 	return asker.Asker{}, false

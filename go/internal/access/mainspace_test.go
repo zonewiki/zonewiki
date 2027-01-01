@@ -485,6 +485,48 @@ func TestTheWikisGuideIsAPlaceOfItsOwn(t *testing.T) {
 	}
 }
 
+// The wiki's guide, at each of its names, is written by an admin in the
+// browser alone: not with a token of theirs, which is told where it is
+// changed, and still reads the guide's past and writes what else they write.
+// A token that is no admin's, reads alone or wasn't given the main space is
+// told what it was.
+func TestNoTokenWritesTheWikisGuide(t *testing.T) {
+	t.Parallel()
+	ac := movedGuideAccess(t)
+	dana, alice := AsUser("dana"), AsUser("alice")
+	token := func(user Asker) Asker { user.ByToken = true; return user }
+	reads := dana
+	reads.ReadOnly = true
+	for _, slug := range []string{"main/wiki-guide", "main/Wiki-Guide", "main/AGENTS", "main/claude"} {
+		p := ac.PlaceOf(slug)
+		for _, c := range []struct {
+			who       Asker
+			does      string
+			why       string
+			readsPast bool
+		}{
+			{dana, "writes it", "", true},
+			{token(dana), "", msgGuideByToken.With().String(), true},
+			{token(reads), "", MsgReadOnlyConnection.With().String(), true},
+			{token(dana.WithSpaces(nil)), "", MsgGuide.With().String(), false},
+			{token(alice), "", MsgGuide.With().String(), ac.Sees(place.Everyone(), alice)},
+		} {
+			if got := ac.CanWrite(c.who, slug); got != (c.does != "") || ac.GuideRefused(c.who, slug) && got {
+				t.Errorf("%+v writes %s: %v", c.who, slug, got)
+			}
+			if got := ac.FindsPast(p, c.who); got != c.readsPast {
+				t.Errorf("%+v reads the past of %s: %v", c.who, slug, got)
+			}
+			if got := ac.ReadOnlyWhy(c.who, slug).String(); c.why != "" && got != c.why {
+				t.Errorf("%+v is told of %s: %s; want %s", c.who, slug, got, c.why)
+			}
+		}
+	}
+	if !ac.CanWrite(token(dana), "~/dana/home/AGENTS") || !ac.CanWrite(token(AsUser("frank")), "devs/AGENTS") {
+		t.Error("a token doesn't write its user's own guide, or its space's")
+	}
+}
+
 // Whose a guide is, by its name alone: a guide of the main space's folder
 // is the main space's owners' to write (dana, an admin, its owner by
 // admins:owns; not alice, who writes in it); a made space's its owners'
@@ -513,7 +555,7 @@ func TestASpacesGuideIsItsOwners(t *testing.T) {
 	if got := ac.GuideWhose("devs/AGENTS", AsUser("alice")); got != "the guide of the space devs, written by its owners" {
 		t.Errorf("whose: %q", got)
 	}
-	if ac.GuideWhose("main/wiki-guide", AsUser("alice")) != "" || ac.ReadOnlyWhy(AsUser("alice"), "main/notes/AGENTS").String() != MsgSpaceGuide.With("Wiki").String() {
+	if ac.GuideWhose("main/wiki-guide", AsUser("alice")) != "the wiki's guide, written by its admins" || ac.ReadOnlyWhy(AsUser("alice"), "main/notes/AGENTS").String() != MsgSpaceGuide.With("Wiki").String() {
 		t.Error("the wiki's guide is said as a space's, or the main space's guide as the wiki's")
 	}
 }

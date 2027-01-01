@@ -242,7 +242,11 @@ func (pg *Pages) referenceWrites(user access.Asker, into func(place.Place) bool,
 		}
 		n := pg.RewritePageLinks(content, oldSlug, newSlug, p.Slug, section)
 		switch {
-		case err == nil && n == content, !ok && pg.GuideRefused(user, p.Slug):
+		case err == nil && n == content:
+		case !ok && pg.GuideRefused(user, p.Slug):
+			if left := pg.guideLeft(user, p, err); left != nil {
+				errs = append(errs, left)
+			}
 		case err != nil:
 			errs = append(errs, &pagefiles.FileErr{Path: p.Path, Err: err})
 		default:
@@ -250,6 +254,24 @@ func (pg *Pages) referenceWrites(user access.Asker, into func(place.Place) bool,
 		}
 	}
 	return files, at, errs
+}
+
+// errGuideLeft: the wiki's guide keeps its links to what moved (guideLeft).
+var errGuideLeft = errors.New("links in the wiki's guide stay")
+
+// guideLeft: what an assistant that moved something is told (linkErrors) of
+// the page p, a guide it doesn't write, whose links to it stay or which
+// couldn't be read (err): of the wiki's guide, which it reads and an admin
+// changes in the browser; nil for any other guide, and for who came with no
+// token.
+func (pg *Pages) guideLeft(user access.Asker, p pagefiles.PageFile, err error) error {
+	switch {
+	case !user.ByToken || !pg.PlaceOf(p.Slug).WikiGuide():
+		return nil
+	case err != nil:
+		return &pagefiles.FileErr{Path: p.Path, Err: err}
+	}
+	return errGuideLeft
 }
 
 // relinkPages: the pages of the places into takes, for a re-pointing of
@@ -371,7 +393,7 @@ func moreLinksLeft(left ...error) error {
 		case m == nil:
 			m = l
 		default:
-			m = &LinksLeft{err: errors.Join(m.err, l.err), left: m.left || l.left, uncommitted: m.uncommitted || l.uncommitted}
+			m = &LinksLeft{err: errors.Join(m.err, l.err), left: m.left || l.left, guide: m.guide || l.guide, uncommitted: m.uncommitted || l.uncommitted}
 		}
 	}
 	if m == nil {
@@ -390,7 +412,12 @@ func moreLinksLeft(left ...error) error {
 // say that a page or a task there linked.
 func (pg *Pages) linkErrors(user access.Asker, errs []error) error {
 	var told []error
+	said := &LinksLeft{}
 	for _, err := range leafErrors(errs) {
+		if errors.Is(err, errGuideLeft) { // as the rules are, no failure for the log
+			told, said.guide = append(told, err), true
+			continue
+		}
 		oplog.Logf("re-pointing links: %v", err)
 		var u access.PartUnlisted
 		if errors.As(err, &u) && !pg.tellsPart(user, u) {
@@ -404,12 +431,12 @@ func (pg *Pages) linkErrors(user access.Asker, errs []error) error {
 				}
 			}
 		}
-		told = append(told, err)
+		told, said.left = append(told, err), true
 	}
-	if len(told) == 0 {
+	if said.err = errors.Join(told...); said.err == nil {
 		return nil
 	}
-	return &LinksLeft{err: errors.Join(told...), left: true}
+	return said
 }
 
 // leafErrors: errs with each errors.Join taken apart, nils left out.
@@ -427,7 +454,8 @@ func leafErrors(errs []error) []error {
 
 // LinksLeft: a move is done, but not every link to it could be re-pointed
 // (a page or a task file that can't be read or written, in a place its
-// reader sees: linkErrors: left), or links re-pointed in a place its reader
+// reader sees: linkErrors: left; the wiki's guide, which no assistant
+// changes: guideLeft: guide), or links re-pointed in a place its reader
 // sees aren't committed yet (uncommitted: landTheirs). Not a failure: the
 // routes go on as after a move (it is logged), the MCP tools say so
 // (Partly). What it says names no file: which it is, and why, is for
@@ -436,8 +464,8 @@ func leafErrors(errs []error) []error {
 //
 //zone:door content_test
 type LinksLeft struct {
-	err               error
-	left, uncommitted bool
+	err                      error
+	left, guide, uncommitted bool
 }
 
 func (e *LinksLeft) Error() string {
@@ -447,6 +475,7 @@ func (e *LinksLeft) Error() string {
 		said string
 	}{
 		{e.left, "not every link to it could be re-pointed (check_links finds them)"},
+		{e.guide, "links to it in the wiki's guide stay as they were, as no assistant changes the guide: an admin of this wiki re-points them in the browser"},
 		{e.uncommitted, "links to it are re-pointed on pages you see but not committed yet (Uncommitted lists them)"},
 	} {
 		if w.on {

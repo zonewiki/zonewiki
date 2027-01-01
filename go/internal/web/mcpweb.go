@@ -101,10 +101,10 @@ func (sv *Server) tokenUser(given string) (user asker.Asker, via string, by shar
 			continue
 		}
 		if people.TokenMatches(given, u.MCPToken) {
-			return letIn(s, access.AsUser(u.Name)), "", shared.Handed{Token: u.MCPToken}, true
+			return letInByToken(s, access.AsUser(u.Name)), "", shared.Handed{Token: u.MCPToken}, true
 		}
 		if people.TokenMatches(given, u.MCPReadToken) {
-			return letIn(s, access.Less{ReadOnly: true}.Asker(u.Name)), "", shared.Handed{}, true
+			return letInByToken(s, access.Less{ReadOnly: true}.Asker(u.Name)), "", shared.Handed{}, true
 		}
 	}
 	return sv.connectionUser(s, given)
@@ -119,7 +119,7 @@ func (sv *Server) connectionUser(s *wiki.Settings, given string) (user asker.Ask
 		return asker.Asker{}, "", shared.Handed{}, false
 	}
 	if g := sv.wk.Access.GrantOf(given); g != nil && validGrantUser(s, g.User) {
-		return letIn(s, g.Asker(g.User)), history.ClientName(g.Client), shared.Handed{Grant: g.ID}, true
+		return letInByToken(s, g.Asker(g.User)), history.ClientName(g.Client), shared.Handed{Grant: g.ID}, true
 	}
 	return asker.Asker{}, "", shared.Handed{}, false
 }

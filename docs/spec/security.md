@@ -579,6 +579,7 @@ A request's asker is `userOf(r)` / `rq.User`: the user, with what an assistant's
 | `Asker.NoPrivate` | Not the user's private place |
 | `Asker.OnlySpaces` | Only some of the user's spaces, by name (the main space's `main`), or none |
 | `Asker.ReadOnly` | Nothing written |
+| `Asker.ByToken` | Not the wiki's guide written (every token's asker, one given everything too) |
 
 **Name or asker.**
 A function that only needs to know who someone is takes `Asker.Name`: a commit's author, whose folder, a settings lookup.
@@ -621,16 +622,18 @@ A `MayWrite` that isn't set, or fails, refuses.
 The doors an assistant comes in by ask first, for the message (`WriteRefused`: `callMCPTool`, the upload with a token).
 
 **A token** becomes an asker in one place (`mcpAuthorized`); a new door for a token takes it from there with `withAsker`, marks the request as a token's (`byTokenKey`) and asks again under the lock it writes under (`askedAgain`, which lets a request without the mark pass).
+Each asker of a token, there and for an upload ticket (`ticketAsker`, which `askedAgain` asks for a connection), is made by `letInByToken`, which sets `Asker.ByToken`; `letIn` itself is called only for a session, a share link and by that maker (`TestAskersAreMadeInFewPlaces`).
 A connection is only ever made narrower without the password.
 
 ### Guides are their owners' to write
 
-Only an admin writes the wiki's guide (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top), only a space's owners its guides (a folder's `AGENTS.md`/`CLAUDE.md`: the main space's owners in its folders, a made space's owners in its), and a user their own (`GuideRefused` in `go/internal/access/guidepages.go`, Guides in `docs/spec/users.md`).
+Only an admin writes the wiki's guide (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top), and only in the browser, never with a token (`writesGuide`, `Asker.ByToken`); only a space's owners its guides (a folder's `AGENTS.md`/`CLAUDE.md`: the main space's owners in its folders, a made space's owners in its), and a user their own (`GuideRefused` in `go/internal/access/guidepages.go`, Guides in `docs/spec/users.md`).
 A guide is one by its name alone (`GuidePage`): no text is read to tell, so no failed read leaves it open who may write a page.
 A page a guide names in a line `@other.md` is no part of it: who writes in its space writes it, and only who sees it there reads it.
 Every assistant that reads a guide is told to follow it, so a member writing one, or an assistant that read a prompt injection, would steer the others'.
+An assistant is also told what the wiki's guide doesn't decide (`wikiGuideLimits`): that lowers the risk and enforces nothing, as what an assistant can reach is what its user can (What still reaches a guide, in `docs/spec/users.md`).
 The wiki's guide is a place of its own that every user reads, also when the main space is narrowed or off; it is in no list or search of who isn't in the main space.
-Its past is read by who is in the main space and by who writes it, an admin outside (`FindsPast`; The wiki's guide's past outside the main space, in `docs/spec/users.md`), not by their connection without the main space.
+Its past is read by who is in the main space and by whose it is to write, an admin outside, over their assistant too (`FindsPast`, `keepsGuide`; The wiki's guide's past outside the main space, in `docs/spec/users.md`), not by their connection without the main space.
 It is read by itself: who sees the main space, or a folder in it, is asked of the folder's place (`PlaceIn`, `FolderNameFor`), never of a page in it (`TestAPartIsJudgedByItsPlaceNotByAPageInIt`, `TestTagRenameTellsNoHiddenPagesTag`).
 
 ## Public wikis

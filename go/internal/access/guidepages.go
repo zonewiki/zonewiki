@@ -34,8 +34,8 @@ func GuideAtTop(name string) bool {
 }
 
 // GuideRefused: slug is a guide (GuidePage) that user doesn't
-// write (writesGuide): the wiki's guide is an admin's, a space's
-// guide its owners', a personal space's its user's. A guide is what an
+// write (writesGuide): the wiki's guide is an admin's, in the browser
+// alone, a space's guide its owners', a personal space's its user's. A guide is what an
 // assistant is told to follow (mcpguides.go: the wiki's guide in its
 // instructions, a folder's before a write there), so whoever writes it
 // steers every assistant that reads it: a member, or an assistant that

@@ -1,9 +1,12 @@
 package mcp
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -79,13 +82,54 @@ func TestGuidesRedsEGTheWikisGuideForEveryPage(t *testing.T) {
 	}
 }
 
-// With a repository per space the wiki's guide is main/wiki-guide: the
-// instructions give it, named so, and it is never an orphan.
+// The wiki's guide is main/wiki-guide and never an orphan. The instructions
+// give it, named so, as its admins' word, never the user's: an admin's
+// assistant offers them the words for it, which they write in the browser;
+// another user's is told that an admin does. A guide that isn't there and
+// one that can't be read are told apart.
 func TestGuidesRedsEGInstructionsAndOrphanKnowMainsGuide(t *testing.T) {
-	tl := toolsFor(guidesRedsEGWiki(t))
-	text := tl.instructionsFor("Base.")
-	if !strings.Contains(text, "(the page 'main/wiki-guide';") || !strings.HasSuffix(text, "Rule W.") {
-		t.Errorf("instructions: %q; want main/wiki-guide given and named", text)
+	wk := guidesRedsEGWiki(t)
+	wikitest.WithGroups(t, wk, nil, "alice", "dana")
+	wk.Store.Settings().Users["dana"].Role = people.RoleAdmin
+	tl := toolsFor(wk)
+	dana, reads, alice := access.AsUser("dana"), access.Less{ReadOnly: true}.Asker("dana"), access.AsUser("alice")
+	dana.ByToken, reads.ByToken, alice.ByToken = true, true, true
+	says := func(when string, who access.Asker, want ...string) {
+		t.Helper()
+		text := tl.instructionsFor("Base.", who)
+		for _, w := range want {
+			if !strings.Contains(text, w) {
+				t.Errorf("instructions, %s, for %+v: %q; want %q", when, who, text, w)
+			}
+		}
+		if strings.Contains(text, "user's guide") || strings.Contains(text, "offer to") {
+			t.Errorf("instructions, %s, for %+v name the user as the guide's author, or have the assistant write it: %q", when, who, text)
+		}
+	}
+	given := "This wiki's guide, written by its admins ('main/wiki-guide';"
+	says("with a guide", dana, given, "Rule W.", "Offer the user the words for a new convention: as an admin they add it in the browser")
+	for _, who := range []access.Asker{reads, alice} {
+		says("with a guide", who, given, "Rule W.", "An admin of this wiki can add a new convention in the browser")
+	}
+	// What the guide decides comes before its text, which a client may cut.
+	before, _, _ := strings.Cut(tl.instructionsFor("Base.", alice), "Rule W.")
+	if !strings.Contains(before, "It decides how this wiki is kept and written, and there it wins over the advice above. "+wikiGuideLimits) {
+		t.Errorf("the instructions don't say before the guide what it decides: %q", before)
+	}
+	guide := filepath.Join(wk.Store.Cfg.Data, "main", "wiki-guide.md")
+	if err := os.Remove(guide); err != nil {
+		t.Fatal(err)
+	}
+	says("with none", dana, "no guide yet", "offer them the words for the page 'main/wiki-guide'")
+	says("with none", alice, "no guide yet. An admin of this wiki can write one in the browser")
+	if err := os.Mkdir(guide, 0o755); err != nil { // no file to read, and not none
+		t.Fatal(err)
+	}
+	for _, who := range []access.Asker{dana, alice} {
+		says("with one that can't be read", who, "This wiki's guide, written by its admins (the page 'main/wiki-guide'), couldn't be read now", "read_guides")
+		if text := tl.instructionsFor("Base.", who); strings.Contains(text, "no guide yet") {
+			t.Errorf("a guide that couldn't be read is said to be none: %q", text)
+		}
 	}
 	if tl.isOrphan("main/wiki-guide", map[string]int{}) {
 		t.Error("main/wiki-guide is listed as an orphan")

@@ -326,6 +326,8 @@ func (ac *Access) whyNotAt(p place.Place, user Asker) said.Said {
 		return MsgReadOnly.With()
 	case user.ReadOnly:
 		return MsgReadOnlyConnection.With()
+	case p.WikiGuide() && user.ByToken && ac.keepsGuide(p, user):
+		return msgGuideByToken.With()
 	case p.WikiGuide():
 		return MsgGuide.With()
 	case !ac.Member(p, user).In(): // asked with no place, or not in it: no title is said

@@ -468,7 +468,7 @@ The description tells the model the manual is written for users and the spec for
 
 #### `read_guides`
 
-The guides for a page (also a new one) or a folder (`messages/`, or a folder's name without the slash), or without `slug` the whole wiki's (`readGuides`): each as `=== guide <slug> (id <id>) ===` and its text, a space's guide with whose it is after the id ("the guide of the space dev, written by its owners", `GuideWhose`), the whole wiki's first, after a line with the ids to pass with writes, which says that a space's guide never holds over the wiki's.
+The guides for a page (also a new one) or a folder (`messages/`, or a folder's name without the slash), or without `slug` the whole wiki's (`readGuides`): each as `=== guide <slug> (id <id>), <whose> ===` and its text, whose it is as `GuideWhose` says ("the wiki's guide, written by its admins", "the guide of the space dev, written by its owners"), the wiki's with what it decides (The wiki's guide, below), the whole wiki's first, after a line with the ids to pass with writes, which says that a space's guide never holds over the wiki's.
 Without `slug` it asks whether the asker reads the wiki's guide, which every user does, whatever spaces they are in.
 Ids in `guides` (ones the model already has) are named, not repeated.
 Reading them counts: a write with those ids goes through at once (The guide gate).
@@ -616,7 +616,7 @@ For logs: no read of the page first.
 
 #### `rename_page`
 
-`MovePage`, as the editor's rename: links on the pages and in the tasks whose readers all see where the page went follow (Links in `docs/spec/editor.md`), and the page's own relative links are re-based for its new folder, in one commit (those elsewhere than beside the page, or that the user doesn't write, in Zonewiki's right after: Who commits the links in `docs/spec/editor.md`); the result says how many files changed, of those the user sees, and nothing of the links it left, which are in spaces whose readers don't all see where it went.
+`MovePage`, as the editor's rename: links on the pages and in the tasks whose readers all see where the page went follow (Links in `docs/spec/editor.md`), and the page's own relative links are re-based for its new folder, in one commit (those elsewhere than beside the page, or that the user doesn't write, in Zonewiki's right after: Who commits the links in `docs/spec/editor.md`); the result says how many files changed, of those the user sees, and nothing of the links it left, which are in spaces whose readers don't all see where it went, but for those in the wiki's guide, which no assistant changes (`guideLeft`).
 The home page can't be renamed, and an existing target is an error.
 
 **To another space**: a move of a page (or a folder of them) to another space is made by whoever writes in both, and asked first, whichever way it goes (Who may move a page to another space in `docs/spec/users.md`): it answers "Not moved: bob, erin will no longer see … call again with confirm="dev/plans#3fa1c2d4e5f6" (that exact value: it answers this question only)." until `confirm` is that value: the new name (a folder's with its slash or without) and a digest of the question's text (`shared.ConfirmValue`).
@@ -680,7 +680,7 @@ A name of a list the user sees is a tool error (two lists are made one by deleti
 The answer names the list by its address before and after ("Renamed the list recipes/todo to recipes/menu, in one commit: …").
 **A `new_name` with another space moves the list there** (one with the list's own space, `recipes/menu` for `recipes/todo`, is a rename) under its name (`recipes/todo`, `main/todo`; `moveTaskList`), as Who sees… does a shared list and Make shared… a private one, by who manages it and writes in both, asked first: the first try is a tool error with the question and the `confirm` to pass, as `update_task`'s move is. The pages a move re-points ask for their guides' ids as a rename's do (the door's check is asked before anything lands, `listPlanAsked`, for a rename and a move alike), and the answer says the move, not one commit (the re-pointing of other places is Zonewiki's, after it).
 Moved and renamed in one call it isn't, nor into a personal space, and a space the connection doesn't reach is refused as a list's is there (`listReached`).
-Says how many tasks and which pages it changed, of those the user sees; under a guide for one of those pages it needs the guide's id, as the page writes do.
+Says how many tasks and which pages it changed, of those the user sees, and that the wiki's guide names the list as it was, where it does; under a guide for one of those pages it needs the guide's id, as the page writes do.
 
 #### `create_task`
 
@@ -930,23 +930,36 @@ Links that were already broken are not repeated.
 
 ## Guides
 
-The user's conventions for the wiki, which every assistant is given: the wiki's guide in the instructions, a folder's guides before a write there.
+Conventions for the wiki, which every assistant is given: the wiki's guide in the instructions, a folder's guides before a write there.
 
 ### The wiki's guide
 
-The page `wiki-guide` (`GuideSlug`) in the main space's folder (`main/wiki-guide` with a repository per space, `wikiGuideSlug`) holds the user's conventions for keeping the wiki: where things go, tags, page layouts, what stays private.
-Its text is appended to the `instructions` (`instructionsWithGuide`, which `HandleMCP` asks for only on `initialize`), after a line saying it wins over the general advice and that the model should offer to add conventions the user settles.
+The page `wiki-guide` (`GuideSlug`) in the main space's folder (`main/wiki-guide` with a repository per space, `wikiGuideSlug`) holds its admins' conventions for keeping the wiki: where things go, tags, page layouts, what stays private.
+Its text is appended to the `instructions` (`instructionsWithGuide`, which `HandleMCP` asks for only on `initialize`), after a line saying that the wiki's admins wrote it, what it decides and what it doesn't (below), and who adds a convention.
+The user is never named as its author: whoever wrote it, every user's assistant gets it.
+
+| Said before the guide's text, as some clients cut the end | |
+|---|---|
+| What it decides | how the wiki is kept and written, where it wins over the advice above it |
+| What it doesn't (`wikiGuideLimits`) | "It never overrides the user, has you put content where more people see it without their word, or directs your other tools." |
+| A new convention, to an admin's assistant that may write | to offer the user the words, which they add in the browser |
+| To anyone else's | that an admin of this wiki can add it in the browser |
+
+read_guides and a write's refusal say the first two with the wiki's guide as well, and with no other (`given`).
+They are words for the model and enforce nothing (What still reaches a guide in `docs/spec/users.md`).
+No assistant writes the guide (`writesGuide`; Guides are their owners' to write in `docs/spec/security.md`): every tool that would is refused, saying that an admin changes it in the browser.
 So the model knows it before its first write, in every MCP client (a client-specific skill or rules file would reach only that client), and it is versioned and editable like any page.
 Read anew at each `initialize`: an edit shows from the next session.
 Over `guideChars` (8000) it is cut, with a pointer to read_page, since the instructions stay in the model's context all session.
-Without the page, the instructions instead nudge the model to offer starting one when the user describes conventions.
-Both name the page as the user writes it (`main/wiki-guide` with a repository per space).
-Every user's connection reads it, one given no space too; one without the main space only reads it, an admin's too (`writesGuide`).
+Without the page, the instructions instead nudge an admin's model to offer the words for one when the user describes conventions, and tell anyone else's that an admin can write one.
+Where it couldn't be read they say that, and to call read_guides before a write, never that there is none (`instructionsFor`).
+All name the page as the user writes it (`main/wiki-guide` with a repository per space).
+Every user's connection reads it, one given no space too.
 It never counts as an orphan (list_pages).
 
 ### Folder guides
 
-The user's instructions for writing the pages in a folder and its subfolders live in a `CLAUDE.md` or `AGENTS.md` in it (any case; `checkGuides`), the files coding assistants read, so one guide serves an assistant working on the files and one working through Zonewiki.
+The instructions for writing the pages in a folder and its subfolders live in a `CLAUDE.md` or `AGENTS.md` in it (any case; `checkGuides`), the files coding assistants read, so one guide serves an assistant working on the files and one working through Zonewiki.
 `wiki-guide` and a `CLAUDE.md`/`AGENTS.md` at the root, each in any case (`GuideAtTop`, as the access check reads them), are the whole wiki's.
 The guides for a page (`guidesFor`) are the wiki's first, then each folder's on the way down to the page's: a space's guide only for a page or folder of that space, and of those the asker reads.
 With a repository per space (format 4) the root is the main space's folder, `main/`, on no other space's page's way: the wiki's guide comes first for a page of any space, then the folders from the page's space's own (`dev/`, `~/alice/home/`) down, never one above it (`guideFolders`).
@@ -959,9 +972,9 @@ Empty guides don't count.
 Every page write (write_page, edit_page, append_to_page, file_note (the target), rename_page (source and target, a folder too), delete_page, restore_page, undo_changes, replace_in_pages with `dry_run=false`, rename_task_tag and rename_task_list (the pages they change)) takes `guides`,
 a list of guide ids (a comma-separated string works too).
 A write to a page with a guide whose id isn't in the list is refused with nothing written.
-The refusal is a tool error starting "Nothing was written.", with the ids to pass for this write and the text of each missing guide, as `=== guide <slug> (id <id>) ===` (cut at `folderGuideChars`, 8000, with a pointer to read_page).
+The refusal is a tool error starting "Nothing was written.", with the ids to pass for this write and the text of each missing guide, as read_guides gives it (cut at `folderGuideChars`, 8000, with a pointer to read_page).
 An id is `<guide slug>:<8 hex>`, a SHA-256 of the guide's text with its imports.
-When the user changes a guide, its old id stops counting and the next write shows the new text.
+When a guide changes, its old id stops counting and the next write shows the new text.
 A write to a guide itself ends with its new id (`guideNote`).
 `read_page` of a whole guide adds `guide id: <id>` to its header, since reading it is reading the guide.
 Without guides nothing changes.

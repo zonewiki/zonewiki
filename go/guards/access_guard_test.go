@@ -145,7 +145,7 @@ func TestAWriteSaysWhyItIsRefusedInOneFunction(t *testing.T) {
 	}
 	s := readSource(t)
 	found := s.outside([]string{"internal/wiki/messages.go", "internal/spaces/messages_spaces.go", "internal/access/messages.go"}, func(n ast.Node) bool {
-		return s.named(n, "MsgVisitor", "MsgReadOnly", "msgNotThere", "msgAccountGone", "MsgReadOnlyConnection", "MsgSpaceEndedClosed", "MsgSpaceReadsOnly", "MsgGuide",
+		return s.named(n, "MsgVisitor", "MsgReadOnly", "msgNotThere", "msgAccountGone", "MsgReadOnlyConnection", "MsgSpaceEndedClosed", "MsgSpaceReadsOnly", "MsgGuide", "msgGuideByToken",
 			"msgSpaceEndedClosed") // the wiki's name for access's (messages_spaces.go)
 	})
 	delete(found, "internal/access/access.go whyNotAt") // WriteRefused's words
@@ -156,14 +156,14 @@ func TestAWriteSaysWhyItIsRefusedInOneFunction(t *testing.T) {
 // Whether an asker writes in a place is decided in one question,
 // Writes: who is in it to write (membership.writes), capped by the
 // account's role and the connection. That way of being in a place is read
-// there alone, and by writesGuide, which says who writes a guide; the ways
+// there alone, and by keepsGuide, which says whose a guide is to write; the ways
 // of being in a place but NotIn are named, a membership ordered (m >
 // AsEndedOwner, m >= 3) and a list's role read (RoleIn) only where
 // a role becomes one and by the membership's own questions, so no one
 // compares them instead.
 func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
 	today := map[string]int{
-		"internal/access/membership.go writesGuide":             1, // the wiki's guide is written by its list's admins (GuideRefused asks it beside Writes)
+		"internal/access/membership.go keepsGuide":              1, // the wiki's guide is written by its list's admins (GuideRefused asks it beside Writes)
 		"internal/people/membership.go Membership.Writes":       2, // the question itself
 		"internal/people/membership.go Membership.In":           1, // a closed space's owner, in it as no one is
 		"internal/people/membership.go Membership.Owns":         2, // who owns, asked beside Writes, an archived space's owner too

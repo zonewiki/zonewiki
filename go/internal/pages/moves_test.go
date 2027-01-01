@@ -872,7 +872,8 @@ func TestARenameRepointsAGuideOnlyForWhoWritesIt(t *testing.T) {
 // the pages whose text they change and of those that can't be read, and of
 // no other: bob's leave out the guides that link to the page, one that
 // can't be read unsaid; dana, an admin, writes them and hears of it. A page
-// that is no guide and can't be read is said to both.
+// that is no guide and can't be read is said to both. Dana's assistant
+// leaves the wiki's guide, which it is told, or that it can't be read.
 func TestAGuidesWriterIsAskedOnlyWhereItsTextChanges(t *testing.T) {
 	t.Parallel()
 	storeOnDiskOnly(t, "pages their mode makes unreadable")
@@ -891,11 +892,25 @@ func TestAGuidesWriterIsAskedOnlyWhereItsTextChanges(t *testing.T) {
 	}
 	old, moved := filepath.Join(cn.Cfg.Data, "main", "x.md"), filepath.Join(cn.Cfg.Data, "main", "x2.md")
 	moves := map[string]string{"main/x": "main/x2"}
-	for _, c := range []struct{ user, writes, unread string }{
-		{"bob", "main/plain.md", "main/shut/page.md"},
-		{"dana", "main/plain.md main/wiki-guide.md", "main/shut/CLAUDE.md main/shut/page.md"},
+	for _, c := range []struct {
+		user           string
+		token          bool // through an assistant
+		writes, unread string
+		left           bool // told of the wiki's guide's links
+	}{
+		{"bob", false, "main/plain.md", "main/shut/page.md", false},
+		{"dana", false, "main/plain.md main/wiki-guide.md", "main/shut/CLAUDE.md main/shut/page.md", false},
+		{"dana", true, "main/plain.md", "main/shut/CLAUDE.md main/shut/page.md", true},
+		{"dana", true, "main/plain.md", "main/shut/CLAUDE.md main/shut/page.md main/wiki-guide.md", false},
 	} {
 		user := access.AsUser(c.user)
+		user.ByToken = c.token
+		if guide := filepath.Join(cn.Cfg.Data, "main", "wiki-guide.md"); strings.Contains(c.unread, "wiki-guide") {
+			if err := os.Chmod(guide, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(guide, 0o644) })
+		}
 		into := cn.linksInto(user, moves)
 		for door, plan := range map[string]func() ([]pagefiles.FileWrite, []error){
 			"a rename": func() ([]pagefiles.FileWrite, []error) {
@@ -914,10 +929,15 @@ func TestAGuidesWriterIsAskedOnlyWhereItsTextChanges(t *testing.T) {
 			files, errs := plan()
 			asks := cn.GuideAsks.Load() - before
 			var writes, unread []string
+			left := false
 			for _, f := range files {
 				writes = append(writes, accesstest.Rel(cn.Access, f.Path))
 			}
 			for _, err := range errs {
+				if errors.Is(err, errGuideLeft) {
+					left = true
+					continue
+				}
 				var f *pagefiles.FileErr
 				if !errors.As(err, &f) {
 					t.Fatalf("%s: %s: %v", c.user, door, err)
@@ -926,6 +946,9 @@ func TestAGuidesWriterIsAskedOnlyWhereItsTextChanges(t *testing.T) {
 			}
 			slices.Sort(writes)
 			slices.Sort(unread)
+			if note, _ := Partly(cn.linkErrors(user, errs)); left != c.left || strings.Contains(note, "no assistant changes the guide") != c.left {
+				t.Errorf("%s: %s left the wiki's guide: %v, want %v; told %q", c.user, door, left, c.left, note)
+			}
 			if got := strings.Join(writes, " "); got != c.writes {
 				t.Errorf("%s: %s writes %q, want %q", c.user, door, got, c.writes)
 			}

@@ -42,18 +42,17 @@ const mcpInstructions = "Zonewiki is the user's personal wiki: their pages in ma
 	"Writing: before creating a page, search for one that covers the topic and " +
 	"extend it instead. edit_page and append_to_page change pages, write_page " +
 	"creates them, rename_page keeps links working; create_task and update_task " +
-	"keep their tasks. What markdown can't show (an interactive chart, a report " +
-	"for a big screen) can be one self-contained HTML file, which upload_file " +
-	"puts on a page. " + mcpUndoSentence + "The user's guides (for the wiki, and a " +
-	"folder's CLAUDE.md or AGENTS.md) say where things go and how to write them: " +
-	"call read_guides before drafting, and pass their ids as guides when writing."
+	"keep their tasks. What markdown can't show (an interactive chart) " +
+	"can be one self-contained HTML file, which upload_file " +
+	"puts on a page. " + mcpUndoSentence + "Before drafting, call read_guides for the guides " +
+	"that apply (the wiki's, a folder's CLAUDE.md or AGENTS.md), and pass their ids as guides when writing."
 
 // mcpUndoSentence: what the instructions say of a write where the wiki
 // keeps its history; mcpNoHistorySentence in its place where it keeps
 // none (Caps.History off: nothing to undo a write with), so no assistant
 // tells its user a write can be undone that can't.
 const (
-	mcpUndoSentence      = "Every write is a version in the wiki's history that the user can undo; give each a short summary, its message in the history. "
+	mcpUndoSentence      = "Every write is a version in the wiki's history that the user can undo; give each a short summary. "
 	mcpNoHistorySentence = "This wiki keeps no history, so a write can't be undone: read before you change; give each write a short summary. "
 )
 

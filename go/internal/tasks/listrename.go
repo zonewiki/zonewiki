@@ -33,6 +33,9 @@ type listRename struct {
 	Ref   string   // the list's address now (ListRef)
 	Tasks int      // the tasks in it
 	Pages []string // the pages whose embeds and links were re-pointed
+	// GuideLeft: the wiki's guide names the list as it was, or couldn't be
+	// read, and the rename came by an assistant, which doesn't change it.
+	GuideLeft bool
 }
 
 // listRenameTasks: a task file a list's rename writes, whose it is, with
@@ -344,7 +347,11 @@ func (p *listRenamePlan) scanPages(tk *Tasks, user access.Asker) error {
 		}
 		text, at, err := tk.PageStore().Read(context.Background(), page.Slug)
 		n := tasksyntax.RenameListInText(text, o, p.renameFor(o))
-		if err == nil && n == text || tk.GuideRefused(user, page.Slug) {
+		if err == nil && n == text {
+			continue
+		}
+		if tk.GuideRefused(user, page.Slug) {
+			p.Done.GuideLeft = p.Done.GuideLeft || user.ByToken && tk.PlaceOf(page.Slug).WikiGuide()
 			continue
 		}
 		if err != nil {

@@ -86,6 +86,10 @@ const (
 	// MsgGuide: what an editor is told when they try to change a guide.
 	MsgGuide said.Message = "Only an admin of this wiki can change this page: it is a guide, which every user's assistant " +
 		"follows. Ask an admin of this wiki."
+	// msgGuideByToken: what an admin's assistant is told when it tries to
+	// change the wiki's guide.
+	msgGuideByToken said.Message = "An assistant can't change this page: it is the wiki's guide, which every user's assistant " +
+		"follows, so an admin of this wiki changes it in the browser. Nothing was changed. Give the user, who is one, the change to make there."
 	// MsgSpaceGuide: the same of a space's guide (the main space's folder
 	// guides, a made space's), which only the space's owners change; its
 	// title.

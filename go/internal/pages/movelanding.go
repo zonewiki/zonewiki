@@ -659,7 +659,8 @@ func repointedSaid(rel, to string) commitwords.Subject {
 // movedText: what a move (MoveWithLinks) writes of the page p, and the
 // stamp of its read: its links to the pages moved re-based, where every
 // reader of where it is now sees where they went (into; a guide the
-// mover doesn't write keeps its own), and for a page that moves, its
+// mover doesn't write keeps its own, which an assistant is told of the
+// wiki's: guideLeft, as err), and for a page that moves, its
 // embeds as the move leaves them (Kinds.Rewrite: the tasks' lists kept,
 // listsKept) and its links to the uploads it shows re-pointed for where
 // it goes, at the copies it takes along (plan, TakenText); a moved page
@@ -683,7 +684,7 @@ func (pg *Pages) movedText(user access.Asker, p pagefiles.PageFile, moves, paths
 		text, plain = pg.rebaseLinks(pg.SettingsUnder(user), content, p.Slug, newSlug, moves)
 	}
 	if !moving && (err != nil || text != content) && pg.GuideRefused(user, p.Slug) {
-		return pagefiles.FileWrite{}, storage.Stamp{}, false, nil, nil
+		return pagefiles.FileWrite{}, storage.Stamp{}, false, nil, pg.guideLeft(user, p, err)
 	}
 	if err != nil {
 		return pagefiles.FileWrite{}, at, false, nil, &pagefiles.FileErr{Path: p.Path, Err: err}

@@ -296,8 +296,8 @@
  },
  {
   "name": "read_guides",
-  "title": "Read the user's guides",
-  "description": "Read the user's guides for a page or folder: their instructions for what goes there and how it is written (layout, tone, where it goes, what stays private). Call it before you write the first word of anything meant for the wiki, so the draft follows them. Returns each guide's text and its id. A page write under a guide (the wiki's, a folder's CLAUDE.md or AGENTS.md) is refused until its id is in the write's guides; the refusal shows the guide and its id. Ids count for the conversation, until the user changes the guide.",
+  "title": "Read the guides",
+  "description": "Read the guides for a page or folder: the instructions for what goes there and how it is written (layout, tone, where it goes, what stays private). Call it before you write the first word of anything meant for the wiki, so the draft follows them. Returns each guide's text and its id. A page write under a guide (the wiki's, a folder's CLAUDE.md or AGENTS.md) is refused until its id is in the write's guides; the refusal shows the guide and its id. Ids count for the conversation, until the guide changes.",
   "inputSchema": {
    "type": "object",
    "properties": {

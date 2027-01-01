@@ -242,7 +242,7 @@ func mcpGuidesGiven(t *testing.T, tl *Tools) {
 		t.Errorf("read_guides' description doesn't name garden's guide: %.400q", desc)
 	}
 	err = tl.checkGuides(storeReadsArgs(), []string{"main/wiki-guide"}, alice)
-	if err == nil || strings.Contains(err.Error(), "Nothing was written. The user keeps guides") {
+	if err == nil || strings.Contains(err.Error(), "Nothing was written. These pages have guides") {
 		t.Errorf("the wiki's guide, read-only to alice: %v, want refused before the guides", err)
 	}
 }

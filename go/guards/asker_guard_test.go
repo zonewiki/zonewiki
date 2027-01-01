@@ -20,7 +20,8 @@ import (
 //
 //   - A request's asker is made once, where its session or token is
 //     checked (askerMakers); everything after takes it from userOf(r).
-//     In web each is made as letIn(s, …), which has it carry the settings
+//     In web each is made as letIn(s, …), a token's as letInByToken(s, …)
+//     (onlyBrowsersLetIn), which has it carry the settings
 //     that let it in (Asker.Since), for a write to be asked under them too;
 //     s is given its value once in the function, and no other set is read
 //     there under another name (letInJudgedByOneSet).
@@ -59,6 +60,14 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 		"Nobody", // no name of a user's: who a share link's request is asked as, in no place
 	}
 
+	// Where letIn is called itself: for an asker that came with no token, and
+	// by the one maker of a token's.
+	onlyBrowsersLetIn := []string{
+		"sessionRequest", // a session's user, or a public wiki's visitor
+		"byShare",        // nobody, by a share link
+		"letInByToken",   // marks the asker as a token's (Asker.ByToken)
+	}
+
 	fset := token.NewFileSet()
 	files := packagePaths(t)
 	var uses, literals []string
@@ -83,7 +92,10 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
 				switch x := n.(type) {
 				case *ast.CallExpr:
-					if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "letIn" && len(x.Args) == 2 {
+					if id, ok := x.Fun.(*ast.Ident); ok && letsIn(id.Name) && len(x.Args) == 2 {
+						if id.Name == "letIn" && !slices.Contains(onlyBrowsersLetIn, fn.Name.Name) {
+							t.Errorf("%s: %s lets an asker in with letIn, as from a signed-in browser: a token's is made with letInByToken", fset.Position(x.Pos()), fn.Name.Name)
+						}
 						if _, atHand := x.Args[0].(*ast.Ident); atHand {
 							held[x.Args[1]] = true
 						}
@@ -198,6 +210,10 @@ func wikiName(e ast.Expr) string {
 	return ""
 }
 
+// letsIn: the function name makes a request's asker of the settings that let
+// it in and who it is.
+func letsIn(name string) bool { return name == "letIn" || name == "letInByToken" }
+
 // letInJudgedByOneSet: why fn, where it calls letIn(s, …), may judge an
 // asker by other settings than s, which the asker then carries: s given a
 // value more than once; a read of the settings kept besides the one s is
@@ -227,7 +243,7 @@ func letInJudgedByOneSet(fset *token.FileSet, fn *ast.FuncDecl) (why []string) {
 				name = f.Sel.Name
 			}
 			switch {
-			case name == "letIn" && len(x.Args) == 2:
+			case letsIn(name) && len(x.Args) == 2:
 				calls = true
 				if s, ok := x.Args[0].(*ast.Ident); ok {
 					if given[s.Name] != 1 {

@@ -406,8 +406,8 @@ func (ac *Access) SpaceOrder(user Asker) []string {
 }
 
 // GuideWhose: whose a guide kept at the page slug is, for an assistant
-// that is given it: "" for the wiki's guide, "the guide of the space
-// Recipes, written by its owners" for a space's, "your own guide" in a
+// that is given it: "the wiki's guide, written by its admins", "the guide
+// of the space Recipes, written by its owners" for a space's, "your own guide" in a
 // personal space. Of a space user doesn't see (any more: SpaceTitleTo) it
 // names none: "the guide of a space, written by its owners".
 // Open to the doors: the words that head a guide for an assistant, with no
@@ -416,6 +416,8 @@ func (ac *Access) SpaceOrder(user Asker) []string {
 //zone:door
 func (ac *Access) GuideWhose(slug string, user Asker) string {
 	switch p := ac.PlaceOf(slug); p.Kind {
+	case place.OfGuide:
+		return "the wiki's guide, written by its admins"
 	case place.OfEveryone, place.OfSpace:
 		if title := ac.SpaceTitleTo(p, user); title != "" {
 			return "the guide of the space " + title + ", written by its owners"

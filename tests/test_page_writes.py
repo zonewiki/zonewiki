@@ -1257,10 +1257,10 @@ class TestUndoAnothersPages:
         assert not (wiki / "main/p.md").exists() and git(wiki, "log", "-n1", "--format=%an").strip() == "bob"
         client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
         if door == "browser":
-            assert undo(client, door, guide) is True
-        else:
-            assert not mcp(client, "undo_changes", "alice-token", versions=[f"{guide}@{layout.MAIN}"], guides=ids)[1]
-        assert not (wiki / "main/wiki-guide.md").exists()
+            assert undo(client, door, guide) is True and not (wiki / "main/wiki-guide.md").exists()
+        else:   # an admin's assistant isn't the admin
+            text, refused = mcp(client, "undo_changes", "alice-token", versions=[f"{guide}@{layout.MAIN}"], guides=ids)
+            assert refused and "changes it in the browser" in text and (wiki / "main/wiki-guide.md").exists()
 
 
 # ── Undo of tasks: the same operation puts the tasks a change changed back ──

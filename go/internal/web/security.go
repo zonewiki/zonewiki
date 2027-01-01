@@ -423,6 +423,15 @@ func letIn(s *wiki.Settings, user asker.Asker) asker.Asker {
 	return user
 }
 
+// letInByToken: letIn for who asks with a token: an MCP token, one that
+// only reads, a connection's or an upload ticket (Asker.ByToken). Every
+// token's asker is made here, asked again under the lock too (askedAgain):
+// one made with letIn would write what only a signed-in browser may.
+func letInByToken(s *wiki.Settings, user asker.Asker) asker.Asker {
+	user.ByToken = true
+	return letIn(s, user)
+}
+
 // viaKey: the name of the connection a request came through, as its client
 // gave it ("" for none: a session, an MCP token), for what it writes
 // (mcpMark).

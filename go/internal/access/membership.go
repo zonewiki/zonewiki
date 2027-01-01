@@ -276,18 +276,28 @@ func (ac *Access) Finds(p place.Place, user Asker) bool {
 
 // FindsPast: user reads the past of what is kept at p, and sees it at a
 // door to a file by its path (seesPathIn): who finds it (Finds), and the
-// past of the wiki's guide who writes it (writesGuide) as well, an admin
-// outside the main space, who reads and undoes its versions alone.
+// past of the wiki's guide whose it is to write (keepsGuide) as well, an
+// admin outside the main space, who reads and undoes its versions alone,
+// and their assistant, which reads them.
 func (ac *Access) FindsPast(p place.Place, user Asker) bool {
-	return ac.Finds(p, user) || p.WikiGuide() && ac.writesGuide(p, user)
+	return ac.Finds(p, user) || p.WikiGuide() && ac.keepsGuide(p, user)
 }
 
-// writesGuide: user writes a guide kept at p (GuideRefused): the wiki's
-// guide an admin (in it as a member: its list's admins:writes; not a
-// connection of theirs without the main space, which only reads it), a
-// space's (the main space's, a made one's) its owners, a personal space's
-// its user; no one else, and no one at a place that is no one's.
+// writesGuide: user writes a guide kept at p (GuideRefused): whose it is
+// (keepsGuide), but the wiki's guide, which steers every user's assistant,
+// only in the browser: an assistant that read a prompt injection is asked
+// with a token (ByToken), an admin's too.
 func (ac *Access) writesGuide(p place.Place, user Asker) bool {
+	return ac.keepsGuide(p, user) && !(p.WikiGuide() && user.ByToken)
+}
+
+// keepsGuide: a guide kept at p is user's to write, whatever they ask with
+// (writesGuide): the wiki's guide an admin's (in it as a member: its
+// list's admins:writes; not a connection's of theirs without the main
+// space, which only reads it), a space's (the main space's, a made one's)
+// its owners', a personal space's its user's; no one else's, and no one's
+// at a place that is no one's.
+func (ac *Access) keepsGuide(p place.Place, user Asker) bool {
 	switch p.Kind {
 	case place.OfGuide:
 		return ac.Member(p, user).Writes()
